@@ -212,11 +212,27 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.requestHeightAgain() }
     }
 
+    private var heightNudge: UIView?
+
     private func requestHeightAgain() {
         heightConstraint?.isActive = false
         updateHeight()
         sizingView.invalidateIntrinsicContentSize()
         heightConstraint?.isActive = true
+        // iOS grants the height once the keyboard's view holds a subview laid out by
+        // constraints to it (found via the tools-page notice): add an invisible one.
+        heightNudge?.removeFromSuperview()
+        let nudge = UIView()
+        nudge.isUserInteractionEnabled = false
+        nudge.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(nudge)
+        NSLayoutConstraint.activate([
+            nudge.topAnchor.constraint(equalTo: view.topAnchor),
+            nudge.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            nudge.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor),
+            nudge.heightAnchor.constraint(equalToConstant: 0),
+        ])
+        heightNudge = nudge
         view.setNeedsLayout()
         view.layoutIfNeeded()
         debugLog("height request -> \(Int(view.bounds.height))")
