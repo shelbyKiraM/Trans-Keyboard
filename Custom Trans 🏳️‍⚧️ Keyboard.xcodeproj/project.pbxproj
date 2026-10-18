@@ -446,7 +446,7 @@
 				DEVELOPMENT_TEAM = GZ4Z388P2G;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Custom Trans 🏳️‍⚧️ Keyboard/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Custom Trans 🏳️‍⚧️ Keyboard";
+				INFOPLIST_KEY_CFBundleDisplayName = "Trans 🏳️‍⚧️";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -476,7 +476,7 @@
 				DEVELOPMENT_TEAM = GZ4Z388P2G;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Custom Trans 🏳️‍⚧️ Keyboard/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Custom Trans 🏳️‍⚧️ Keyboard";
+				INFOPLIST_KEY_CFBundleDisplayName = "Trans 🏳️‍⚧️";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

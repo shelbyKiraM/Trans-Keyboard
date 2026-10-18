@@ -106,7 +106,7 @@ struct ContentView: View {
         } header: {
             Text("Setup")
         } footer: {
-            Text("Tap Open Settings, then Keyboards. Turn on Custom Trans 🏳️‍⚧️ Keyboard, then Allow Full Access (needed for copy, paste and format). Switch to it with the globe key.")
+            Text("Tap Open Settings, then Keyboards. Turn on Trans 🏳️‍⚧️, then Allow Full Access (needed for copy, paste and format). Switch to it with the globe key.")
         }
     }
 
