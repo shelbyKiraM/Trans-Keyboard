@@ -1067,6 +1067,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         return word.first?.isUppercase == true ? match.prefix(1).uppercased() + match.dropFirst() : match
     }
 
+    /// Whether the word at the caret (or the next one) starts a sentence or paragraph.
+    private var atSentenceStart: Bool {
+        let before = (textDocumentProxy.documentContextBeforeInput ?? "").dropLast(currentWord.count)
+        if before.last?.isNewline == true { return true }
+        let trimmed = before.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty || ".!?".contains(trimmed.last!)
+    }
+
     /// Words before the caret, oldest first (letters and apostrophes only).
     private var wordsBeforeCaret: [String] {
         (textDocumentProxy.documentContextBeforeInput ?? "")
@@ -1354,6 +1362,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             return
         }
         var ordered = Array(words.prefix(3))
+        if !devRow && atSentenceStart {
+            // The first word of a sentence or paragraph is offered capitalized.
+            ordered = ordered.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        }
         if let selected, let index = ordered.firstIndex(where: { $0.caseInsensitiveCompare(selected) == .orderedSame }) {
             let pick = ordered.remove(at: index)
             ordered.insert(pick, at: min(1, ordered.count))
@@ -1367,8 +1379,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             var configuration = UIButton.Configuration.plain()
             configuration.title = word
             configuration.baseForegroundColor = color
-            // Text sits on the capsule (top 32 pt of the slot), not the slot's center.
-            configuration.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 0, bottom: 0, trailing: 0)
+            // Text centers on the capsule, which fills the bar but for a gap above the keys.
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
             configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
                 var attributes = attributes
                 attributes.font = .systemFont(ofSize: 17, weight: isSelected ? .semibold : .regular)
@@ -1395,14 +1407,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             NSLayoutConstraint.activate([
                 capsule.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
                 capsule.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
-                capsule.topAnchor.constraint(equalTo: slot.topAnchor, constant: 2),
-                capsule.heightAnchor.constraint(equalToConstant: 32),
+                capsule.topAnchor.constraint(equalTo: slot.topAnchor, constant: 4),
+                capsule.bottomAnchor.constraint(equalTo: slot.bottomAnchor, constant: -8),
                 button.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
                 button.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
                 button.topAnchor.constraint(equalTo: slot.topAnchor),
                 button.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
             ])
-            button.contentVerticalAlignment = .top
+            button.contentVerticalAlignment = .center
             slot.tag = isSelected ? Self.selectedSlotTag : 0
             suggestionBar.addArrangedSubview(slot)
         }
@@ -1420,7 +1432,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             slots[index].addSubview(divider)
             NSLayoutConstraint.activate([
                 divider.centerXAnchor.constraint(equalTo: slots[index].leadingAnchor, constant: -suggestionBar.spacing / 2),
-                divider.centerYAnchor.constraint(equalTo: slots[index].topAnchor, constant: 18),
+                divider.centerYAnchor.constraint(equalTo: slots[index].centerYAnchor, constant: -2),
                 divider.widthAnchor.constraint(equalToConstant: 1 / max(traitCollection.displayScale, 1)),
                 divider.heightAnchor.constraint(equalToConstant: 20),
             ])
@@ -1439,7 +1451,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             configuration.baseForegroundColor = color
             // Same text size as the suggestions, in narrow slots so all keys fit. Centered in the
             // bar, not at its top: taps aimed at glyphs on the top edge land in the app instead.
-            configuration.contentInsets = .zero
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
             configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
                 var attributes = attributes
                 attributes.font = .systemFont(ofSize: 17, weight: .regular)
