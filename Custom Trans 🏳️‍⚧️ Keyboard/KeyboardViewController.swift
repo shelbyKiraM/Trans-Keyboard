@@ -436,7 +436,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         for (index, key) in keys.enumerated() {
             let tint = (key.isSpecial ? theme.specialKey : theme.letterKey).map(UIColor.init(rgba:))
             keyViews[index].configure(style: theme.glass, tint: tint,
-                                      flatColor: flatColor(special: key.isSpecial), labelColor: labelColor)
+                                      flatColor: flatColor(special: key.isSpecial), labelColor: labelColor,
+                                      border: theme.border.map(UIColor.init(rgba:)))
             setContent(of: keyViews[index], for: key.action)
             keyViews[index].setHint(layer == .letters ? key.hint : nil)
         }
@@ -1960,10 +1961,14 @@ final class KeyView: UIVisualEffectView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(style: KeyboardTheme.GlassStyle, tint: UIColor?, flatColor: UIColor, labelColor: UIColor) {
+    func configure(style: KeyboardTheme.GlassStyle, tint: UIColor?, flatColor: UIColor, labelColor: UIColor,
+                   border: UIColor?) {
         effect = Self.effect(style, tint: tint)
         fill.isHidden = style != .flat
         fill.backgroundColor = flatColor
+        // Borders are a flat-style option; the fill only shows in flat, so it carries them.
+        fill.layer.borderColor = border?.cgColor
+        fill.layer.borderWidth = border == nil ? 0 : 1
         label.textColor = labelColor
         icon.tintColor = labelColor
         hintLabel.textColor = labelColor

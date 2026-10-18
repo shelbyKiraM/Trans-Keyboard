@@ -122,6 +122,9 @@ struct ContentView: View {
             colorRow("Special keys", \.specialKey, fallback: .white.opacity(0.2))
             colorRow("Labels", \.label, fallback: .primary)
             colorRow("Glide trail", \.trail, fallback: trailFallback)
+            if theme.glass == .flat {
+                colorRow("Key borders", \.border, fallback: .white.opacity(0.35))
+            }
             VStack(alignment: .leading) {
                 Text("Glide trail width: \(Int(trailWidth.wrappedValue)) pt")
                 Slider(value: trailWidth, in: 2...20, step: 1)
@@ -182,6 +185,11 @@ struct ContentView: View {
                             in: .rect(cornerRadius: 9))
                 .glassEffect(theme.glass == .flat ? .identity : glass(tint: special ? theme.specialKey : theme.letterKey),
                              in: .rect(cornerRadius: 9))
+                .overlay {
+                    if theme.glass == .flat, let border = theme.border {
+                        RoundedRectangle(cornerRadius: 9).strokeBorder(Color(rgba: border), lineWidth: 1)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity)
