@@ -1697,32 +1697,66 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         }
     }
 
+    /// Keyboards see the text but not the app's layout, so a long line's wrapping is guessed:
+    /// about this many characters per screen line, breaking after spaces like word wrap.
+    private static let wrapWidth = 40
+
+    /// Where each guessed screen line of `line` starts (character offsets; the first is 0).
+    private static func wrapStarts(_ line: [Character]) -> [Int] {
+        var starts = [0]
+        var start = 0
+        while line.count - start > wrapWidth {
+            let window = line[start..<(start + wrapWidth)]
+            let space = window.lastIndex(of: " ")
+            start = space.map { $0 + 1 } ?? start + wrapWidth
+            starts.append(start)
+        }
+        return starts
+    }
+
+    /// Moves the caret one screen line, keeping its column: within a wrapped line by the
+    /// guessed wrapping, otherwise to the line above or below.
     private func stepLine(down: Bool) {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let after = textDocumentProxy.documentContextAfterInput ?? ""
-        let lineStart = before.lastIndex(of: "\n").map(before.index(after:)) ?? before.startIndex
-        let column = before[lineStart...]
+        let head = Array(before.split(separator: "\n", omittingEmptySubsequences: false).last ?? "")
+        let tail = Array(after.prefix { $0 != "\n" })
+        let line = head + tail
+        let caret = head.count
+        let starts = Self.wrapStarts(line)
+        let row = starts.lastIndex { $0 <= caret }!
+        let column = caret - starts[row]
+        let units = { (chars: ArraySlice<Character>) in String(chars).utf16.count }
+
+        /// The offset in `line` for `column` on screen line `row`, staying on that row.
+        func position(in line: [Character], row: Int, starts: [Int]) -> Int {
+            let rowEnd = row + 1 < starts.count ? starts[row + 1] - 1 : line.count
+            return min(starts[row] + column, rowEnd)
+        }
 
         if down {
-            guard let lineEnd = after.firstIndex(of: "\n") else {
-                // Next line not visible: go to the start of it.
-                textDocumentProxy.adjustTextPosition(byCharacterOffset: after.utf16.count + 1)
+            if row + 1 < starts.count {
+                let target = position(in: line, row: row + 1, starts: starts)
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: units(line[caret..<target]))
                 return
             }
-            let nextLine = after[after.index(after: lineEnd)...].prefix { $0 != "\n" }
-            let offset = after[..<lineEnd].utf16.count + 1 + nextLine.prefix(column.count).utf16.count
-            textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+            guard after.count > tail.count else { return }  // no line below
+            // First screen line of the next line.
+            let next = Array(after.dropFirst(tail.count + 1).prefix { $0 != "\n" })
+            let target = position(in: next, row: 0, starts: Self.wrapStarts(next))
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: units(line[caret...]) + 1 + units(next[..<target]))
         } else {
-            guard lineStart > before.startIndex else {
-                // Previous line not visible: go to the end of it.
-                textDocumentProxy.adjustTextPosition(byCharacterOffset: -(column.utf16.count + 1))
+            if row > 0 {
+                let target = position(in: line, row: row - 1, starts: starts)
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: -units(line[target..<caret]))
                 return
             }
-            let previousLineEnd = before.index(before: lineStart)
-            let previousLine = before[..<previousLineEnd].split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
-            let target = previousLine.prefix(column.count)
-            let offset = column.utf16.count + 1 + previousLine.utf16.count - target.utf16.count
-            textDocumentProxy.adjustTextPosition(byCharacterOffset: -offset)
+            guard before.count > head.count else { return }  // no line above
+            // Last screen line of the previous line.
+            let previous = Array(before.dropLast(head.count + 1).split(separator: "\n", omittingEmptySubsequences: false).last ?? "")
+            let previousStarts = Self.wrapStarts(previous)
+            let target = position(in: previous, row: previousStarts.count - 1, starts: previousStarts)
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -(units(line[..<caret]) + 1 + units(previous[target...])))
         }
     }
 
