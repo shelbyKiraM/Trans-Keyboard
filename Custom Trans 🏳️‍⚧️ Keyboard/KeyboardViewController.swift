@@ -801,7 +801,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         let columns = (key.alternates.count + rows - 1) / rows
         let cell = CGSize(width: 110, height: 120)
         let width = cell.width * CGFloat(columns)
-        let origin = CGPoint(x: min(max(19, key.frame.midX - width / 2), 1301 - width),
+        // The default option sits right above the finger: a held letter's digit, or "?" on ".".
+        let defaultIndex = key.hint != nil ? 0 : key.alternates.firstIndex(of: "?")
+        let anchorX = defaultIndex.map { key.frame.midX - (CGFloat($0 % columns) + 0.5) * cell.width }
+            ?? key.frame.midX - width / 2
+        let origin = CGPoint(x: min(max(19, anchorX), 1301 - width),
                              y: max(0, key.frame.minY - cell.height * CGFloat(rows) - 12))
         let options = key.alternates.map { shift == .off ? $0 : $0.uppercased() }
         var frames: [CGRect] = []
@@ -817,9 +821,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         alternatesView.show(options, frames: frames, scale: designScale,
                             labelColor: theme.label.map(UIColor.init(rgba:)) ?? .label)
         alternatesOrigin = active.path.last ?? .zero
-        if key.hint != nil {
-            // Gboard style: the hinted digit comes first and is picked unless the finger moves.
-            alternatesView.select(index: 0)
+        if let defaultIndex {
+            // Gboard style: the default is picked unless the finger moves.
+            alternatesView.select(index: defaultIndex)
         } else {
             alternatesView.select(nearest: alternatesOrigin)
         }
