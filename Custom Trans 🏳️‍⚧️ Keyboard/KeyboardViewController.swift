@@ -1492,6 +1492,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         if lastPick == nil, !currentWord.isEmpty { applyTextReplacement() }
         if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
             history.insert(" ")
+            // That space can start a sentence ("odd?" + glide): capitalize like the space key.
+            // Only from off, so a shift the user pressed stays.
+            if shift == .off { updateAutoShift() }
         }
         if let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(best) == .orderedSame }) {
             // A glided text replacement shortcut types its phrase.
