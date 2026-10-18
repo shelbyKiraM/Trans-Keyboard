@@ -132,8 +132,10 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
     var keySize: Double?
     /// Glide trail color. `nil` uses the special-key color, else the system accent.
     var trail: RGBA?
-    /// Key outline in the flat style, like Gboard's key borders. `nil` draws none.
+    /// Letter-key outline in the flat style, like Gboard's key borders. `nil` draws none.
     var border: RGBA?
+    /// Special-key outline in the flat style. `nil` draws none.
+    var specialBorder: RGBA?
     /// Glide trail thickness in points. Optional so themes saved before it existed still decode.
     var trailWidth: Double?
 

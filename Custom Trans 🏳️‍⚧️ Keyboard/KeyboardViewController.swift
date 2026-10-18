@@ -437,7 +437,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             let tint = (key.isSpecial ? theme.specialKey : theme.letterKey).map(UIColor.init(rgba:))
             keyViews[index].configure(style: theme.glass, tint: tint,
                                       flatColor: flatColor(special: key.isSpecial), labelColor: labelColor,
-                                      border: theme.border.map(UIColor.init(rgba:)))
+                                      border: (key.isSpecial ? theme.specialBorder : theme.border).map(UIColor.init(rgba:)))
             setContent(of: keyViews[index], for: key.action)
             keyViews[index].setHint(layer == .letters ? key.hint : nil)
         }
