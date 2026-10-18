@@ -59,6 +59,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private var doubleSpacePeriod = true
     private var devRow = false
     private var autoPair = false
+    /// The keyboard's own edits, for the undo and redo keys.
+    private lazy var history = EditHistory { [unowned self] in textDocumentProxy }
     /// Where the finger was when an alternates popup opened; small moves keep the preselection.
     private var alternatesOrigin: CGPoint = .zero
     private var showsGlobe = false
@@ -451,6 +453,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             case .cut: keyView.show(text: "✂\u{FE0E}", size: 24)
             case .paste: keyView.show(text: "⎘", size: 26)
             case .format: keyView.show(text: "✎", size: 24)
+            case .undo: keyView.show(symbol: "arrow.uturn.backward")
+            case .redo: keyView.show(symbol: "arrow.uturn.forward")
             case .openApp: keyView.show(symbol: "gearshape")
             case .dismiss: keyView.show(symbol: "keyboard.chevron.compact.down")
             case .devKeys:
@@ -753,6 +757,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 
     private func perform(_ action: KeyAction) {
         debugLog("key \(action)")
+        switch action {
+        case .character(let character):
+            history.begin(character.first.map { $0.isLetter || $0.isNumber } == true ? .letters : .other)
+        case .space: history.begin(.letters)  // a word and its space undo together
+        case .returnKey: history.begin(.other)
+        default: break
+        }
         // A glide or pick already learned its pair; a space after it must not count it twice.
         let justPicked = lastPick != nil
         // A pick ending in "(" or "." (code) continues the token: no automatic space after it.
@@ -776,23 +787,23 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             if ".,?!;:".contains(character), !justPicked { applyTextReplacement() }
             // After a glide or picked suggestion, a new word gets its space; punctuation attaches.
             if justPicked, pickEndsWord, character.first.map({ $0.isLetter || $0.isNumber }) == true {
-                textDocumentProxy.insertText(" ")
+                history.insert(" ")
             }
             if !(autoPair && insertPaired(character)) {
-                textDocumentProxy.insertText(shift == .off ? character : character.uppercased())
+                history.insert(shift == .off ? character : character.uppercased())
             }
             if shift == .on { shift = .off; refreshLabels() }
             if layer != .letters && character == "'" { switchLayer(.letters) }
             showTypingSuggestions()
         case .space:
             let now = Date()
-            defer { lastSpaceTap = now }
+            defer { lastSpaceTap = now; history.endGroup() }
             let before = textDocumentProxy.documentContextBeforeInput ?? ""
             if doubleSpacePeriod, now.timeIntervalSince(lastSpaceTap) < 0.4, before.hasSuffix(" "),
                let previous = before.dropLast().last, previous.isLetter || previous.isNumber {
                 // Double space ends the sentence, like the stock keyboard.
-                textDocumentProxy.deleteBackward()
-                textDocumentProxy.insertText(". ")
+                history.deleteBackward()
+                history.insert(". ")
                 lastSpaceTap = .distantPast
                 updateAutoShift()
                 showPredictions()
@@ -801,8 +812,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             // A word picked or confirmed from the bar stays as it is: no replacement.
             if !justPicked { applyTextReplacement() }
             if let correction, currentWord == correction.typed {
-                for _ in correction.typed { textDocumentProxy.deleteBackward() }
-                textDocumentProxy.insertText(correction.fix)
+                for _ in correction.typed { history.deleteBackward() }
+                history.insert(correction.fix)
             }
             let finished = currentWord
             if !finished.isEmpty && !justPicked {
@@ -814,12 +825,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
                 }
             }
             rejectedGlide = nil
-            textDocumentProxy.insertText(" ")
+            history.insert(" ")
             if layer != .letters { switchLayer(.letters) }
             showPredictions()
         case .returnKey:
             if !justPicked { applyTextReplacement() }
-            textDocumentProxy.insertText("\n")
+            history.insert("\n")
             showPredictions()
         case .shift:
             let now = Date()
@@ -847,6 +858,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 
     private func run(_ tool: Tool) {
         let proxy = textDocumentProxy
+        if [.cut, .paste, .format].contains(tool) { history.begin(.other) }
         switch tool {
         case .left: stepCharacter(forward: false)
         case .right: stepCharacter(forward: true)
@@ -862,13 +874,20 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             guard hasFullAccess else { return showNotice("Turn on Allow Full Access to copy") }
             guard let selection = proxy.selectedText, !selection.isEmpty else { return showNotice("Select text first") }
             UIPasteboard.general.string = selection
-            if tool == .cut { proxy.deleteBackward() }
+            if tool == .cut { history.deleteBackward() }
         case .paste:
             guard hasFullAccess else { return showNotice("Turn on Allow Full Access to paste") }
             guard let text = UIPasteboard.general.string else { return showNotice("Clipboard has no text") }
-            proxy.insertText(text)
+            history.insert(text)
         case .format:
             formatSelectionOrClipboard()
+        case .undo, .redo:
+            guard tool == .undo ? history.undo() : history.redo() else {
+                return showNotice(tool == .undo ? "Nothing to undo" : "Nothing to redo")
+            }
+            lastPick = nil
+            pendingCorrection = nil
+            showSuggestionsForWordAtCaret()
         case .openApp:
             if !openContainerApp() { showNotice("Couldn't open the app") }
         case .dismiss:
@@ -917,7 +936,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
                 .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "return $text"
         switch ScriptRunner.run(script, on: input) {
         case .success(let output):
-            textDocumentProxy.insertText(output)
+            history.insert(output)
         case .failure(.script(let message)):
             showNotice("Script error: \(message)")
         case .failure(.notText):
@@ -936,9 +955,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     }
 
     private func deleteBackward() {
+        history.begin(.backspace)
         if let pick = lastPick, textDocumentProxy.documentContextBeforeInput?.hasSuffix(pick.word) == true {
             // Backspace right after a glide or pick removes the whole word, like the stock keyboard.
-            for _ in pick.word { textDocumentProxy.deleteBackward() }
+            for _ in pick.word { history.deleteBackward() }
             if !pick.options.isEmpty { rejectedGlide = pick.word }  // a glide result was wrong
             lastPick = nil
             showSuggestions([])
@@ -947,10 +967,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
                let after = textDocumentProxy.documentContextAfterInput?.first,
                Self.pairs[String(before)] == String(after) {
                 // Backspace inside an empty pair removes both halves.
-                textDocumentProxy.adjustTextPosition(byCharacterOffset: 1)
-                textDocumentProxy.deleteBackward()
+                history.move(by: 1)
+                history.deleteBackward()
             }
-            textDocumentProxy.deleteBackward()
+            history.deleteBackward()
             showTypingSuggestions()
         }
         updateAutoShift()
@@ -964,11 +984,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         let proxy = textDocumentProxy
         if character == "=>" {
             // An arrow follows its parameters: step out of "(|)" first, so ( => { gives "()=>{}".
-            if proxy.documentContextAfterInput?.first == ")" { proxy.adjustTextPosition(byCharacterOffset: 1) }
+            if proxy.documentContextAfterInput?.first == ")" { history.move(by: 1) }
             return false
         }
         if Self.pairs.values.contains(character), proxy.documentContextAfterInput?.first.map(String.init) == character {
-            proxy.adjustTextPosition(byCharacterOffset: 1)
+            history.move(by: 1)
             return true
         }
         guard let close = Self.pairs[character] else { return false }
@@ -976,8 +996,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         if character == "'", let previous = proxy.documentContextBeforeInput?.last, previous.isLetter || previous.isNumber {
             return false
         }
-        proxy.insertText(character + close)
-        proxy.adjustTextPosition(byCharacterOffset: -1)
+        history.insert(character + close)
+        history.move(by: -1)
         return true
     }
 
@@ -1228,27 +1248,27 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         debugLog("replace word=\(word) before=\((textDocumentProxy.documentContextBeforeInput ?? "").suffix(12))")
         if word == "i", !devRow || iIsProse {
             // The pronoun is always capitalized, like the stock keyboard.
-            textDocumentProxy.deleteBackward()
-            textDocumentProxy.insertText("I")
+            history.deleteBackward()
+            history.insert("I")
             return
         }
         if !devRow, let fixed = contraction(for: word), !contractionKeysThatAreWords.contains(word.lowercased()) {
             // "im" → "I'm" on space, but real words like "ill" or "cant" stay as typed.
-            for _ in word { textDocumentProxy.deleteBackward() }
-            textDocumentProxy.insertText(fixed)
+            for _ in word { history.deleteBackward() }
+            history.insert(fixed)
             return
         }
         guard !word.isEmpty,
               let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(word) == .orderedSame })
         else { return }
-        for _ in word { textDocumentProxy.deleteBackward() }
+        for _ in word { history.deleteBackward() }
         insertPhrase(match.phrase)
     }
 
     /// Inserts a text replacement's phrase. With auto-close on, openers it ends with get their
     /// closers after the cursor: "document.querySelector('" → "document.querySelector('|')".
     private func insertPhrase(_ phrase: String) {
-        textDocumentProxy.insertText(phrase)
+        history.insert(phrase)
         guard autoPair else { return }
         var closers = ""
         for character in phrase.reversed() {
@@ -1256,8 +1276,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             closers += close
         }
         if !closers.isEmpty {
-            textDocumentProxy.insertText(closers)
-            textDocumentProxy.adjustTextPosition(byCharacterOffset: -closers.count)
+            history.insert(closers)
+            history.move(by: -closers.count)
         }
     }
 
@@ -1346,10 +1366,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         debugLog("commit start")
         defer { debugLog("commit end") }
         guard let best = words.first else { return }
+        history.begin(.other)
         // A glide ends the tapped word before it like space does: "i" → "I", "im" → "I'm".
         if lastPick == nil, !currentWord.isEmpty { applyTextReplacement() }
         if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
-            textDocumentProxy.insertText(" ")
+            history.insert(" ")
         }
         if let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(best) == .orderedSame }) {
             // A glided text replacement shortcut types its phrase.
@@ -1360,10 +1381,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             return
         }
         let word = cased(best)
-        textDocumentProxy.insertText(word)
+        history.insert(word)
         if autoPair, word.hasSuffix("(") {
-            textDocumentProxy.insertText(")")
-            textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+            history.insert(")")
+            history.move(by: -1)
         }
         learnPair(ending: word)
         if shift == .on { shift = .off; refreshLabels() }
@@ -1540,12 +1561,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         let word = tapped.trimmingCharacters(in: quotes)
         if word != tapped { learnWord(word) }
         pendingCorrection = nil
+        history.begin(.other)
         if EmojiWords.isEmoji(word) {
             // An emoji goes after its word, which stays: "love ❤️ ".
             if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
-                textDocumentProxy.insertText(" ")
+                history.insert(" ")
             }
-            textDocumentProxy.insertText(word + " ")
+            history.insert(word + " ")
             lastPick = nil
             showPredictions()
             return
@@ -1553,9 +1575,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         if barShowsPredictions {
             // A next-word prediction: add it as a new word, then predict the one after it.
             if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
-                textDocumentProxy.insertText(" ")
+                history.insert(" ")
             }
-            textDocumentProxy.insertText(word)
+            history.insert(word)
             learnPair(ending: word)
             lastPick = Pick(word: word, options: [])
             updateAutoShift()
@@ -1570,7 +1592,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             showPredictions(after: word)
             return
         }
-        for _ in previous { textDocumentProxy.deleteBackward() }
+        for _ in previous { history.deleteBackward() }
         if textReplacements.contains(where: { $0.phrase == word }) {
             // A text replacement's phrase, typed as is (closers added with auto-close).
             insertPhrase(word)
@@ -1580,11 +1602,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             return
         }
         let replacement = previous.first?.isUppercase == true ? word.prefix(1).uppercased() + word.dropFirst() : word
-        textDocumentProxy.insertText(replacement)
+        history.insert(replacement)
         if autoPair, replacement.hasSuffix("(") {
             // A completed call like "querySelector(" gets its ")" too, cursor inside.
-            textDocumentProxy.insertText(")")
-            textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+            history.insert(")")
+            history.move(by: -1)
         }
         if let glide = lastPick, !glide.options.isEmpty { learnCorrection(from: glide.word, to: replacement) }
 
