@@ -468,11 +468,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             case .dismiss: keyView.show(symbol: "keyboard.chevron.compact.down")
             case .devKeys:
                 keyView.show(symbol: devRow ? "curlybraces.square.fill" : "curlybraces.square")
-                // Active toggles use the glide trail color.
-                keyView.icon.tintColor = devRow ? glideTrail.color : theme.label.map(UIColor.init(rgba:)) ?? .label
+                showToggle(devRow, on: keyView)
             case .autoPair:
                 keyView.show(symbol: "parentheses")
-                keyView.icon.tintColor = autoPair ? glideTrail.color : theme.label.map(UIColor.init(rgba:)) ?? .label
+                showToggle(autoPair, on: keyView)
             }
         case .returnKey:
             if let title = returnTitle {
@@ -496,6 +495,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         case .continue: "continue"
         default: nil
         }
+    }
+
+    /// A toggle key's icon: full label color when on, faded when off. (Not the glide color:
+    /// keys can be that color too, which hid the icon.)
+    private func showToggle(_ isOn: Bool, on keyView: KeyView) {
+        let color = theme.label.map(UIColor.init(rgba:)) ?? .label
+        keyView.icon.tintColor = isOn ? color : color.withAlphaComponent(0.35)
     }
 
     private func refreshLabels() {
