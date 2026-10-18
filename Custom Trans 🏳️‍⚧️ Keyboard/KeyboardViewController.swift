@@ -1244,33 +1244,35 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         return String(before.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "'" }.reversed())
     }
 
-    /// Shows suggestions for the word being typed. A misspelled word shows
-    /// “typed” | fix (selected, middle) | other, and space will apply the fix.
+    /// Shows suggestions for the word being typed, always as “typed” | middle | other.
+    /// The middle is picked (glass) when space will apply it: a misspelling's fix, or the
+    /// phrase of a text replacement whose shortcut is the word.
     private func showTypingSuggestions() {
         pendingCorrection = nil
         let word = currentWord
-        // A text replacement whose shortcut starts with the word shows its phrase, picked.
-        if word.count >= 2, lastPick == nil,
-           let match = textReplacements.first(where: { $0.shortcut.lowercased().hasPrefix(word.lowercased()) }) {
-            let others = (devRow ? CodeWords.matching(word) : []) + typingSuggestions()
-            let rest = others.filter { $0 != match.phrase }
-            showSuggestions(Array(([rest.first, match.phrase, rest.dropFirst().first] as [String?]).compactMap { $0 }),
-                            selected: match.phrase)
-            return
-        }
+        let typed = "\u{201C}\(word)\u{201D}"
+        var others = typingSuggestions()
+        var picked: String?
         if devRow {
             // Code mode: code words first, no autocorrect.
-            let code = CodeWords.matching(word)
-            showSuggestions(Array((code + typingSuggestions()).prefix(3)))
-            return
-        }
-        let suggestions = typingSuggestions()
-        if let fix = suggestions.first, word.count >= 2, contraction(for: word) == nil, isMisspelled(word) {
+            others = CodeWords.matching(word) + others
+        } else if let fix = others.first, word.count >= 2, contraction(for: word) == nil, isMisspelled(word) {
             pendingCorrection = (word, fix)
-            showSuggestions(["\u{201C}\(word)\u{201D}", fix] + suggestions.dropFirst().prefix(1), selected: fix)
-        } else {
-            showSuggestions(withEmoji(suggestions, for: word))
+            picked = fix
         }
+        // A text replacement whose shortcut starts with the word offers its phrase.
+        if word.count >= 2, lastPick == nil,
+           let match = textReplacements.first(where: { $0.shortcut.lowercased().hasPrefix(word.lowercased()) }) {
+            others.insert(match.phrase, at: 0)
+            if match.shortcut.caseInsensitiveCompare(word) == .orderedSame {
+                pendingCorrection = nil  // space applies the replacement itself
+                picked = match.phrase
+            }
+        }
+        var unique: [String] = []
+        for candidate in others where candidate != word && !unique.contains(candidate) { unique.append(candidate) }
+        if !devRow, picked == nil, let emoji = EmojiWords.emoji(for: word) { unique = Array(unique.prefix(1)) + [emoji] }
+        showSuggestions(unique.isEmpty ? [] : [typed] + unique.prefix(2), selected: picked)
     }
 
     /// Puts the word's emoji, if it has one, in the last of the three slots.
