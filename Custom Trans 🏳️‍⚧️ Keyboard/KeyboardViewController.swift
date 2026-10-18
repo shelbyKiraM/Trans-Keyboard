@@ -204,6 +204,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         heightConstraint?.isActive = true
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // iOS first shows the keyboard at its default height and sometimes grants the
+        // requested one only on a later layout pass: ask again once shown, and once more after.
+        requestHeightAgain()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.requestHeightAgain() }
+    }
+
+    private func requestHeightAgain() {
+        heightConstraint?.isActive = false
+        updateHeight()
+        sizingView.invalidateIntrinsicContentSize()
+        heightConstraint?.isActive = true
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        debugLog("height request -> \(Int(view.bounds.height))")
+    }
+
     /// Reads the app's settings: on appear, and live when the app posts a change.
     private func reloadSettings() {
         theme = KeyboardTheme.load()
@@ -257,8 +275,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         if preferredContentSize.height != height { preferredContentSize = CGSize(width: 0, height: height) }
     }
 
+    private var loggedHeight: CGFloat = 0
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if view.bounds.height != loggedHeight {
+            loggedHeight = view.bounds.height
+            debugLog("height now \(Int(loggedHeight)) layer=\(layer)")
+        }
         let scale = designScale
         // The bar's touch area runs down to the key area; its capsules stay small,
         // which keeps a visible gap above the top key row.

@@ -59,6 +59,9 @@ struct ContentView: View {
                 scriptSection
                 Section {
                     Toggle("Debug logging", isOn: $debugLogging)
+                    if debugLogging {
+                        NavigationLink("View log") { DebugLogView() }
+                    }
                 } footer: {
                     Text("Saves the last 2 minutes of key presses, including what you type, for troubleshooting. Turning it off deletes the log.")
                 }
@@ -295,4 +298,31 @@ nonisolated private extension KeyboardTheme.RGBA {
 extension Notification.Name {
     /// The keyboard flipped a toggle on its tools page.
     static let keyboardChangedSettings = Notification.Name("keyboardChangedSettings")
+}
+
+/// The keyboard's debug log, newest last.
+struct DebugLogView: View {
+    @State private var text = ""
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                Text(text.isEmpty ? "Nothing logged yet. Use the keyboard, then tap Refresh." : text)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                Color.clear.frame(height: 1).id("end")
+            }
+            .navigationTitle("Debug log")
+            .toolbar {
+                Button("Refresh") { load(); proxy.scrollTo("end") }
+            }
+            .onAppear { load(); proxy.scrollTo("end") }
+        }
+    }
+
+    private func load() {
+        text = SharedSettings.debugLogURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
 }
