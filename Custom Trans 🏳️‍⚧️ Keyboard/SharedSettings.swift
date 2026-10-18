@@ -1,0 +1,142 @@
+//
+//  SharedSettings.swift
+//  Custom Trans 🏳️‍⚧️ Keyboard
+//
+//  Shared by the container app and the keyboard extension. The app writes
+//  settings into the App Group defaults; the keyboard reads them when it appears.
+//
+
+import CoreGraphics
+import Foundation
+
+nonisolated enum SharedSettings {
+    /// Must match the App Group in both targets' entitlements.
+    static let appGroup = "group.com.testproject.UnwatchedUITests"
+
+    static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
+
+    /// Darwin notification the app posts after saving, so a keyboard that is up reloads live.
+    static let changedNotification = appGroup + ".changed"
+
+    static func postChange() {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName(changedNotification as CFString), nil, nil, true)
+    }
+
+    /// Words the user added. Glide typing and suggestions treat them as known words.
+    static var customWords: [String] {
+        get { defaults?.stringArray(forKey: "customWords") ?? [] }
+        set { defaults?.set(newValue, forKey: "customWords") }
+    }
+
+    /// Double-tapping space types ". ". On unless turned off.
+    static var doubleSpacePeriod: Bool {
+        get { defaults?.object(forKey: "doubleSpacePeriod") as? Bool ?? true }
+        set { defaults?.set(newValue, forKey: "doubleSpacePeriod") }
+    }
+
+    /// Shows a row of developer keys (tab, brackets…) above the letters.
+    static var devRow: Bool {
+        get { defaults?.bool(forKey: "devRow") ?? false }
+        set { defaults?.set(newValue, forKey: "devRow") }
+    }
+
+    /// Word pairs the keyboard learned from typing, "first next" → count, for next-word
+    /// suggestions. The keyboard writes it only with Full Access.
+    static var learnedPairs: [String: Int] {
+        get { defaults?.dictionary(forKey: "learnedPairs") as? [String: Int] ?? [:] }
+        set { defaults?.set(newValue, forKey: "learnedPairs") }
+    }
+
+    /// Words the user commits, word → uses. Glide and taps rank them up; 3+ uses make an
+    /// unknown word glide-able and count as spelled right. Written only with Full Access.
+    static var learnedWords: [String: Int] {
+        get { defaults?.dictionary(forKey: "learnedWords") as? [String: Int] ?? [:] }
+        set { defaults?.set(newValue, forKey: "learnedWords") }
+    }
+
+    /// Where the user taps each key, learned from typing.
+    static var keyAim: KeyAim {
+        get { defaults?.data(forKey: "keyAim").flatMap { try? JSONDecoder().decode(KeyAim.self, from: $0) } ?? KeyAim() }
+        set { defaults?.set(try? JSONEncoder().encode(newValue), forKey: "keyAim") }
+    }
+
+    /// JavaScript run by the keyboard's format key. `nil` uses the bundled format.js.
+    static var formatScript: String? {
+        get { defaults?.string(forKey: "formatScript") }
+        set { defaults?.set(newValue, forKey: "formatScript") }
+    }
+}
+
+nonisolated struct KeyboardTheme: Codable, Equatable {
+    struct RGBA: Codable, Equatable {
+        var red: Double
+        var green: Double
+        var blue: Double
+        var alpha: Double
+    }
+
+    enum GlassStyle: String, Codable, CaseIterable {
+        case regular
+        case clear
+        /// Solid keys, no glass. Tints are drawn at full opacity.
+        case flat
+    }
+
+    /// Tint for letter, number, symbol and space keys. `nil` keeps neutral glass.
+    var letterKey: RGBA?
+    /// Tint for shift, backspace, layer, globe and return keys. `nil` keeps neutral glass.
+    var specialKey: RGBA?
+    /// Key label color. `nil` follows the system label color (light/dark).
+    var label: RGBA?
+    var glass: GlassStyle = .regular
+    /// Keyboard height as a fraction of the stock height, 0.8...1.3. Optional for older themes.
+    var heightScale: Double?
+    /// Glide trail color. `nil` uses the special-key color, else the system accent.
+    var trail: RGBA?
+    /// Glide trail thickness in points. Optional so themes saved before it existed still decode.
+    var trailWidth: Double?
+
+    static let defaultTrailWidth = 7.0
+
+    private static let defaultsKey = "keyboardTheme"
+
+    static let transFlag = KeyboardTheme(
+        letterKey: RGBA(red: 0.357, green: 0.808, blue: 0.980, alpha: 0.35),
+        specialKey: RGBA(red: 0.961, green: 0.663, blue: 0.722, alpha: 0.45),
+        label: RGBA(red: 1, green: 1, blue: 1, alpha: 1)
+    )
+
+    static func load() -> KeyboardTheme {
+        guard let data = SharedSettings.defaults?.data(forKey: defaultsKey),
+              let theme = try? JSONDecoder().decode(KeyboardTheme.self, from: data)
+        else { return KeyboardTheme() }
+        return theme
+    }
+
+    func save() {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        SharedSettings.defaults?.set(data, forKey: Self.defaultsKey)
+    }
+}
+
+/// Where the user really taps each key, as an offset from the key's center (design px).
+nonisolated struct KeyAim: Codable {
+    var offsets: [String: [Double]] = [:]
+
+    private static let rate = 0.05
+    private static let maxShift = (x: 40.0, y: 45.0)
+
+    func offset(for key: String) -> CGPoint {
+        guard let value = offsets[key], value.count == 2 else { return .zero }
+        return CGPoint(x: value[0], y: value[1])
+    }
+
+    /// Moves the key's target a little toward this tap (exponential moving average).
+    mutating func learn(_ key: String, tapOffset: CGPoint) {
+        let old = offset(for: key)
+        let x = old.x + (tapOffset.x - old.x) * Self.rate
+        let y = old.y + (tapOffset.y - old.y) * Self.rate
+        offsets[key] = [min(max(x, -Self.maxShift.x), Self.maxShift.x), min(max(y, -Self.maxShift.y), Self.maxShift.y)]
+    }
+}

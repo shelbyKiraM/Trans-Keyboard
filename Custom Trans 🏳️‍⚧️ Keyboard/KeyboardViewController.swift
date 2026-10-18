@@ -7,54 +7,1702 @@
 
 import UIKit
 
-class KeyboardViewController: UIInputViewController {
+class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate {
 
-    @IBOutlet var nextKeyboardButton: UIButton!
-    
-    override func updateViewConstraints() {
-        super.updateViewConstraints()
-        
-        // Add custom view sizing constraints here
+    private enum ShiftState { case off, on, locked }
+
+    private enum CursorEdge { case up, down, left, right }
+
+    private struct ActiveTouch {
+        enum Mode: Equatable { case tap, glide, cursor, alternates, layerSlide(returnTo: KeyboardLayer) }
+        var key: Int
+        var path: [CGPoint]
+        var mode: Mode = .tap
+        var cursorAnchor: CGPoint = .zero
+        /// Edge the finger is held at in cursor mode, which keeps moving the caret.
+        var cursorEdge: CursorEdge?
+        var task: Task<Void, Never>?
     }
-    
+
+    /// A word chosen from the suggestion bar (by glide or by tap). The bar keeps showing
+    /// `options` with `word` highlighted, so another tap swaps it.
+    private struct Pick {
+        var word: String
+        var options: [String]
+    }
+
+    /// Height in portrait, matching the stock keyboard on a 440 pt wide iPhone.
+    private static let portraitHeight: CGFloat = 271
+    private static let landscapeHeight: CGFloat = 207
+    /// Glide starts once a touch on a letter travels this far (design px, about 1 key).
+    private static let glideThreshold: CGFloat = 100
+    /// Space-bar cursor: design px of drag per character / per line.
+    private static let cursorColumnStep: CGFloat = 27
+    private static let cursorLineStep: CGFloat = 40
+    /// Holding the finger this close (design px) to the top or bottom edge keeps moving lines.
+    private static let cursorEdgeZone: CGFloat = 20
+
+    private let glassContainer = UIVisualEffectView(effect: UIGlassContainerEffect())
+    private let touchSurface = TouchSurface()
+    private let suggestionBar = UIStackView()
+    private let alternatesView = AlternatesView()
+    private let keyPopup = KeyPopupView()
+    private let glideTrail = GlideTrailView()
+    private var keyViews: [KeyView] = []
+    private var keys: [KeySpec] = []
+    private var heightConstraint: NSLayoutConstraint?
+
+    private var layer: KeyboardLayer = .letters
+    private var shift: ShiftState = .off
+    private var lastShiftTap = Date.distantPast
+    private var lastSpaceTap = Date.distantPast
+    private var doubleSpacePeriod = true
+    private var devRow = false
+    /// Where the finger was when an alternates popup opened; small moves keep the preselection.
+    private var alternatesOrigin: CGPoint = .zero
+    private var showsGlobe = false
+    private var theme = KeyboardTheme()
+    private var activeTouches: [ObjectIdentifier: ActiveTouch] = [:]
+    private var decoder: GlideDecoder?
+    private var decoderExtraWords: [String]?
+    private var lastPick: Pick?
+    private var shownSuggestions: [String] = []
+    /// Fix for a misspelled word being typed; space swaps it in (autocorrect).
+    private var pendingCorrection: (typed: String, fix: String)?
+    /// True while the bar shows next-word predictions rather than corrections or glide options.
+    private var barShowsPredictions = false
+
+    private var predictor: NextWordPredictor?
+    private var prefixModel: PrefixModel?
+    private var learnedWords: [String: Int] = [:]
+    private var keyAim = KeyAim()
+    private var aimChangesSinceSave = 0
+    /// Tap model: spread of taps around a key's target (design px), and how much the
+    /// likely next letter counts against distance.
+    private static let tapSigma = CGSize(width: 56, height: 67)
+    private static let letterWeight = 0.5
+    /// Apostrophe-less spelling → contraction, e.g. "im" → "I'm", from words.txt.
+    private var contractions: [String: String] = [:]
+    /// Apostrophe-less spellings that are also real words ("ill", "cant"): suggested, never auto-fixed.
+    private var contractionKeysThatAreWords: Set<String> = []
+    private var learnedPairs: [String: Int] = [:]
+
+    private let textChecker = UITextChecker()
+    private var customWords: Set<String> = []
+    /// Settings > General > Keyboard > Text Replacements, as (shortcut, phrase).
+    private var textReplacements: [(shortcut: String, phrase: String)] = []
+
+    /// Our own input view, so it can report the height it wants (see `SizingInputView`).
+    private let sizingView = SizingInputView(frame: .zero, inputViewStyle: .keyboard)
+
+    override func loadView() {
+        sizingView.allowsSelfSizing = true
+        inputView = sizingView
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        
-        // Perform custom UI setup here
-        self.nextKeyboardButton = UIButton(type: .system)
-        
-        self.nextKeyboardButton.setTitle(NSLocalizedString("Next Keyboard", comment: "Title for 'Next Keyboard' button"), for: [])
-        self.nextKeyboardButton.sizeToFit()
-        self.nextKeyboardButton.translatesAutoresizingMaskIntoConstraints = false
-        
-        self.nextKeyboardButton.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-        
-        self.view.addSubview(self.nextKeyboardButton)
-        
-        self.nextKeyboardButton.leftAnchor.constraint(equalTo: self.view.leftAnchor).isActive = true
-        self.nextKeyboardButton.bottomAnchor.constraint(equalTo: self.view.bottomAnchor).isActive = true
-    }
-    
-    override func viewWillLayoutSubviews() {
-        self.nextKeyboardButton.isHidden = !self.needsInputModeSwitchKey
-        super.viewWillLayoutSubviews()
-    }
-    
-    override func textWillChange(_ textInput: UITextInput?) {
-        // The app is about to change the document's contents. Perform any preparation here.
-    }
-    
-    override func textDidChange(_ textInput: UITextInput?) {
-        // The app has just changed the document's contents, the document context has been updated.
-        
-        var textColor: UIColor
-        let proxy = self.textDocumentProxy
-        if proxy.keyboardAppearance == UIKeyboardAppearance.dark {
-            textColor = UIColor.white
-        } else {
-            textColor = UIColor.black
+        view.backgroundColor = .clear
+        inputView?.backgroundColor = .clear
+        // Without this the input view keeps the system height and ignores our height constraint.
+        inputView?.allowsSelfSizing = true
+
+        glassContainer.frame = view.bounds
+        glassContainer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        (glassContainer.effect as? UIGlassContainerEffect)?.spacing = 0
+        view.addSubview(glassContainer)
+
+        suggestionBar.axis = .horizontal
+        suggestionBar.distribution = .fillEqually
+        suggestionBar.spacing = 6
+        glassContainer.contentView.addSubview(suggestionBar)
+
+        touchSurface.isMultipleTouchEnabled = true
+        touchSurface.onTouches = { [weak self] phase, touches, event in
+            self?.handle(phase, touches, event)
         }
-        self.nextKeyboardButton.setTitleColor(textColor, for: [])
+        glassContainer.contentView.addSubview(touchSurface)
+        alternatesView.isHidden = true
+        glideTrail.frame = view.bounds
+        glideTrail.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(glideTrail)
+        keyPopup.isHidden = true
+        view.addSubview(keyPopup)
+
+        // Faint line where the system strip below begins; dragging there moves the cursor in 2D.
+        let edgeLine = UIView()
+        // Short, centered, one pixel: as quiet as the dividers between Apple's suggestions.
+        let pixel = 1 / max(traitCollection.displayScale, 1)
+        edgeLine.backgroundColor = UIColor.label.withAlphaComponent(0.22)
+        edgeLine.isUserInteractionEnabled = false
+        edgeLine.frame = CGRect(x: (view.bounds.width - 120) / 2, y: view.bounds.height - pixel, width: 120, height: pixel)
+        edgeLine.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin]
+        view.addSubview(edgeLine)
+        view.addSubview(alternatesView)
+
+        let height = view.heightAnchor.constraint(equalToConstant: Self.portraitHeight)
+        height.priority = .required - 1
+        heightConstraint = height
+
+        rebuildKeys()
+        loadPredictor()
+        observeSettingChanges()
+        // TEMP: logs where every touch lands and which view would receive it.
+        let probe = UITapGestureRecognizer()
+        probe.delegate = self
+        probe.cancelsTouchesInView = false
+        view.addGestureRecognizer(probe)
+        // TEMP: logs main-thread stalls.
+        var lastBeat = CACurrentMediaTime()
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            let now = CACurrentMediaTime()
+            if now - lastBeat > 0.3 { MainActor.assumeIsolated { self?.debugLog("STALL \(String(format: "%.2f", now - lastBeat))s") } }
+            lastBeat = now
+        }
     }
 
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        let point = touch.location(in: view)
+        let hit = view.hitTest(point, with: nil)
+        debugLog("touch \(Int(point.x)),\(Int(point.y)) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") touchView=\(touch.view.map { String(describing: type(of: $0)) } ?? "nil")")
+        return false
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        reloadSettings()
+        updateAutoShift()
+        showStartPredictionsIfAtWordStart()
+        learnedPairs = SharedSettings.learnedPairs
+        learnedWords = SharedSettings.learnedWords
+        keyAim = SharedSettings.keyAim
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        // iOS ignores a keyboard height constraint added before the view is in its window.
+        heightConstraint?.isActive = false
+        updateHeight()
+        heightConstraint?.isActive = true
+    }
+
+    /// Reads the app's settings: on appear, and live when the app posts a change.
+    private func reloadSettings() {
+        theme = KeyboardTheme.load()
+        doubleSpacePeriod = SharedSettings.doubleSpacePeriod
+        if devRow != SharedSettings.devRow {
+            devRow = SharedSettings.devRow
+            rebuildKeys()
+        }
+        applyAppearance()
+        loadVocabulary()
+        updateHeight()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+
+    private func observeSettingChanges() {
+        let observer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), observer, { _, observer, _, _, _ in
+            guard let observer else { return }
+            let controller = Unmanaged<KeyboardViewController>.fromOpaque(observer).takeUnretainedValue()
+            Task { @MainActor in
+                // Give the app's write a moment to reach the shared store before reading it.
+                try? await Task.sleep(for: .milliseconds(120))
+                controller.reloadSettings()
+            }
+        }, SharedSettings.changedNotification as CFString, nil, .deliverImmediately)
+    }
+
+    deinit {
+        CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    override func viewWillLayoutSubviews() {
+        if showsGlobe != needsInputModeSwitchKey {
+            showsGlobe = needsInputModeSwitchKey
+            rebuildKeys()
+        }
+        updateHeight()
+        super.viewWillLayoutSubviews()
+    }
+
+    private func updateHeight() {
+        let compact = view.window?.windowScene?.traitCollection.verticalSizeClass == .compact
+            || traitCollection.verticalSizeClass == .compact
+        let rows = KeyboardLayout.designHeight(devRow: devRow) / KeyboardLayout.designSize.height
+        let height = (compact ? Self.landscapeHeight : Self.portraitHeight) * rows * CGFloat(theme.heightScale ?? 1)
+        if heightConstraint?.constant != height { heightConstraint?.constant = height }
+        sizingView.preferredHeight = height
+        // The host sizes the keyboard from this, not from our constraints, on current iOS.
+        if preferredContentSize.height != height { preferredContentSize = CGSize(width: 0, height: height) }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // TEMP: height debugging.
+        let rules = view.constraintsAffectingLayout(for: .vertical).map { "\($0)" }.joined(separator: " | ")
+        debugLog("layout h=\(view.bounds.height) want=\(heightConstraint?.constant ?? -1) active=\(heightConstraint?.isActive ?? false) scale=\(theme.heightScale ?? 1) selfSizing=\(inputView?.allowsSelfSizing ?? false) view=\(type(of: view!)) super=\(view.superview.map { String(describing: type(of: $0)) } ?? "nil") rules=\(rules)")
+        let scale = designScale
+        // The bar's touch area runs down to the key area; its capsules stay small,
+        // which keeps a visible gap above the top key row.
+        suggestionBar.frame = CGRect(x: 8, y: 0, width: view.bounds.width - 16,
+                                     height: KeyboardLayout.keysTop * scale.y)
+        touchSurface.frame = CGRect(x: 0, y: KeyboardLayout.keysTop * scale.y,
+                                    width: view.bounds.width, height: view.bounds.height)
+        let radius = 9 * min(scale.x, scale.y) * 3
+        for (index, key) in keys.enumerated() {
+            let frame = key.frame
+            keyViews[index].frame = CGRect(x: frame.minX * scale.x, y: frame.minY * scale.y,
+                                           width: frame.width * scale.x, height: frame.height * scale.y)
+            keyViews[index].setCornerRadius(radius)
+        }
+    }
+
+    // TEMP: tap debugging. Appends to Library/debug.log in the App Group container.
+    private func debugLog(_ message: String) {
+        guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedSettings.appGroup)?
+            .appendingPathComponent("Library/debug.log"),
+            let data = "\(String(format: "%.3f", CACurrentMediaTime())) \(message)\n".data(using: .utf8) else { return }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile(); handle.write(data); try? handle.close()
+        } else {
+            try? data.write(to: url)
+        }
+    }
+
+    /// Cursor moved (by tapping in the text, arrows or the space-bar trackpad): offer
+    /// suggestions for the word that now ends at the caret.
+    override func selectionDidChange(_ textInput: UITextInput?) {
+        super.selectionDidChange(textInput)
+        debugLog("selectionDidChange")
+        showSuggestionsForWordAtCaret()
+    }
+
+    private func showSuggestionsForWordAtCaret() {
+        // Not while a finger is down (e.g. mid space-bar drag): on release or a tap in the text.
+        guard activeTouches.isEmpty else { return }
+        let next = textDocumentProxy.documentContextAfterInput?.first
+        guard next.map({ !($0.isLetter || $0.isNumber) }) ?? true, !currentWord.isEmpty else { return }
+        lastPick = nil
+        showTypingSuggestions()
+    }
+
+    override func textDidChange(_ textInput: UITextInput?) {
+        debugLog("textDidChange")
+        // The app has just changed the document's contents, the document context has been updated.
+        applyAppearance()
+        updateAutoShift()
+        showStartPredictionsIfAtWordStart()
+    }
+
+    /// At the start of the field or after a space/new line, offer first-word predictions.
+    private func showStartPredictionsIfAtWordStart() {
+        guard activeTouches.isEmpty, lastPick == nil, currentWord.isEmpty else { return }
+        let last = textDocumentProxy.documentContextBeforeInput?.last
+        guard last == nil || last!.isWhitespace else { return }
+        showPredictions()
+    }
+
+    // MARK: - Keys
+
+    /// Points per design px.
+    private var designScale: CGPoint {
+        CGPoint(x: view.bounds.width / KeyboardLayout.designSize.width,
+                y: view.bounds.height / KeyboardLayout.designHeight(devRow: devRow))
+    }
+
+    private func rebuildKeys() {
+        keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, devRow: devRow)
+        while keyViews.count < keys.count {
+            let keyView = KeyView()
+            glassContainer.contentView.insertSubview(keyView, belowSubview: touchSurface)
+            keyViews.append(keyView)
+        }
+        for (index, keyView) in keyViews.enumerated() {
+            keyView.isHidden = index >= keys.count
+        }
+        applyAppearance()
+        view.setNeedsLayout()
+    }
+
+    private func applyAppearance() {
+        let dark = textDocumentProxy.keyboardAppearance == .dark
+        overrideUserInterfaceStyle = dark ? .dark : .unspecified
+
+        let labelColor = theme.label.map(UIColor.init(rgba:)) ?? .label
+        for (index, key) in keys.enumerated() {
+            let tint = (key.isSpecial ? theme.specialKey : theme.letterKey).map(UIColor.init(rgba:))
+            keyViews[index].configure(style: theme.glass, tint: tint,
+                                      flatColor: flatColor(special: key.isSpecial), labelColor: labelColor)
+            setContent(of: keyViews[index], for: key.action)
+            keyViews[index].setHint(layer == .letters ? key.hint : nil)
+        }
+        for slot in suggestionBar.arrangedSubviews {
+            for case let button as UIButton in slot.subviews {
+                button.configuration?.baseForegroundColor = labelColor
+            }
+        }
+        keyPopup.configure(style: theme.glass, tint: theme.letterKey.map(UIColor.init(rgba:)),
+                           flatColor: flatColor(special: false), labelColor: labelColor)
+        glideTrail.color = theme.trail.map(UIColor.init(rgba:))
+            ?? theme.specialKey.map { UIColor(rgba: KeyboardTheme.RGBA(red: $0.red, green: $0.green, blue: $0.blue, alpha: 1)) }
+            ?? view.tintColor
+        glideTrail.width = theme.trailWidth ?? KeyboardTheme.defaultTrailWidth
+    }
+
+    /// Solid key color for the flat style: the user's tint at full opacity, or classic gray/white.
+    /// Solid key color for the flat style: the user's color (its own opacity from the picker),
+    /// or classic gray/white.
+    private func flatColor(special: Bool) -> UIColor {
+        if let tint = special ? theme.specialKey : theme.letterKey {
+            return UIColor(rgba: tint)
+        }
+        return UIColor { traits in
+            let dark = traits.userInterfaceStyle == .dark
+            return UIColor(white: special ? (dark ? 0.27 : 0.68) : (dark ? 0.42 : 1), alpha: 1)
+        }
+    }
+
+    /// Shows the enlarged-letter popup above the character key at `index`, or hides it.
+    private func updatePopup(for index: Int?) {
+        guard let index, keys.indices.contains(index), case .character(let character) = keys[index].action else {
+            keyPopup.isHidden = true
+            return
+        }
+        let scale = designScale
+        let frame = keys[index].frame
+        let keyRect = CGRect(x: frame.minX * scale.x, y: frame.minY * scale.y,
+                             width: frame.width * scale.x, height: frame.height * scale.y)
+        let text = character == "\t" ? "⇥" : shift == .off ? character : character.uppercased()
+        keyPopup.show(text, above: keyRect, in: view.bounds)
+    }
+
+    private func setContent(of keyView: KeyView, for action: KeyAction) {
+        switch action {
+        case .character("\t"):
+            keyView.show(text: "⇥", size: 22)
+        case .character(let character):
+            keyView.show(text: shift == .off ? character : character.uppercased(), size: 22)
+        case .shift:
+            keyView.show(symbol: ["shift", "shift.fill", "capslock.fill"][shift == .off ? 0 : shift == .on ? 1 : 2])
+        case .backspace:
+            keyView.show(symbol: "delete.left")
+        case .space:
+            keyView.show(text: "", size: 16)
+        case .globe:
+            keyView.show(symbol: "globe")
+        case .nextKeyboard:
+            keyView.show(symbol: "face.smiling")
+        case .layer(.tools):
+            keyView.show(symbol: "slider.horizontal.3")
+        case .layer(let target):
+            keyView.show(text: target == .letters ? "ABC" : target == .numbers ? "123" : "#+=", size: 17)
+        case .tool(let tool):
+            switch tool {
+            case .left: keyView.show(symbol: "arrow.left")
+            case .right: keyView.show(symbol: "arrow.right")
+            case .up: keyView.show(symbol: "arrow.up")
+            case .down: keyView.show(symbol: "arrow.down")
+            case .lineStart: keyView.show(symbol: "arrow.left.to.line")
+            case .lineEnd: keyView.show(symbol: "arrow.right.to.line")
+            case .copy: keyView.show(text: "⧉", size: 24)
+            case .cut: keyView.show(text: "✂\u{FE0E}", size: 24)
+            case .paste: keyView.show(text: "⎘", size: 26)
+            case .format: keyView.show(text: "✎", size: 24)
+            case .openApp: keyView.show(symbol: "gearshape")
+            case .dismiss: keyView.show(symbol: "keyboard.chevron.compact.down")
+            }
+        case .returnKey:
+            if let title = returnTitle {
+                keyView.show(text: title, size: 17)
+            } else {
+                keyView.show(symbol: "return.left")
+            }
+        }
+    }
+
+    private var returnTitle: String? {
+        switch textDocumentProxy.returnKeyType ?? .default {
+        case .go: "go"
+        case .google, .yahoo, .search: "search"
+        case .join: "join"
+        case .next: "next"
+        case .route: "route"
+        case .send: "send"
+        case .done: "done"
+        case .emergencyCall: "call"
+        case .continue: "continue"
+        default: nil
+        }
+    }
+
+    private func refreshLabels() {
+        for (index, key) in keys.enumerated() {
+            setContent(of: keyViews[index], for: key.action)
+            keyViews[index].setHint(layer == .letters ? key.hint : nil)
+        }
+    }
+
+    // MARK: - Touches
+
+    private func handle(_ phase: TouchSurface.Phase, _ touches: Set<UITouch>, _ event: UIEvent?) {
+        for touch in touches {
+            let id = ObjectIdentifier(touch)
+            let point = designPoint(touch)
+            switch phase {
+            case .began:
+                touchBegan(id, at: point)
+            case .moved:
+                touchMoved(id, to: point)
+            case .ended:
+                touchMoved(id, to: point)
+                touchEnded(id, at: point)
+            case .cancelled:
+                if let active = activeTouches.removeValue(forKey: id) { finish(active) }
+            }
+            if let key = activeTouches[id]?.key ?? keyIndex(at: point),
+               keys.indices.contains(key), keys[key].action == .globe, let event {
+                handleInputModeList(from: touchSurface, with: event)
+            }
+        }
+    }
+
+    private func designPoint(_ touch: UITouch) -> CGPoint {
+        let point = touch.location(in: view)
+        let scale = designScale
+        return CGPoint(x: point.x / scale.x, y: point.y / scale.y)
+    }
+
+    /// The key under `point`, or the nearest one so gaps between keys still hit.
+    private func keyIndex(at point: CGPoint) -> Int? {
+        keys.indices.min { distance(point, keys[$0].frame) < distance(point, keys[$1].frame) }
+    }
+
+    private func distance(_ point: CGPoint, _ rect: CGRect) -> CGFloat {
+        hypot(max(rect.minX - point.x, 0, point.x - rect.maxX), max(rect.minY - point.y, 0, point.y - rect.maxY))
+    }
+
+    private func touchBegan(_ id: ObjectIdentifier, at point: CGPoint) {
+        guard let index = keyIndex(at: point) else { return }
+        // A second finger commits the pending tap, so fast two-thumb typing keeps its order.
+        for (otherID, other) in activeTouches where other.mode == .tap {
+            if case .character = keys[other.key].action {
+                activeTouches[otherID] = nil
+                finish(other)
+                perform(keys[other.key].action)
+            }
+        }
+        var active = ActiveTouch(key: index, path: [point])
+        keyViews[index].isPressed = true
+        updatePopup(for: index)
+        let action = keys[index].action
+        switch action {
+        case .backspace, .tool(.left), .tool(.right), .tool(.up), .tool(.down):
+            // Repeats while held.
+            let step = { [weak self] in
+                if action == .backspace { self?.deleteBackward() } else { self?.perform(action) }
+            }
+            step()
+            active.task = Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                while !Task.isCancelled {
+                    step()
+                    try? await Task.sleep(for: .milliseconds(80))
+                }
+            }
+        case .space:
+            active.task = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                self?.startCursor(id)
+            }
+        case .layer(let target):
+            // Switch on press, so the finger can slide onto a key, type it and come back.
+            keyViews[index].isPressed = false
+            updatePopup(for: nil)
+            active.mode = .layerSlide(returnTo: layer)
+            switchLayer(target)
+            active.key = keyIndex(at: point) ?? 0
+            if target == .symbols {
+                // Holding #+= goes one page further, to the tools.
+                active.task = Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard !Task.isCancelled, let self, let held = activeTouches[id],
+                          let start = held.path.first, let now = held.path.last,
+                          hypot(now.x - start.x, now.y - start.y) < 30 else { return }
+                    switchLayer(.tools)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+        case .character where !keys[index].alternates.isEmpty:
+            active.task = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                self?.showAlternates(id)
+            }
+        default:
+            break
+        }
+        activeTouches[id] = active
+    }
+
+    private func touchMoved(_ id: ObjectIdentifier, to point: CGPoint) {
+        guard var active = activeTouches[id] else { return }
+        active.path.append(point)
+        let start = active.path[0]
+        switch active.mode {
+        case .tap:
+            let moved = hypot(point.x - start.x, point.y - start.y)
+            switch keys[active.key].action {
+            case .character(let character)
+                where layer == .letters && moved > Self.glideThreshold
+                && character.first.map { $0.isASCII && $0.isLetter } == true:
+                active.mode = .glide
+                active.task?.cancel()
+                keyViews[active.key].isPressed = false
+                updatePopup(for: nil)
+                glideTrail.begin(active.path.map(viewPoint))
+            case .character:
+                // The popup follows the finger; release types the key under it.
+                let index = keyIndex(at: point)
+                if let index, case .character = keys[index].action { updatePopup(for: index) }
+            case .space where moved > 30:
+                activeTouches[id] = active
+                startCursor(id)
+                return
+            default:
+                break
+            }
+        case .cursor:
+            moveCursor(&active, to: point)
+        case .layerSlide:
+            // Highlight the key the finger is over.
+            if let index = keyIndex(at: point), index != active.key {
+                if keyViews.indices.contains(active.key) { keyViews[active.key].isPressed = false }
+                if case .character = keys[index].action { keyViews[index].isPressed = true }
+                updatePopup(for: index)
+                active.key = index
+            }
+        case .alternates:
+            if hypot(point.x - alternatesOrigin.x, point.y - alternatesOrigin.y) > 30 {
+                alternatesView.select(nearest: point)
+            }
+        case .glide:
+            glideTrail.add(viewPoint(point))
+        }
+        activeTouches[id] = active
+    }
+
+    private func touchEnded(_ id: ObjectIdentifier, at point: CGPoint) {
+        guard let active = activeTouches.removeValue(forKey: id) else { return }
+        finish(active)
+        switch active.mode {
+        case .tap:
+            let action = keys[active.key].action
+            switch action {
+            case .character:
+                // Characters use the key at release, like the stock keyboard, resolved by the tap model.
+                if let index = resolveTap(at: point), case .character = keys[index].action {
+                    learnAim(index, tap: point)
+                    perform(keys[index].action)
+                } else {
+                    perform(action)
+                }
+            case .backspace, .globe, .layer, .tool(.left), .tool(.right), .tool(.up), .tool(.down):
+                break
+            default:
+                perform(action)
+            }
+        case .layerSlide(let previous):
+            // Released on a character: type it and return. Released elsewhere: stay on the new layer.
+            if let index = keyIndex(at: point), case .character = keys[index].action, active.path.count > 1 {
+                perform(keys[index].action)
+                if layer != previous { switchLayer(previous) }
+            }
+        case .alternates:
+            if let character = alternatesView.selected {
+                perform(.character(character))
+            }
+            alternatesView.isHidden = true
+        case .glide:
+            // Match off the main thread so taps right after a glide are not held up.
+            guard let decoder else { break }
+            // The decoder knows the letter keys without the developer row: shift the path to match.
+            let offset = devRow ? KeyboardLayout.devRowHeight : 0
+            let path = active.path.map { CGPoint(x: $0.x, y: $0.y - offset) }, personal = learnedWords
+            debugLog("glide end")
+            Task { [weak self] in
+                let words = await Task.detached(priority: .userInitiated) {
+                    decoder.decode(path, personal: personal)
+                }.value
+                self?.debugLog("glide decoded \(words.first ?? "-")")
+                self?.commitGlide(words)
+            }
+        case .cursor:
+            break
+        }
+    }
+
+    private func finish(_ active: ActiveTouch) {
+        active.task?.cancel()
+        if keyViews.indices.contains(active.key) {
+            keyViews[active.key].isPressed = false
+        }
+        if active.mode == .alternates { alternatesView.isHidden = true }
+        if active.mode == .glide { glideTrail.end() }
+        if active.mode == .cursor {
+            restoreLabelsIfIdle()
+            showSuggestionsForWordAtCaret()
+        }
+        if !activeTouches.values.contains(where: { $0.mode == .tap }) { updatePopup(for: nil) }
+    }
+
+    /// Converts a design-space point to view points.
+    private func viewPoint(_ point: CGPoint) -> CGPoint {
+        let scale = designScale
+        return CGPoint(x: point.x * scale.x, y: point.y * scale.y)
+    }
+
+    /// Opens the hold popup above the held key, in two rows.
+    private func showAlternates(_ id: ObjectIdentifier) {
+        guard var active = activeTouches[id], active.mode == .tap else { return }
+        let key = keys[active.key]
+        // Up to 8 options fit one row (accents); more use two rows (the "." punctuation).
+        let rows = key.alternates.count > 8 ? 2 : 1
+        let columns = (key.alternates.count + rows - 1) / rows
+        let cell = CGSize(width: 110, height: 120)
+        let width = cell.width * CGFloat(columns)
+        let origin = CGPoint(x: min(max(19, key.frame.midX - width / 2), 1301 - width),
+                             y: max(0, key.frame.minY - cell.height * CGFloat(rows) - 12))
+        let options = key.alternates.map { shift == .off ? $0 : $0.uppercased() }
+        var frames: [CGRect] = []
+        for index in key.alternates.indices {
+            frames.append(CGRect(x: origin.x + CGFloat(index % columns) * cell.width,
+                                 y: origin.y + CGFloat(index / columns) * cell.height,
+                                 width: cell.width, height: cell.height))
+        }
+        keyViews[active.key].isPressed = false
+        updatePopup(for: nil)
+        active.mode = .alternates
+        activeTouches[id] = active
+        alternatesView.show(options, frames: frames, scale: designScale,
+                            labelColor: theme.label.map(UIColor.init(rgba:)) ?? .label)
+        alternatesOrigin = active.path.last ?? .zero
+        if key.hint != nil {
+            // Gboard style: the hinted digit comes first and is picked unless the finger moves.
+            alternatesView.select(index: 0)
+        } else {
+            alternatesView.select(nearest: alternatesOrigin)
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    // MARK: - Actions
+
+    private func perform(_ action: KeyAction) {
+        // A glide or pick already learned its pair; a space after it must not count it twice.
+        let justPicked = lastPick != nil
+        let correction = pendingCorrection
+        pendingCorrection = nil
+        if let picked = lastPick?.word {
+            // Typing on after a glide or pick keeps that word: count it as used.
+            switch action {
+            case .character, .space, .returnKey: learnWord(picked)
+            default: break
+            }
+        }
+        // Shift and page switches don't change text, so a pending pick (and its space) survives them.
+        switch action {
+        case .backspace, .shift, .layer: break
+        default: lastPick = nil; showSuggestions([])
+        }
+        switch action {
+        case .character(let character):
+            if ".,?!;:".contains(character) { applyTextReplacement() }
+            // After a glide or picked suggestion, a new word gets its space; punctuation attaches.
+            if justPicked, character.first.map({ $0.isLetter || $0.isNumber }) == true {
+                textDocumentProxy.insertText(" ")
+            }
+            textDocumentProxy.insertText(shift == .off ? character : character.uppercased())
+            if shift == .on { shift = .off; refreshLabels() }
+            if layer != .letters && character == "'" { switchLayer(.letters) }
+            showTypingSuggestions()
+        case .space:
+            let now = Date()
+            defer { lastSpaceTap = now }
+            let before = textDocumentProxy.documentContextBeforeInput ?? ""
+            if doubleSpacePeriod, now.timeIntervalSince(lastSpaceTap) < 0.4, before.hasSuffix(" "),
+               let previous = before.dropLast().last, previous.isLetter || previous.isNumber {
+                // Double space ends the sentence, like the stock keyboard.
+                textDocumentProxy.deleteBackward()
+                textDocumentProxy.insertText(". ")
+                lastSpaceTap = .distantPast
+                updateAutoShift()
+                showPredictions()
+                return
+            }
+            applyTextReplacement()
+            if let correction, currentWord == correction.typed {
+                for _ in correction.typed { textDocumentProxy.deleteBackward() }
+                textDocumentProxy.insertText(correction.fix)
+            }
+            let finished = currentWord
+            if !finished.isEmpty && !justPicked {
+                learnPair(ending: finished)
+                learnWord(finished)
+            }
+            textDocumentProxy.insertText(" ")
+            if layer != .letters { switchLayer(.letters) }
+            showPredictions()
+        case .returnKey:
+            applyTextReplacement()
+            textDocumentProxy.insertText("\n")
+            showPredictions()
+        case .shift:
+            let now = Date()
+            switch shift {
+            case .off: shift = .on
+            case .on: shift = now.timeIntervalSince(lastShiftTap) < 0.3 ? .locked : .off
+            case .locked: shift = .off
+            }
+            lastShiftTap = now
+            refreshLabels()
+            return
+        case .layer(let target):
+            switchLayer(target)
+            return
+        case .tool(let tool):
+            run(tool)
+        case .nextKeyboard:
+            advanceToNextInputMode()
+            return
+        case .backspace, .globe:
+            return
+        }
+        updateAutoShift()
+    }
+
+    private func run(_ tool: Tool) {
+        let proxy = textDocumentProxy
+        switch tool {
+        case .left: stepCharacter(forward: false)
+        case .right: stepCharacter(forward: true)
+        case .up: stepLine(down: false)
+        case .down: stepLine(down: true)
+        case .lineStart:
+            let before = proxy.documentContextBeforeInput ?? ""
+            proxy.adjustTextPosition(byCharacterOffset: -before.split(separator: "\n", omittingEmptySubsequences: false).last!.utf16.count)
+        case .lineEnd:
+            let after = proxy.documentContextAfterInput ?? ""
+            proxy.adjustTextPosition(byCharacterOffset: after.prefix { $0 != "\n" }.utf16.count)
+        case .copy, .cut:
+            guard hasFullAccess else { return showNotice("Turn on Allow Full Access to copy") }
+            guard let selection = proxy.selectedText, !selection.isEmpty else { return showNotice("Select text first") }
+            UIPasteboard.general.string = selection
+            if tool == .cut { proxy.deleteBackward() }
+        case .paste:
+            guard hasFullAccess else { return showNotice("Turn on Allow Full Access to paste") }
+            guard let text = UIPasteboard.general.string else { return showNotice("Clipboard has no text") }
+            proxy.insertText(text)
+        case .format:
+            formatSelectionOrClipboard()
+        case .openApp:
+            if !openContainerApp() { showNotice("Couldn't open the app") }
+        case .dismiss:
+            dismissKeyboard()
+        }
+    }
+
+    /// Opens the container app. Keyboards have no public API for this; like Gboard, it asks the
+    /// host application found in the responder chain. A future iOS may stop allowing it.
+    private func openContainerApp() -> Bool {
+        guard let url = URL(string: "transkeyboard://") else { return false }
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let application = current as? UIApplication {
+                application.open(url, options: [:], completionHandler: nil)
+                return true
+            }
+            responder = current.next
+        }
+        return false
+    }
+
+    /// Runs the format script on the selected text, or on the clipboard and pastes the result.
+    private func formatSelectionOrClipboard() {
+        let selection = textDocumentProxy.selectedText.flatMap { $0.isEmpty ? nil : $0 }
+        guard selection != nil || hasFullAccess else { return showNotice("Select text, or allow Full Access for clipboard") }
+        guard let input = selection ?? UIPasteboard.general.string else { return showNotice("Clipboard has no text") }
+        let script = SharedSettings.formatScript
+            ?? Bundle(for: Self.self).url(forResource: "format", withExtension: "js")
+                .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "return $text"
+        switch ScriptRunner.run(script, on: input) {
+        case .success(let output):
+            textDocumentProxy.insertText(output)
+        case .failure(.script(let message)):
+            showNotice("Script error: \(message)")
+        case .failure(.notText):
+            showNotice("Script must return text")
+        }
+    }
+
+    private func showNotice(_ text: String) {
+        suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let label = UILabel()
+        label.text = text
+        label.textAlignment = .center
+        label.font = .systemFont(ofSize: 15)
+        label.textColor = .secondaryLabel
+        suggestionBar.addArrangedSubview(label)
+    }
+
+    private func deleteBackward() {
+        if let pick = lastPick, textDocumentProxy.documentContextBeforeInput?.hasSuffix(pick.word) == true {
+            // Backspace right after a glide or pick removes the whole word, like the stock keyboard.
+            for _ in pick.word { textDocumentProxy.deleteBackward() }
+            lastPick = nil
+            showSuggestions([])
+        } else {
+            textDocumentProxy.deleteBackward()
+            showTypingSuggestions()
+        }
+        updateAutoShift()
+    }
+
+    private func switchLayer(_ target: KeyboardLayer) {
+        layer = target
+        rebuildKeys()
+        // Keyboards cannot open Settings, so the tools page says where the switch is.
+        if target == .tools && !hasFullAccess {
+            showNotice("Allow Full Access: ⚙︎ › Open Settings › Keyboards")
+        } else if target != .tools && suggestionBar.arrangedSubviews.first is UILabel {
+            showSuggestions([])
+        }
+    }
+
+    private func updateAutoShift() {
+        guard shift != .locked, layer == .letters else { return }
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let capitalize: Bool
+        switch textDocumentProxy.autocapitalizationType ?? .sentences {
+        case .none:
+            capitalize = false
+        case .allCharacters:
+            capitalize = true
+        case .words:
+            capitalize = before.last.map(\.isWhitespace) ?? true
+        default:
+            let trimmed = before.trimmingCharacters(in: .whitespaces)
+            capitalize = trimmed.isEmpty || trimmed.hasSuffix("\n")
+                || (before.last?.isWhitespace == true && ".!?".contains(trimmed.last!))
+        }
+        let newShift: ShiftState = capitalize ? .on : .off
+        if newShift != shift {
+            shift = newShift
+            refreshLabels()
+        }
+    }
+
+    // MARK: - Vocabulary
+
+    /// Loads custom words and the user's text replacements, then (re)builds the glide decoder
+    /// when the extra vocabulary changed.
+    private func loadVocabulary() {
+        let words = SharedSettings.customWords
+        customWords = Set(words.map { $0.lowercased() })
+        requestSupplementaryLexicon { [weak self] lexicon in
+            guard let self else { return }
+            textReplacements = lexicon.entries
+                .filter { $0.userInput != $0.documentText }
+                .map { ($0.userInput, $0.documentText) }
+            // Entries whose input equals their text are contact names (Full Access only):
+            // treat them like custom words.
+            let names = lexicon.entries.filter { $0.userInput == $0.documentText }.map(\.documentText)
+            customWords.formUnion(names.map { $0.lowercased() })
+            let phrases = textReplacements.flatMap { $0.phrase.split(separator: " ").map(String.init) }
+            let frequent = learnedWords.filter { $0.value >= 3 }.map(\.key).sorted()
+            buildDecoder(extraWords: words + names + phrases + frequent)
+        }
+    }
+
+    private func loadPredictor() {
+        guard predictor == nil, let url = Bundle(for: Self.self).url(forResource: "bigrams", withExtension: "txt") else { return }
+        Task { [weak self] in
+            let predictor = await Task.detached(priority: .utility) { NextWordPredictor(url: url) }.value
+            self?.predictor = predictor
+            self?.showStartPredictionsIfAtWordStart()
+        }
+        if let words = Bundle(for: Self.self).url(forResource: "words", withExtension: "txt") {
+            Task { [weak self] in
+                let model = await Task.detached(priority: .utility) { PrefixModel(url: words) }.value
+                self?.prefixModel = model
+            }
+            Task { [weak self] in
+                let (contractions, plainWords) = await Task.detached(priority: .utility) {
+                    var map: [String: String] = [:]
+                    var plain: Set<String> = []
+                    let text = (try? String(contentsOf: words, encoding: .utf8)) ?? ""
+                    for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+                        guard let word = line.split(separator: "\t").first else { continue }
+                        if word.contains("'") {
+                            map[word.lowercased().replacingOccurrences(of: "'", with: "")] = String(word)
+                        } else {
+                            plain.insert(word.lowercased())
+                        }
+                    }
+                    return (map, plain.intersection(map.keys))
+                }.value
+                self?.contractions = contractions
+                self?.contractionKeysThatAreWords = plainWords
+            }
+        }
+    }
+
+    private var checkerLanguage: String {
+        // UITextChecker raises (and kills the keyboard) for codes it lacks, and it uses
+        // "en_US" where textInputMode says "en-US".
+        let requested = (textInputMode?.primaryLanguage ?? "en_US").replacingOccurrences(of: "-", with: "_")
+        return UITextChecker.availableLanguages.contains(requested) ? requested : "en_US"
+    }
+
+    private func isMisspelled(_ word: String) -> Bool {
+        !customWords.contains(word.lowercased()) && (learnedWords[word.lowercased()] ?? 0) < 3
+            && textChecker.rangeOfMisspelledWord(in: word, range: NSRange(location: 0, length: word.utf16.count),
+                                                 startingAt: 0, wrap: false, language: checkerLanguage).location != NSNotFound
+    }
+
+    /// The contraction for `word`, keeping a typed capital ("Dont" → "Don't").
+    private func contraction(for word: String) -> String? {
+        guard let match = contractions[word.lowercased()] else { return nil }
+        return word.first?.isUppercase == true ? match.prefix(1).uppercased() + match.dropFirst() : match
+    }
+
+    /// Words before the caret, oldest first (letters and apostrophes only).
+    private var wordsBeforeCaret: [String] {
+        (textDocumentProxy.documentContextBeforeInput ?? "")
+            .split { !($0.isLetter || $0 == "'") }
+            .map(String.init)
+    }
+
+    /// Counts one use of `word` (lowercased), keeping the store small. Needs Full Access to save.
+    private func learnWord(_ word: String) {
+        guard hasFullAccess, word.count > 1 else { return }
+        learnedWords[word.lowercased(), default: 0] += 1
+        if learnedWords.count > 5000 {
+            learnedWords = Dictionary(uniqueKeysWithValues: learnedWords.sorted { $0.value > $1.value }.prefix(4000).map { ($0.key, $0.value) })
+        }
+        SharedSettings.learnedWords = learnedWords
+    }
+
+    /// The letter key a tap meant: distance to each key's learned target, weighed against how
+    /// likely each letter is next in the current word. Other keys use plain geometry.
+    private func resolveTap(at point: CGPoint) -> Int? {
+        guard let nearest = keyIndex(at: point) else { return nil }
+        guard layer == .letters, let prefixModel, case .character(let tapped) = keys[nearest].action,
+              tapped.first?.isLetter == true else { return nearest }
+        let prefix = lastPick != nil ? "" : String(currentWord.lowercased().filter { $0.isASCII && $0.isLetter })
+        let probabilities = prefixModel.nextLetterProbabilities(after: prefix, learned: learnedWords)
+        var best = nearest
+        var bestScore = Double.infinity
+        for (index, key) in keys.enumerated() {
+            guard case .character(let character) = key.action, let letter = character.first, letter.isLetter else { continue }
+            let aim = keyAim.offset(for: character)
+            let dx = (point.x - key.frame.midX - aim.x) / Self.tapSigma.width
+            let dy = (point.y - key.frame.midY - aim.y) / Self.tapSigma.height
+            let distance = Double(dx * dx + dy * dy)
+            guard distance < 9 else { continue }
+            // Unknown words keep working: an unlikely letter costs at most ln(100).
+            let likelihood = probabilities.isEmpty ? 1 : max(probabilities[letter] ?? 0, 0.01)
+            let score = distance / 2 - Self.letterWeight * log(likelihood)
+            if score < bestScore { bestScore = score; best = index }
+        }
+        return best
+    }
+
+    /// Moves the key's target toward where the user tapped it.
+    private func learnAim(_ index: Int, tap point: CGPoint) {
+        guard hasFullAccess, layer == .letters, case .character(let character) = keys[index].action else { return }
+        let frame = keys[index].frame
+        keyAim.learn(character, tapOffset: CGPoint(x: point.x - frame.midX, y: point.y - frame.midY))
+        aimChangesSinceSave += 1
+        if aimChangesSinceSave >= 20 {
+            aimChangesSinceSave = 0
+            SharedSettings.keyAim = keyAim
+        }
+    }
+
+    /// Records the pair "<word before> <finished>" so predictions learn the user's phrasing.
+    /// Saving to the App Group needs Full Access.
+    private func learnPair(ending finished: String) {
+        let words = wordsBeforeCaret
+        guard hasFullAccess, words.count >= 2, words.last == finished else { return }
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        // Do not pair across a sentence end.
+        let previousEnd = before.dropLast(finished.count).trimmingCharacters(in: .whitespaces).last
+        guard previousEnd.map({ !".!?\n".contains($0) }) ?? false else { return }
+        NextWordPredictor.learn(words[words.count - 2], finished, into: &learnedPairs)
+        SharedSettings.learnedPairs = learnedPairs
+    }
+
+    /// Shows next-word suggestions for the caret position (after a space).
+    /// Shows next-word suggestions after `word`, or after the text before the caret.
+    private func showPredictions(after word: String? = nil) {
+        guard let predictor else { return }
+        let before = (textDocumentProxy.documentContextBeforeInput ?? "").trimmingCharacters(in: .whitespaces)
+        let sentenceStart = word == nil && (before.isEmpty || ".!?\n".contains(before.last!))
+        let words = predictor.predict(after: sentenceStart ? nil : word ?? wordsBeforeCaret.last, learned: learnedPairs)
+        showSuggestions(words.map { shift == .off ? $0 : $0.prefix(1).uppercased() + $0.dropFirst() })
+        barShowsPredictions = true
+    }
+
+    private func buildDecoder(extraWords: [String]) {
+        guard extraWords != decoderExtraWords,
+              let url = Bundle(for: Self.self).url(forResource: "words", withExtension: "txt") else { return }
+        decoderExtraWords = extraWords
+        var centers: [Character: CGPoint] = [:]
+        for key in KeyboardLayout.keys(for: .letters, showsGlobe: false) {
+            if case .character(let character) = key.action, let letter = character.first {
+                centers[letter] = CGPoint(x: key.frame.midX, y: key.frame.midY)
+            }
+        }
+        Task { [weak self] in
+            let decoder = await Task.detached(priority: .userInitiated) {
+                GlideDecoder(centers: centers, pitch: KeyboardLayout.pitch, wordsURL: url, extraWords: extraWords)
+            }.value
+            self?.decoder = decoder
+        }
+    }
+
+    /// Replaces a text-replacement shortcut right before the caret with its phrase.
+    /// Called before a space, return or punctuation is inserted, like the stock keyboard.
+    private func applyTextReplacement() {
+        let word = currentWord
+        if word == "i" {
+            // The pronoun is always capitalized, like the stock keyboard.
+            textDocumentProxy.deleteBackward()
+            textDocumentProxy.insertText("I")
+            return
+        }
+        if let fixed = contraction(for: word), !contractionKeysThatAreWords.contains(word.lowercased()) {
+            // "im" → "I'm" on space, but real words like "ill" or "cant" stay as typed.
+            for _ in word { textDocumentProxy.deleteBackward() }
+            textDocumentProxy.insertText(fixed)
+            return
+        }
+        guard !word.isEmpty,
+              let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(word) == .orderedSame })
+        else { return }
+        for _ in word { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(match.phrase)
+    }
+
+    /// Letters and apostrophes right before the caret.
+    private var currentWord: String {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        return String(before.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "'" }.reversed())
+    }
+
+    /// Shows suggestions for the word being typed. A misspelled word shows
+    /// “typed” | fix (selected, middle) | other, and space will apply the fix.
+    private func showTypingSuggestions() {
+        pendingCorrection = nil
+        let word = currentWord
+        let suggestions = typingSuggestions()
+        if let fix = suggestions.first, word.count >= 2, contraction(for: word) == nil, isMisspelled(word) {
+            pendingCorrection = (word, fix)
+            showSuggestions(["\u{201C}\(word)\u{201D}", fix] + suggestions.dropFirst().prefix(1), selected: fix)
+        } else {
+            showSuggestions(suggestions)
+        }
+    }
+
+    /// Spelling guesses for a misspelled word, completions otherwise. Custom words count as spelled right.
+    private func typingSuggestions() -> [String] {
+        let word = currentWord
+        guard word.count >= 2, lastPick == nil else { return [] }
+        let language = checkerLanguage
+        let range = NSRange(location: 0, length: word.utf16.count)
+        let custom = customWords.filter { $0.hasPrefix(word.lowercased()) && $0 != word.lowercased() }.sorted()
+        let misspelled = isMisspelled(word)
+        let checker = misspelled
+            ? textChecker.guesses(forWordRange: range, in: word, language: language) ?? []
+            : textChecker.completions(forPartialWordRange: range, in: word, language: language) ?? []
+        var result: [String] = []
+        for candidate in (contraction(for: word).map { [$0] } ?? []) + custom + checker where !result.contains(candidate) && candidate != word {
+            result.append(word.first?.isUppercase == true ? candidate.prefix(1).uppercased() + candidate.dropFirst() : candidate)
+        }
+        return Array(result.prefix(3))
+    }
+
+    // MARK: - Glide typing
+
+    private func commitGlide(_ words: [String]) {
+        debugLog("commit start")
+        defer { debugLog("commit end") }
+        guard let best = words.first else { return }
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        if let last = before.last, !last.isWhitespace, !"([{\"/".contains(last) {
+            textDocumentProxy.insertText(" ")
+        }
+        let word = cased(best)
+        textDocumentProxy.insertText(word)
+        learnPair(ending: word)
+        if shift == .on { shift = .off; refreshLabels() }
+        var options: [String] = []
+        for candidate in words.map({ $0 == best ? word : cased($0) })
+        where !options.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
+            options.append(candidate)
+        }
+        options = Array(options.prefix(3))
+        lastPick = Pick(word: word, options: options)
+        showSuggestions(options, selected: word)
+        updateAutoShift()
+    }
+
+    private func cased(_ word: String) -> String {
+        switch shift {
+        case .off: word
+        case .on: word.prefix(1).uppercased() + word.dropFirst()
+        case .locked: word.uppercased()
+        }
+    }
+
+    /// Shows up to 3 words. A `selected` word goes in the middle on a glass capsule, like the
+    /// stock keyboard's current pick.
+    private func showSuggestions(_ words: [String], selected: String? = nil) {
+        suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        barShowsPredictions = false
+        var ordered = Array(words.prefix(3))
+        if let selected, let index = ordered.firstIndex(where: { $0.caseInsensitiveCompare(selected) == .orderedSame }) {
+            let pick = ordered.remove(at: index)
+            ordered.insert(pick, at: min(1, ordered.count))
+        }
+        shownSuggestions = ordered
+        let color = theme.label.map(UIColor.init(rgba:)) ?? .label
+        let style: UIGlassEffect.Style = theme.glass == .clear ? .clear : .regular
+        let flat = theme.glass == .flat
+        for word in ordered {
+            let isSelected = word.caseInsensitiveCompare(selected ?? "") == .orderedSame
+            var configuration = UIButton.Configuration.plain()
+            configuration.title = word
+            configuration.baseForegroundColor = color
+            // Text sits on the capsule (top 32 pt of the slot), not the slot's center.
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 0, bottom: 0, trailing: 0)
+            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var attributes = attributes
+                attributes.font = .systemFont(ofSize: 17, weight: isSelected ? .semibold : .regular)
+                return attributes
+            }
+            let button = UIButton(configuration: configuration)
+            button.addAction(UIAction { [weak self] _ in self?.debugLog("down \(word)") }, for: .touchDown)
+            button.addAction(UIAction { [weak self] _ in self?.debugLog("cancel \(word)") }, for: .touchCancel)
+            button.addAction(UIAction { [weak self] action in
+                self?.pulse(action.sender as? UIView)
+                self?.acceptSuggestion(word)
+            }, for: .touchUpInside)
+            // The button fills the slot, so the whole strip is tappable. The capsule behind the
+            // word is shorter; only the selected word gets glass, the others stay clear.
+            let slot = UIView()
+            let capsule = UIVisualEffectView(effect: isSelected && !flat ? UIGlassEffect(style: style) : nil)
+            if isSelected && flat { capsule.contentView.backgroundColor = flatColor(special: false) }
+            capsule.cornerConfiguration = .capsule()
+            capsule.isUserInteractionEnabled = false
+            capsule.translatesAutoresizingMaskIntoConstraints = false
+            button.translatesAutoresizingMaskIntoConstraints = false
+            slot.addSubview(capsule)
+            slot.addSubview(button)
+            NSLayoutConstraint.activate([
+                capsule.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
+                capsule.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
+                capsule.topAnchor.constraint(equalTo: slot.topAnchor, constant: 2),
+                capsule.heightAnchor.constraint(equalToConstant: 32),
+                button.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
+                button.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
+                button.topAnchor.constraint(equalTo: slot.topAnchor),
+                button.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
+            ])
+            button.contentVerticalAlignment = .top
+            slot.tag = isSelected ? Self.selectedSlotTag : 0
+            suggestionBar.addArrangedSubview(slot)
+        }
+        // Always three equal slots (a third of the width each); one word sits in the middle.
+        if ordered.count == 1 { suggestionBar.insertArrangedSubview(placeholderSlot(), at: 0) }
+        if (1...2).contains(ordered.count) { suggestionBar.addArrangedSubview(placeholderSlot()) }
+
+        // Hairline dividers between words, hidden next to the pick and empty slots, like Apple's.
+        let slots = suggestionBar.arrangedSubviews
+        for index in slots.indices.dropFirst() where slots[index - 1].tag == 0 && slots[index].tag == 0 {
+            let divider = UIView()
+            divider.backgroundColor = color.withAlphaComponent(0.2)
+            divider.isUserInteractionEnabled = false
+            divider.translatesAutoresizingMaskIntoConstraints = false
+            slots[index].addSubview(divider)
+            NSLayoutConstraint.activate([
+                divider.centerXAnchor.constraint(equalTo: slots[index].leadingAnchor, constant: -suggestionBar.spacing / 2),
+                divider.centerYAnchor.constraint(equalTo: slots[index].topAnchor, constant: 18),
+                divider.widthAnchor.constraint(equalToConstant: 1 / max(traitCollection.displayScale, 1)),
+                divider.heightAnchor.constraint(equalToConstant: 20),
+            ])
+        }
+    }
+
+    private static let selectedSlotTag = 2
+    private static let placeholderSlotTag = 1
+
+    private func placeholderSlot() -> UIView {
+        let view = UIView()
+        view.tag = Self.placeholderSlotTag
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    /// Replaces the word before the caret, with no space after it. The bar stays up with
+    /// the picked word highlighted, so tapping another option swaps it again.
+    /// Tap feedback: the tapped word grows and fades while the bar fades in its new words.
+    private func pulse(_ button: UIView?) {
+        guard let slot = button?.superview, let snapshot = slot.snapshotView(afterScreenUpdates: false) else { return }
+        snapshot.frame = slot.convert(slot.bounds, to: view)
+        snapshot.isUserInteractionEnabled = false
+        view.addSubview(snapshot)
+        suggestionBar.alpha = 0
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            snapshot.transform = CGAffineTransform(scaleX: 1.25, y: 1.25)
+            snapshot.alpha = 0
+            self.suggestionBar.alpha = 1
+        } completion: { _ in
+            snapshot.removeFromSuperview()
+        }
+    }
+
+    private func acceptSuggestion(_ tapped: String) {
+        debugLog("accept \(tapped) current=\(currentWord) predictions=\(barShowsPredictions) pick=\(lastPick?.word ?? "-")")
+        // “typed” keeps the word as typed and learns it, so it is not corrected again.
+        let quotes = CharacterSet(charactersIn: "\u{201C}\u{201D}")
+        let word = tapped.trimmingCharacters(in: quotes)
+        if word != tapped { learnWord(word) }
+        pendingCorrection = nil
+        if barShowsPredictions {
+            // A next-word prediction: add it as a new word, then predict the one after it.
+            if let last = textDocumentProxy.documentContextBeforeInput?.last, !last.isWhitespace, !"([{\"/".contains(last) {
+                textDocumentProxy.insertText(" ")
+            }
+            textDocumentProxy.insertText(word)
+            learnPair(ending: word)
+            lastPick = Pick(word: word, options: [])
+            updateAutoShift()
+            showPredictions(after: word)
+            return
+        }
+        let previous = currentWord
+        guard !previous.isEmpty else { return }
+        if previous == word {
+            // Tapping the word already in place confirms it: the bar moves on to the next word.
+            lastPick = Pick(word: word, options: [])
+            showPredictions(after: word)
+            return
+        }
+        for _ in previous { textDocumentProxy.deleteBackward() }
+        let replacement = previous.first?.isUppercase == true ? word.prefix(1).uppercased() + word.dropFirst() : word
+        textDocumentProxy.insertText(replacement)
+
+        // Any pick moves the bar on to the next word, like Gboard; no space is added.
+        learnPair(ending: replacement)
+        lastPick = Pick(word: replacement, options: [])
+        updateAutoShift()
+        showPredictions(after: replacement)
+    }
+
+    // MARK: - Space-bar cursor
+
+    private func startCursor(_ id: ObjectIdentifier) {
+        guard var active = activeTouches[id], active.mode == .tap else { return }
+        active.task?.cancel()
+        active.task = nil
+        active.mode = .cursor
+        active.cursorAnchor = active.path.last ?? .zero
+        activeTouches[id] = active
+        for keyView in keyViews { keyView.label.alpha = 0.25; keyView.icon.alpha = 0.25 }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    /// Moves the caret like a trackpad: sideways by characters, up and down by lines.
+    /// Extensions only see the text, not its layout, so lines mean hard line breaks.
+    private func moveCursor(_ active: inout ActiveTouch, to point: CGPoint) {
+        while point.x - active.cursorAnchor.x >= Self.cursorColumnStep {
+            active.cursorAnchor.x += Self.cursorColumnStep
+            stepCharacter(forward: true)
+        }
+        while active.cursorAnchor.x - point.x >= Self.cursorColumnStep {
+            active.cursorAnchor.x -= Self.cursorColumnStep
+            stepCharacter(forward: false)
+        }
+        while point.y - active.cursorAnchor.y >= Self.cursorLineStep {
+            active.cursorAnchor.y += Self.cursorLineStep
+            stepLine(down: true)
+        }
+        while active.cursorAnchor.y - point.y >= Self.cursorLineStep {
+            active.cursorAnchor.y -= Self.cursorLineStep
+            stepLine(down: false)
+        }
+        // Holding at an edge keeps moving that way: space sits near the bottom, and lines
+        // and words can be longer than the keyboard is wide.
+        let edge: CursorEdge? =
+            point.y >= KeyboardLayout.designHeight(devRow: devRow) - Self.cursorEdgeZone ? .down
+            : point.y <= KeyboardLayout.keysTop + Self.cursorEdgeZone ? .up
+            : point.x <= 35 ? .left
+            : point.x >= KeyboardLayout.designSize.width - 35 ? .right
+            : nil
+        guard edge != active.cursorEdge else { return }
+        active.cursorEdge = edge
+        active.task?.cancel()
+        active.task = edge.map { edge in
+            Task { [weak self] in
+                let interval: Duration = edge == .left || edge == .right ? .milliseconds(70) : .milliseconds(300)
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: interval)
+                    guard !Task.isCancelled, let self else { return }
+                    switch edge {
+                    case .up: stepLine(down: false)
+                    case .down: stepLine(down: true)
+                    case .left: stepCharacter(forward: false)
+                    case .right: stepCharacter(forward: true)
+                    }
+                }
+            }
+        }
+    }
+
+    // Offsets are in UTF-16 units, so emoji move as one character.
+    private func stepCharacter(forward: Bool) {
+        let proxy = textDocumentProxy
+        // Apps often give only the current paragraph, so at its edge the line break is not
+        // visible; stepping 1 still crosses it (and does nothing at the document's ends).
+        if forward {
+            proxy.adjustTextPosition(byCharacterOffset: proxy.documentContextAfterInput?.first?.utf16.count ?? 1)
+        } else {
+            proxy.adjustTextPosition(byCharacterOffset: -(proxy.documentContextBeforeInput?.last?.utf16.count ?? 1))
+        }
+    }
+
+    private func stepLine(down: Bool) {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
+        let lineStart = before.lastIndex(of: "\n").map(before.index(after:)) ?? before.startIndex
+        let column = before[lineStart...]
+
+        if down {
+            guard let lineEnd = after.firstIndex(of: "\n") else {
+                // Next line not visible: go to the start of it.
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: after.utf16.count + 1)
+                return
+            }
+            let nextLine = after[after.index(after: lineEnd)...].prefix { $0 != "\n" }
+            let offset = after[..<lineEnd].utf16.count + 1 + nextLine.prefix(column.count).utf16.count
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+        } else {
+            guard lineStart > before.startIndex else {
+                // Previous line not visible: go to the end of it.
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: -(column.utf16.count + 1))
+                return
+            }
+            let previousLineEnd = before.index(before: lineStart)
+            let previousLine = before[..<previousLineEnd].split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+            let target = previousLine.prefix(column.count)
+            let offset = column.utf16.count + 1 + previousLine.utf16.count - target.utf16.count
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -offset)
+        }
+    }
+
+    private func restoreLabelsIfIdle() {
+        guard !activeTouches.values.contains(where: { $0.mode == .cursor }) else { return }
+        for keyView in keyViews { keyView.label.alpha = 1; keyView.icon.alpha = 1 }
+    }
+}
+
+// MARK: - Views
+
+/// Sends every touch on the key area to the controller, so taps, glides
+/// and the space-bar cursor share one tracker.
+final class TouchSurface: UIView {
+    enum Phase { case began, moved, ended, cancelled }
+    var onTouches: ((Phase, Set<UITouch>, UIEvent?) -> Void)?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { onTouches?(.began, touches, event) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { onTouches?(.moved, touches, event) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        onTouches?(.ended, touches, event)
+        super.touchesEnded(touches, with: event)
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        onTouches?(.cancelled, touches, event)
+        super.touchesCancelled(touches, with: event)
+    }
+}
+
+/// The keyboard's root view. A self-sizing input view gets its height from its intrinsic
+/// content size; a plain height constraint loses to the system's encapsulated height.
+final class SizingInputView: UIInputView {
+    var preferredHeight: CGFloat = 271 {
+        didSet { if preferredHeight != oldValue { invalidateIntrinsicContentSize() } }
+    }
+
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: preferredHeight)
+    }
+}
+
+/// One key: glass, or a solid fill in the flat style. Touches are handled by `TouchSurface`,
+/// so the key only draws.
+final class KeyView: UIVisualEffectView {
+    let label = UILabel()
+    let icon = UIImageView()
+    private let hintLabel = UILabel()
+    private let fill = UIView()
+    private let highlight = UIView()
+
+    var isPressed = false {
+        didSet { highlight.alpha = isPressed ? 1 : 0 }
+    }
+
+    init() {
+        super.init(effect: UIGlassEffect())
+        isUserInteractionEnabled = false
+        highlight.backgroundColor = UIColor.label.withAlphaComponent(0.18)
+        highlight.alpha = 0
+        label.textAlignment = .center
+        icon.contentMode = .center
+        for subview in [fill, highlight, label, icon] {
+            subview.frame = contentView.bounds
+            subview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            contentView.addSubview(subview)
+        }
+        hintLabel.font = .systemFont(ofSize: 10, weight: .medium)
+        hintLabel.textAlignment = .right
+        hintLabel.alpha = 0.55
+        hintLabel.frame = contentView.bounds.insetBy(dx: 4, dy: 2)
+        hintLabel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        hintLabel.numberOfLines = 1
+        contentView.addSubview(hintLabel)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(style: KeyboardTheme.GlassStyle, tint: UIColor?, flatColor: UIColor, labelColor: UIColor) {
+        effect = Self.effect(style, tint: tint)
+        fill.isHidden = style != .flat
+        fill.backgroundColor = flatColor
+        label.textColor = labelColor
+        icon.tintColor = labelColor
+        hintLabel.textColor = labelColor
+    }
+
+    /// Small top-right character, e.g. the digit a held top-row letter types.
+    func setHint(_ hint: String?) {
+        hintLabel.text = hint
+        hintLabel.sizeToFit()
+        hintLabel.frame = CGRect(x: contentView.bounds.width - hintLabel.bounds.width - 5, y: 3,
+                                 width: hintLabel.bounds.width, height: hintLabel.bounds.height)
+        hintLabel.autoresizingMask = [.flexibleLeftMargin, .flexibleBottomMargin]
+    }
+
+    /// Glass for the glass styles, none for flat.
+    static func effect(_ style: KeyboardTheme.GlassStyle, tint: UIColor?) -> UIVisualEffect? {
+        guard style != .flat else { return nil }
+        let glass = UIGlassEffect(style: style == .clear ? .clear : .regular)
+        glass.tintColor = tint
+        return glass
+    }
+
+    func setCornerRadius(_ radius: CGFloat) {
+        cornerConfiguration = .corners(radius: .fixed(radius))
+        for view in [fill, highlight] {
+            view.layer.cornerRadius = radius
+            view.layer.cornerCurve = .continuous
+        }
+    }
+
+    func show(text: String, size: CGFloat) {
+        label.text = text
+        label.font = .systemFont(ofSize: size)
+        icon.image = nil
+    }
+
+    func show(symbol: String) {
+        label.text = nil
+        icon.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19))
+    }
+}
+
+/// Glass bubble with the pressed character, drawn above the key like the stock keyboard.
+/// Keyboards cannot draw above their own bounds, so it is clamped inside the view.
+final class KeyPopupView: UIVisualEffectView {
+    private let label = UILabel()
+
+    init() {
+        super.init(effect: UIGlassEffect())
+        isUserInteractionEnabled = false
+        label.textAlignment = .center
+        label.font = .systemFont(ofSize: 34)
+        label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        contentView.addSubview(label)
+        cornerConfiguration = .corners(radius: .fixed(12))
+        contentView.layer.cornerRadius = 12
+        contentView.layer.cornerCurve = .continuous
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(style: KeyboardTheme.GlassStyle, tint: UIColor?, flatColor: UIColor, labelColor: UIColor) {
+        effect = KeyView.effect(style, tint: tint)
+        contentView.backgroundColor = style == .flat ? flatColor : nil
+        label.textColor = labelColor
+    }
+
+    func show(_ text: String, above key: CGRect, in bounds: CGRect) {
+        let size = CGSize(width: key.width + 16, height: key.height * 1.15)
+        var frame = CGRect(x: key.midX - size.width / 2, y: key.minY - size.height - 4,
+                           width: size.width, height: size.height)
+        frame.origin.x = min(max(frame.minX, 2), bounds.maxX - size.width - 2)
+        frame.origin.y = max(frame.minY, 0)
+        self.frame = frame
+        label.frame = bounds.isEmpty ? .zero : self.bounds
+        label.text = text
+        isHidden = false
+    }
+}
+
+/// Draws the glide path as a line whose tail thins and fades, like Gboard.
+final class GlideTrailView: UIView {
+    var color: UIColor = .systemBlue
+    private static let lifetime: CFTimeInterval = 0.3
+    var width: CGFloat = 7
+    private var points: [(point: CGPoint, time: CFTimeInterval)] = []
+    private var displayLink: CADisplayLink?
+    private var isTracking = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isOpaque = false
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func begin(_ initial: [CGPoint]) {
+        let now = CACurrentMediaTime()
+        points = initial.map { ($0, now) }
+        isTracking = true
+        if displayLink == nil {
+            let link = CADisplayLink(target: self, selector: #selector(tick))
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        }
+    }
+
+    func add(_ point: CGPoint) {
+        points.append((point, CACurrentMediaTime()))
+    }
+
+    /// Stops adding points; the rest fades out.
+    func end() {
+        isTracking = false
+    }
+
+    @objc private func tick() {
+        let now = CACurrentMediaTime()
+        // Keep the newest point while tracking so a still finger still shows a dot.
+        // Read before removeAll: touching `points` inside its closure is an exclusivity violation.
+        let newest = points.last?.time
+        let keepNewest = isTracking
+        points.removeAll { now - $0.time > Self.lifetime && !(keepNewest && $0.time == newest) }
+        if points.isEmpty && !isTracking {
+            displayLink?.invalidate()
+            displayLink = nil
+        }
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard points.count > 1, let context = UIGraphicsGetCurrentContext() else { return }
+        let now = CACurrentMediaTime()
+        context.setLineCap(.round)
+        for i in 1..<points.count {
+            let life = max(0, 1 - (now - points[i].time) / Self.lifetime)
+            context.setStrokeColor(color.withAlphaComponent(0.85 * life).cgColor)
+            context.setLineWidth(width * (0.3 + 0.7 * life))
+            context.move(to: points[i - 1].point)
+            context.addLine(to: points[i].point)
+            context.strokePath()
+        }
+    }
+}
+
+/// The popup shown while a key with alternates is held. The finger picks a cell; release types it.
+final class AlternatesView: UIVisualEffectView {
+    private var labels: [UILabel] = []
+    private var designFrames: [CGRect] = []
+    private var options: [String] = []
+    private var labelColor: UIColor = .label
+    private(set) var selected: String?
+
+    init() {
+        super.init(effect: UIBlurEffect(style: .systemChromeMaterial))
+        isUserInteractionEnabled = false
+        cornerConfiguration = .corners(radius: .fixed(14))
+        clipsToBounds = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// `frames` are in design space; `scale` converts them to points.
+    func show(_ options: [String], frames: [CGRect], scale: CGPoint, labelColor: UIColor) {
+        self.options = options
+        self.labelColor = labelColor
+        designFrames = frames
+        labels.forEach { $0.removeFromSuperview() }
+        let bounds = frames.reduce(frames[0]) { $0.union($1) }
+        frame = CGRect(x: bounds.minX * scale.x, y: bounds.minY * scale.y,
+                       width: bounds.width * scale.x, height: bounds.height * scale.y)
+        labels = zip(options, frames).map { option, cell in
+            let label = UILabel()
+            label.text = option
+            label.textAlignment = .center
+            label.font = .systemFont(ofSize: 22)
+            label.textColor = labelColor
+            label.frame = CGRect(x: (cell.minX - bounds.minX) * scale.x, y: (cell.minY - bounds.minY) * scale.y,
+                                 width: cell.width * scale.x, height: cell.height * scale.y).insetBy(dx: 3, dy: 3)
+            label.layer.cornerRadius = 9
+            label.layer.cornerCurve = .continuous
+            label.clipsToBounds = true
+            contentView.addSubview(label)
+            return label
+        }
+        isHidden = false
+    }
+
+    func select(nearest point: CGPoint) {
+        guard let index = designFrames.indices.min(by: {
+            hypot(designFrames[$0].midX - point.x, designFrames[$0].midY - point.y)
+                < hypot(designFrames[$1].midX - point.x, designFrames[$1].midY - point.y)
+        }) else { return }
+        select(index: index)
+    }
+
+    func select(index: Int) {
+        guard options.indices.contains(index) else { return }
+        selected = options[index]
+        for (i, label) in labels.enumerated() {
+            label.backgroundColor = i == index ? tintColor : .clear
+            label.textColor = i == index ? .white : labelColor
+        }
+    }
+}
+
+private extension UIColor {
+    convenience init(rgba: KeyboardTheme.RGBA) {
+        self.init(red: rgba.red, green: rgba.green, blue: rgba.blue, alpha: rgba.alpha)
+    }
 }
