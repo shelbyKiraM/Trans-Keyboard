@@ -35,7 +35,13 @@ nonisolated enum SharedSettings {
         set { defaults?.set(newValue, forKey: "doubleSpacePeriod") }
     }
 
-    /// Shows a row of developer keys (tab, brackets…) above the letters.
+    /// Typing an opening bracket or quote also types its partner, with the cursor between.
+    static var autoPair: Bool {
+        get { defaults?.object(forKey: "autoPair") as? Bool ?? true }
+        set { defaults?.set(newValue, forKey: "autoPair") }
+    }
+
+    /// Shows developer keys (tab, brackets…) in the suggestion bar when it has no suggestions.
     static var devRow: Bool {
         get { defaults?.bool(forKey: "devRow") ?? false }
         set { defaults?.set(newValue, forKey: "devRow") }
@@ -53,6 +59,13 @@ nonisolated enum SharedSettings {
     static var learnedWords: [String: Int] {
         get { defaults?.dictionary(forKey: "learnedWords") as? [String: Int] ?? [:] }
         set { defaults?.set(newValue, forKey: "learnedWords") }
+    }
+
+    /// Glide results the user corrected, word → misses. Glide ranks them down a little;
+    /// each real use of the word takes one miss away.
+    static var missedWords: [String: Int] {
+        get { defaults?.dictionary(forKey: "missedWords") as? [String: Int] ?? [:] }
+        set { defaults?.set(newValue, forKey: "missedWords") }
     }
 
     /// Where the user taps each key, learned from typing.
@@ -90,8 +103,9 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
     /// Key label color. `nil` follows the system label color (light/dark).
     var label: RGBA?
     var glass: GlassStyle = .regular
-    /// Keyboard height as a fraction of the stock height, 0.8...1.3. Optional for older themes.
-    var heightScale: Double?
+    /// Key height relative to stock, 0.9...1.1; the suggestion bar gives or takes the space,
+    /// since iOS keeps third-party keyboards at a fixed height. Optional for older themes.
+    var keySize: Double?
     /// Glide trail color. `nil` uses the special-key color, else the system accent.
     var trail: RGBA?
     /// Glide trail thickness in points. Optional so themes saved before it existed still decode.

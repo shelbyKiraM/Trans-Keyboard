@@ -15,7 +15,7 @@ enum KeyboardLayer {
 
 enum Tool: Equatable {
     case left, right, up, down, lineStart, lineEnd
-    case copy, cut, paste, format, openApp, dismiss
+    case copy, cut, paste, format, openApp, dismiss, devKeys
 }
 
 enum KeyAction: Equatable {
@@ -50,31 +50,26 @@ struct KeySpec {
 
 enum KeyboardLayout {
     static let designSize = CGSize(width: 1320, height: 813)
-    /// Height the optional developer row adds above the letters (one row pitch).
-    static let devRowHeight: CGFloat = 168
-
-    static func designHeight(devRow: Bool) -> CGFloat {
-        designSize.height + (devRow ? devRowHeight : 0)
-    }
     /// Horizontal distance between neighbouring letter keys.
     static let pitch: CGFloat = 130
     /// Top of the first key row. The area above holds the suggestion bar.
     static let keysTop: CGFloat = 153
+    /// Height of the four key rows, from the first row's top to the keyboard's bottom.
+    static let keysAreaHeight: CGFloat = 660
+    /// Developer keys shown in the suggestion bar when the developer row is on.
+    static let devKeys = ["\t", "`", "~", "{", "}", "[", "]", "<", ">", "|"]
 
     private static let rowTops: [CGFloat] = [153, 321, 489, 657]
     private static let keyHeight: CGFloat = 134
     private static let keyWidth: CGFloat = 112
     private static let sideKeyWidth: CGFloat = 150
 
-    /// With `devRow`, a row of developer keys sits on top and the usual rows move down.
-    static func keys(for layer: KeyboardLayer, showsGlobe: Bool, devRow: Bool = false) -> [KeySpec] {
-        let keys = baseKeys(for: layer, showsGlobe: showsGlobe)
-        guard devRow else { return keys }
-        let shifted = keys.map {
-            KeySpec(action: $0.action, frame: $0.frame.offsetBy(dx: 0, dy: devRowHeight),
+    /// `top` moves every key row so the first starts there (the key-size setting).
+    static func keys(for layer: KeyboardLayer, showsGlobe: Bool, top: CGFloat = keysTop) -> [KeySpec] {
+        baseKeys(for: layer, showsGlobe: showsGlobe).map {
+            KeySpec(action: $0.action, frame: $0.frame.offsetBy(dx: 0, dy: top - keysTop),
                     alternates: $0.alternates, hint: $0.hint)
         }
-        return row("\t`~{}[]<>|", x: 19, row: 0) + shifted
     }
 
     private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool) -> [KeySpec] {
@@ -104,8 +99,8 @@ enum KeyboardLayout {
                 keys.append(key(.tool(tool), x: 19 + CGFloat(index) * widePitch, width: wide, row: 1))
             }
             keys.append(key(.layer(.numbers), x: 20, width: sideKeyWidth, row: 2))
-            for (index, tool) in [Tool.lineStart, .lineEnd, .openApp, .dismiss].enumerated() {
-                keys.append(key(.tool(tool), x: 214 + CGFloat(index) * 195, width: 177, row: 2))
+            for (index, tool) in [Tool.lineStart, .lineEnd, .devKeys, .openApp, .dismiss].enumerated() {
+                keys.append(key(.tool(tool), x: 188 + CGFloat(index) * 192, width: 174, row: 2))  // fills 123 … ⌫
             }
         }
         keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))
@@ -150,14 +145,6 @@ enum KeyboardLayout {
         "?": ["¿"],
         "!": ["¡"],
         "/": ["\\"],
-        // Developer row
-        "`": ["'", "\""],
-        "~": ["$", "#", "@", "%", "^", "&", "*", "_", "=", "+", "-", ";", ":"],
-        "{": ["("],
-        "}": [")"],
-        "[": ["("],
-        "]": [")"],
-        "|": ["\\", "/"],
     ]
 
     /// Top-row letters: the digit they type when held, shown as a hint.

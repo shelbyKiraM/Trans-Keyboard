@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var newWord = ""
     @State private var doubleSpacePeriod = SharedSettings.doubleSpacePeriod
     @State private var devRow = SharedSettings.devRow
+    @State private var autoPair = SharedSettings.autoPair
     @State private var script = SharedSettings.formatScript ?? ContentView.bundledScript
     @State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
     @State private var testText = ""
@@ -37,11 +38,14 @@ struct ContentView: View {
                 themeSection
                 Section("Typing") {
                     VStack(alignment: .leading) {
-                        Text("Keyboard height: \(Int(heightScale.wrappedValue * 100))%")
-                        Slider(value: heightScale, in: 0.8...1.3, step: 0.05)
+                        Text("Key size: \(Int(keySize.wrappedValue * 100))%")
+                        Slider(value: keySize, in: 0.9...1.1, step: 0.02)
+                        Text("iOS fixes the keyboard's height, so bigger keys make the suggestion bar slimmer.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                     Toggle("\".\" shortcut (double-tap space)", isOn: $doubleSpacePeriod)
-                    Toggle("Developer row (tab, brackets…)", isOn: $devRow)
+                    Toggle("Developer mode (code keys and completions)", isOn: $devRow)
+                    Toggle("Auto-close brackets and quotes", isOn: $autoPair)
                 }
                 wordsSection
                 scriptSection
@@ -52,9 +56,11 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Trans 🏳️‍⚧️ Keyboard")
+            .tint(theme.trail.map(Color.init(rgba:)) ?? trailFallback)  // switches use the glide color
         }
         .onChange(of: theme) { theme.save(); SharedSettings.postChange() }
         .onChange(of: customWords) { SharedSettings.customWords = customWords; SharedSettings.postChange() }
+        .onChange(of: autoPair) { SharedSettings.autoPair = autoPair; SharedSettings.postChange() }
         .onChange(of: devRow) { SharedSettings.devRow = devRow; SharedSettings.postChange() }
         .onChange(of: doubleSpacePeriod) { SharedSettings.doubleSpacePeriod = doubleSpacePeriod; SharedSettings.postChange() }
         .onChange(of: script) { SharedSettings.formatScript = script == Self.bundledScript ? nil : script }
@@ -114,8 +120,8 @@ struct ContentView: View {
             ?? .accentColor
     }
 
-    private var heightScale: Binding<Double> {
-        Binding(get: { theme.heightScale ?? 1 }, set: { theme.heightScale = $0 })
+    private var keySize: Binding<Double> {
+        Binding(get: { theme.keySize ?? 1 }, set: { theme.keySize = $0 })
     }
 
     /// Mirrors the keyboard's flat key color.

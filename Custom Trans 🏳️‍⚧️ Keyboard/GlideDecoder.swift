@@ -27,6 +27,9 @@ final class GlideDecoder: Sendable {
     /// Path error, in key pitches, at which a shape costs as much as 1 unit of log frequency.
     private static let sigma: CGFloat = 0.3
     private static let frequencyWeight = 0.6
+    /// How much the user's own uses (and corrected misses) count against list frequency.
+    private static let personalWeight = 2.0
+    private static let missWeight = 1.5
 
     private let centers: [Character: CGPoint]
     private let pitch: CGFloat
@@ -57,8 +60,9 @@ final class GlideDecoder: Sendable {
     }
 
     /// Returns up to `limit` words, best first.
-    /// `personal` (lowercase word → uses) ranks the user's own words up.
-    func decode(_ path: [CGPoint], personal: [String: Int] = [:], limit: Int = 4) -> [String] {
+    /// `personal` (lowercase word → uses) ranks the user's own words up; `missed` (glide
+    /// results the user corrected) ranks those down.
+    func decode(_ path: [CGPoint], personal: [String: Int] = [:], missed: [String: Int] = [:], limit: Int = 4) -> [String] {
         guard path.count >= 2, let start = path.first, let end = path.last else { return [] }
         let user = Self.resample(path, count: Self.samples)
         let firstKeys = nearbyKeys(to: start)
@@ -76,8 +80,10 @@ final class GlideDecoder: Sendable {
                     let error = total / CGFloat(Self.samples) / pitch
                     guard error < 1.2 else { continue }
                     let shapeCost = Double(error * error / (2 * Self.sigma * Self.sigma))
-                    let uses = Double(personal[entry.word.lowercased()] ?? 0)
-                    scored.append((entry.word, shapeCost - Self.frequencyWeight * entry.logFrequency - log1p(uses)))
+                    let key = entry.word.lowercased()
+                    let uses = Double(personal[key] ?? 0), misses = Double(missed[key] ?? 0)
+                    let personalCost = Self.personalWeight * log1p(uses) - Self.missWeight * log1p(misses)
+                    scored.append((entry.word, shapeCost - Self.frequencyWeight * entry.logFrequency - personalCost))
                 }
             }
         }

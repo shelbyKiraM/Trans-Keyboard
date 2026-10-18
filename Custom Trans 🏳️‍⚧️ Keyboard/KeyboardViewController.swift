@@ -58,6 +58,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private var lastSpaceTap = Date.distantPast
     private var doubleSpacePeriod = true
     private var devRow = false
+    private var autoPair = false
     /// Where the finger was when an alternates popup opened; small moves keep the preselection.
     private var alternatesOrigin: CGPoint = .zero
     private var showsGlobe = false
@@ -75,6 +76,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private var predictor: NextWordPredictor?
     private var prefixModel: PrefixModel?
     private var learnedWords: [String: Int] = [:]
+    private var missedWords: [String: Int] = [:]
+    /// A glided word the user just backspaced away; the word typed instead teaches glide.
+    private var rejectedGlide: String?
     private var keyAim = KeyAim()
     private var aimChangesSinceSave = 0
     /// Tap model: spread of taps around a key's target (design px), and how much the
@@ -175,6 +179,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         showStartPredictionsIfAtWordStart()
         learnedPairs = SharedSettings.learnedPairs
         learnedWords = SharedSettings.learnedWords
+        missedWords = SharedSettings.missedWords
         keyAim = SharedSettings.keyAim
     }
 
@@ -190,10 +195,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func reloadSettings() {
         theme = KeyboardTheme.load()
         doubleSpacePeriod = SharedSettings.doubleSpacePeriod
-        if devRow != SharedSettings.devRow {
-            devRow = SharedSettings.devRow
-            rebuildKeys()
-        }
+        devRow = SharedSettings.devRow
+        autoPair = SharedSettings.autoPair
+        rebuildKeys()
+        if shownSuggestions.isEmpty { showSuggestions([]) }
         applyAppearance()
         loadVocabulary()
         updateHeight()
@@ -231,8 +236,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func updateHeight() {
         let compact = view.window?.windowScene?.traitCollection.verticalSizeClass == .compact
             || traitCollection.verticalSizeClass == .compact
-        let rows = KeyboardLayout.designHeight(devRow: devRow) / KeyboardLayout.designSize.height
-        let height = (compact ? Self.landscapeHeight : Self.portraitHeight) * rows * CGFloat(theme.heightScale ?? 1)
+        let height = compact ? Self.landscapeHeight : Self.portraitHeight
         if heightConstraint?.constant != height { heightConstraint?.constant = height }
         sizingView.preferredHeight = height
         // The host sizes the keyboard from this, not from our constraints, on current iOS.
@@ -241,15 +245,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // TEMP: height debugging.
-        let rules = view.constraintsAffectingLayout(for: .vertical).map { "\($0)" }.joined(separator: " | ")
-        debugLog("layout h=\(view.bounds.height) want=\(heightConstraint?.constant ?? -1) active=\(heightConstraint?.isActive ?? false) scale=\(theme.heightScale ?? 1) selfSizing=\(inputView?.allowsSelfSizing ?? false) view=\(type(of: view!)) super=\(view.superview.map { String(describing: type(of: $0)) } ?? "nil") rules=\(rules)")
         let scale = designScale
         // The bar's touch area runs down to the key area; its capsules stay small,
         // which keeps a visible gap above the top key row.
         suggestionBar.frame = CGRect(x: 8, y: 0, width: view.bounds.width - 16,
-                                     height: KeyboardLayout.keysTop * scale.y)
-        touchSurface.frame = CGRect(x: 0, y: KeyboardLayout.keysTop * scale.y,
+                                     height: keysTop * scale.y)
+        touchSurface.frame = CGRect(x: 0, y: keysTop * scale.y,
                                     width: view.bounds.width, height: view.bounds.height)
         let radius = 9 * min(scale.x, scale.y) * 3
         for (index, key) in keys.enumerated() {
@@ -310,11 +311,18 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     /// Points per design px.
     private var designScale: CGPoint {
         CGPoint(x: view.bounds.width / KeyboardLayout.designSize.width,
-                y: view.bounds.height / KeyboardLayout.designHeight(devRow: devRow))
+                y: view.bounds.height / (keysTop + KeyboardLayout.keysAreaHeight))
+    }
+
+    /// Top of the key rows in design space. iOS fixes the keyboard's height, so the key-size
+    /// setting moves this instead: bigger keys, slimmer suggestion bar (at least 75 px).
+    private var keysTop: CGFloat {
+        let size = CGFloat(min(max(theme.keySize ?? 1, 0.9), 1.1))
+        return max(75, KeyboardLayout.designSize.height / size - KeyboardLayout.keysAreaHeight)
     }
 
     private func rebuildKeys() {
-        keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, devRow: devRow)
+        keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, top: keysTop)
         while keyViews.count < keys.count {
             let keyView = KeyView()
             glassContainer.contentView.insertSubview(keyView, belowSubview: touchSurface)
@@ -413,6 +421,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             case .format: keyView.show(text: "✎", size: 24)
             case .openApp: keyView.show(symbol: "gearshape")
             case .dismiss: keyView.show(symbol: "keyboard.chevron.compact.down")
+            case .devKeys:
+                keyView.show(symbol: devRow ? "curlybraces.square.fill" : "curlybraces.square")
+                // Active toggles use the glide trail color.
+                keyView.icon.tintColor = devRow ? glideTrail.color : theme.label.map(UIColor.init(rgba:)) ?? .label
             }
         case .returnKey:
             if let title = returnTitle {
@@ -630,12 +642,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             // Match off the main thread so taps right after a glide are not held up.
             guard let decoder else { break }
             // The decoder knows the letter keys without the developer row: shift the path to match.
-            let offset = devRow ? KeyboardLayout.devRowHeight : 0
-            let path = active.path.map { CGPoint(x: $0.x, y: $0.y - offset) }, personal = learnedWords
+            let offset = keysTop - KeyboardLayout.keysTop
+            let path = active.path.map { CGPoint(x: $0.x, y: $0.y - offset) }
+            let personal = learnedWords, missed = missedWords
+            rejectedGlide = nil
             debugLog("glide end")
             Task { [weak self] in
                 let words = await Task.detached(priority: .userInitiated) {
-                    decoder.decode(path, personal: personal)
+                    decoder.decode(path, personal: personal, missed: missed)
                 }.value
                 self?.debugLog("glide decoded \(words.first ?? "-")")
                 self?.commitGlide(words)
@@ -704,6 +718,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func perform(_ action: KeyAction) {
         // A glide or pick already learned its pair; a space after it must not count it twice.
         let justPicked = lastPick != nil
+        // A pick ending in "(" or "." (code) continues the token: no automatic space after it.
+        let pickEndsWord = lastPick?.word.last.map { $0.isLetter || $0.isNumber } ?? false
         let correction = pendingCorrection
         pendingCorrection = nil
         if let picked = lastPick?.word {
@@ -722,10 +738,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         case .character(let character):
             if ".,?!;:".contains(character) { applyTextReplacement() }
             // After a glide or picked suggestion, a new word gets its space; punctuation attaches.
-            if justPicked, character.first.map({ $0.isLetter || $0.isNumber }) == true {
+            if justPicked, pickEndsWord, character.first.map({ $0.isLetter || $0.isNumber }) == true {
                 textDocumentProxy.insertText(" ")
             }
-            textDocumentProxy.insertText(shift == .off ? character : character.uppercased())
+            if !(autoPair && insertPaired(character)) {
+                textDocumentProxy.insertText(shift == .off ? character : character.uppercased())
+            }
             if shift == .on { shift = .off; refreshLabels() }
             if layer != .letters && character == "'" { switchLayer(.letters) }
             showTypingSuggestions()
@@ -751,8 +769,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             let finished = currentWord
             if !finished.isEmpty && !justPicked {
                 learnPair(ending: finished)
-                learnWord(finished)
+                if let rejected = rejectedGlide {
+                    learnCorrection(from: rejected, to: finished)
+                } else {
+                    learnWord(finished)
+                }
             }
+            rejectedGlide = nil
             textDocumentProxy.insertText(" ")
             if layer != .letters { switchLayer(.letters) }
             showPredictions()
@@ -812,6 +835,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             if !openContainerApp() { showNotice("Couldn't open the app") }
         case .dismiss:
             dismissKeyboard()
+        case .devKeys:
+            devRow.toggle()
+            if hasFullAccess { SharedSettings.devRow = devRow }
+            loadVocabulary()
+            refreshLabels()
+            showSuggestions([])
         }
     }
 
@@ -862,13 +891,41 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         if let pick = lastPick, textDocumentProxy.documentContextBeforeInput?.hasSuffix(pick.word) == true {
             // Backspace right after a glide or pick removes the whole word, like the stock keyboard.
             for _ in pick.word { textDocumentProxy.deleteBackward() }
+            if !pick.options.isEmpty { rejectedGlide = pick.word }  // a glide result was wrong
             lastPick = nil
             showSuggestions([])
         } else {
+            if autoPair, let before = textDocumentProxy.documentContextBeforeInput?.last,
+               let after = textDocumentProxy.documentContextAfterInput?.first,
+               Self.pairs[String(before)] == String(after) {
+                // Backspace inside an empty pair removes both halves.
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: 1)
+                textDocumentProxy.deleteBackward()
+            }
             textDocumentProxy.deleteBackward()
             showTypingSuggestions()
         }
         updateAutoShift()
+    }
+
+    private static let pairs = ["(": ")", "[": "]", "{": "}", "\"": "\"", "`": "`", "'": "'"]
+
+    /// Auto-pairing: an opener types its partner with the cursor between; a closer that is
+    /// already next is stepped over. Returns false when the character needs a normal insert.
+    private func insertPaired(_ character: String) -> Bool {
+        let proxy = textDocumentProxy
+        if Self.pairs.values.contains(character), proxy.documentContextAfterInput?.first.map(String.init) == character {
+            proxy.adjustTextPosition(byCharacterOffset: 1)
+            return true
+        }
+        guard let close = Self.pairs[character] else { return false }
+        // An apostrophe inside a word ("don't") is not a quote.
+        if character == "'", let previous = proxy.documentContextBeforeInput?.last, previous.isLetter || previous.isNumber {
+            return false
+        }
+        proxy.insertText(character + close)
+        proxy.adjustTextPosition(byCharacterOffset: -1)
+        return true
     }
 
     private func switchLayer(_ target: KeyboardLayer) {
@@ -923,7 +980,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             customWords.formUnion(names.map { $0.lowercased() })
             let phrases = textReplacements.flatMap { $0.phrase.split(separator: " ").map(String.init) }
             let frequent = learnedWords.filter { $0.value >= 3 }.map(\.key).sorted()
-            buildDecoder(extraWords: words + names + phrases + frequent)
+            buildDecoder(extraWords: words + names + phrases + frequent + (devRow ? CodeWords.all : []))
         }
     }
 
@@ -987,13 +1044,26 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     }
 
     /// Counts one use of `word` (lowercased), keeping the store small. Needs Full Access to save.
-    private func learnWord(_ word: String) {
+    private func learnWord(_ word: String, uses: Int = 1) {
         guard hasFullAccess, word.count > 1 else { return }
-        learnedWords[word.lowercased(), default: 0] += 1
+        let key = word.lowercased()
+        learnedWords[key, default: 0] += uses
+        if let misses = missedWords[key] {
+            missedWords[key] = misses > 1 ? misses - 1 : nil
+            SharedSettings.missedWords = missedWords
+        }
         if learnedWords.count > 5000 {
             learnedWords = Dictionary(uniqueKeysWithValues: learnedWords.sorted { $0.value > $1.value }.prefix(4000).map { ($0.key, $0.value) })
         }
         SharedSettings.learnedWords = learnedWords
+    }
+
+    /// The user replaced glide's `wrong` result with `right`: teach both.
+    private func learnCorrection(from wrong: String, to right: String) {
+        guard hasFullAccess, wrong.caseInsensitiveCompare(right) != .orderedSame else { return }
+        learnWord(right, uses: 3)
+        missedWords[wrong.lowercased(), default: 0] += 1
+        SharedSettings.missedWords = missedWords
     }
 
     /// The letter key a tap meant: distance to each key's learned target, weighed against how
@@ -1049,6 +1119,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     /// Shows next-word suggestions for the caret position (after a space).
     /// Shows next-word suggestions after `word`, or after the text before the caret.
     private func showPredictions(after word: String? = nil) {
+        // Code mode shows its keys rather than English next words.
+        if devRow { showSuggestions([]); return }
         guard let predictor else { return }
         let before = (textDocumentProxy.documentContextBeforeInput ?? "").trimmingCharacters(in: .whitespaces)
         let sentenceStart = word == nil && (before.isEmpty || ".!?\n".contains(before.last!))
@@ -1079,13 +1151,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     /// Called before a space, return or punctuation is inserted, like the stock keyboard.
     private func applyTextReplacement() {
         let word = currentWord
-        if word == "i" {
+        if devRow {
+            // Code mode keeps what was typed; only the user's own text replacements apply.
+        } else if word == "i" {
             // The pronoun is always capitalized, like the stock keyboard.
             textDocumentProxy.deleteBackward()
             textDocumentProxy.insertText("I")
             return
         }
-        if let fixed = contraction(for: word), !contractionKeysThatAreWords.contains(word.lowercased()) {
+        if !devRow, let fixed = contraction(for: word), !contractionKeysThatAreWords.contains(word.lowercased()) {
             // "im" → "I'm" on space, but real words like "ill" or "cant" stay as typed.
             for _ in word { textDocumentProxy.deleteBackward() }
             textDocumentProxy.insertText(fixed)
@@ -1109,6 +1183,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func showTypingSuggestions() {
         pendingCorrection = nil
         let word = currentWord
+        if devRow {
+            // Code mode: code words first, no autocorrect.
+            let code = CodeWords.matching(word)
+            showSuggestions(Array((code + typingSuggestions()).prefix(3)))
+            return
+        }
         let suggestions = typingSuggestions()
         if let fix = suggestions.first, word.count >= 2, contraction(for: word) == nil, isMisspelled(word) {
             pendingCorrection = (word, fix)
@@ -1143,11 +1223,18 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         defer { debugLog("commit end") }
         guard let best = words.first else { return }
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        if let last = before.last, !last.isWhitespace, !"([{\"/".contains(last) {
+        // No space after an opening bracket or quote; in code mode not after "." either
+        // ("document." + glide → "document.querySelector(").
+        let noSpaceAfter = devRow ? "([{\"/.'`<" : "([{\"/"
+        if let last = before.last, !last.isWhitespace, !noSpaceAfter.contains(last) {
             textDocumentProxy.insertText(" ")
         }
         let word = cased(best)
         textDocumentProxy.insertText(word)
+        if autoPair, word.hasSuffix("(") {
+            textDocumentProxy.insertText(")")
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+        }
         learnPair(ending: word)
         if shift == .on { shift = .off; refreshLabels() }
         var options: [String] = []
@@ -1174,6 +1261,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func showSuggestions(_ words: [String], selected: String? = nil) {
         suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
         barShowsPredictions = false
+        if words.isEmpty && devRow {
+            showDevKeys()
+            return
+        }
         var ordered = Array(words.prefix(3))
         if let selected, let index = ordered.firstIndex(where: { $0.caseInsensitiveCompare(selected) == .orderedSame }) {
             let pick = ordered.remove(at: index)
@@ -1248,6 +1339,25 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         }
     }
 
+    /// Developer keys in the bar, when there is nothing to suggest.
+    private func showDevKeys() {
+        shownSuggestions = []
+        let color = theme.label.map(UIColor.init(rgba:)) ?? .label
+        let row = UIStackView()
+        row.distribution = .fillEqually
+        for key in KeyboardLayout.devKeys {
+            var configuration = UIButton.Configuration.plain()
+            configuration.title = key == "\t" ? "⇥" : key
+            configuration.baseForegroundColor = color
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0)
+            let button = UIButton(configuration: configuration)
+            button.contentVerticalAlignment = .top
+            button.addAction(UIAction { [weak self] _ in self?.perform(.character(key)) }, for: .touchUpInside)
+            row.addArrangedSubview(button)
+        }
+        suggestionBar.addArrangedSubview(row)
+    }
+
     private static let selectedSlotTag = 2
     private static let placeholderSlotTag = 1
 
@@ -1306,6 +1416,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         for _ in previous { textDocumentProxy.deleteBackward() }
         let replacement = previous.first?.isUppercase == true ? word.prefix(1).uppercased() + word.dropFirst() : word
         textDocumentProxy.insertText(replacement)
+        if autoPair, replacement.hasSuffix("(") {
+            // A completed call like "querySelector(" gets its ")" too, cursor inside.
+            textDocumentProxy.insertText(")")
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+        }
+        if let glide = lastPick, !glide.options.isEmpty { learnCorrection(from: glide.word, to: replacement) }
 
         // Any pick moves the bar on to the next word, like Gboard; no space is added.
         learnPair(ending: replacement)
@@ -1349,8 +1465,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         // Holding at an edge keeps moving that way: space sits near the bottom, and lines
         // and words can be longer than the keyboard is wide.
         let edge: CursorEdge? =
-            point.y >= KeyboardLayout.designHeight(devRow: devRow) - Self.cursorEdgeZone ? .down
-            : point.y <= KeyboardLayout.keysTop + Self.cursorEdgeZone ? .up
+            point.y >= keysTop + KeyboardLayout.keysAreaHeight - Self.cursorEdgeZone ? .down
+            : point.y <= keysTop + Self.cursorEdgeZone ? .up
             : point.x <= 35 ? .left
             : point.x >= KeyboardLayout.designSize.width - 35 ? .right
             : nil
