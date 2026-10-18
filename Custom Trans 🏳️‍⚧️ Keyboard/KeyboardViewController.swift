@@ -1226,15 +1226,20 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 
     // MARK: - Glide typing
 
+    /// Whether a glided or predicted word needs a space after `last`: only after a word, or
+    /// after sentence punctuation in prose. Symbols ("#", "@", "(", quotes) and, in code mode,
+    /// "." attach the word ("#main", "document.querySelector(").
+    private func needsSpace(after last: Character?) -> Bool {
+        guard let last else { return false }
+        if last.isLetter || last.isNumber { return true }
+        return !devRow && ".,?!;:)]}”’".contains(last)
+    }
+
     private func commitGlide(_ words: [String]) {
         debugLog("commit start")
         defer { debugLog("commit end") }
         guard let best = words.first else { return }
-        let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        // No space after an opening bracket or quote; in code mode not after "." either
-        // ("document." + glide → "document.querySelector(").
-        let noSpaceAfter = devRow ? "([{\"/.'`<" : "([{\"/"
-        if let last = before.last, !last.isWhitespace, !noSpaceAfter.contains(last) {
+        if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
             textDocumentProxy.insertText(" ")
         }
         let word = cased(best)
@@ -1403,7 +1408,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         pendingCorrection = nil
         if barShowsPredictions {
             // A next-word prediction: add it as a new word, then predict the one after it.
-            if let last = textDocumentProxy.documentContextBeforeInput?.last, !last.isWhitespace, !"([{\"/".contains(last) {
+            if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
                 textDocumentProxy.insertText(" ")
             }
             textDocumentProxy.insertText(word)
