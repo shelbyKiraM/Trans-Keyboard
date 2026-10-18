@@ -169,9 +169,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         probe.delegate = self
         probe.cancelsTouchesInView = false
         view.addGestureRecognizer(probe)
-        // TEMP: logs main-thread stalls.
+    }
+
+    private var stallTimer: Timer?
+
+    /// TEMP: logs main-thread stalls, only while Debug logging is on (it wakes 10 times a second).
+    private func updateStallTimer() {
+        guard debugLogging else { stallTimer?.invalidate(); stallTimer = nil; return }
+        guard stallTimer == nil else { return }
         var lastBeat = CACurrentMediaTime()
-        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        stallTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             let now = CACurrentMediaTime()
             if now - lastBeat > 0.3 { MainActor.assumeIsolated { self?.debugLog("STALL \(String(format: "%.2f", now - lastBeat))s") } }
             lastBeat = now
@@ -179,6 +186,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard debugLogging else { return false }
         let point = touch.location(in: view)
         let hit = view.hitTest(point, with: nil)
         debugLog("touch \(Int(point.x)),\(Int(point.y)) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") touchView=\(touch.view.map { String(describing: type(of: $0)) } ?? "nil")")
@@ -245,6 +253,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         devRow = SharedSettings.devRow
         autoPair = SharedSettings.autoPair
         debugLogging = SharedSettings.debugLogging
+        updateStallTimer()
         rebuildKeys()
         if shownSuggestions.isEmpty { showSuggestions([]) }
         applyAppearance()
