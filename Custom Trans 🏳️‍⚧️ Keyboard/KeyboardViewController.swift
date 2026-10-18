@@ -149,8 +149,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         let topLine = UIView()
         topLine.backgroundColor = UIColor.label.withAlphaComponent(0.22)
         topLine.isUserInteractionEnabled = false
-        topLine.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: pixel)
-        topLine.autoresizingMask = [.flexibleWidth, .flexibleBottomMargin]
+        // 80% wide, centered; resizing keeps the 10% margins.
+        topLine.frame = CGRect(x: view.bounds.width * 0.1, y: 0, width: view.bounds.width * 0.8, height: pixel)
+        topLine.autoresizingMask = [.flexibleWidth, .flexibleLeftMargin, .flexibleRightMargin, .flexibleBottomMargin]
         view.addSubview(topLine)
         view.addSubview(alternatesView)
 
