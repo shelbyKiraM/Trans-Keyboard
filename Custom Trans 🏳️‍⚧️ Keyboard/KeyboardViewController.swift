@@ -171,6 +171,26 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         view.addGestureRecognizer(probe)
     }
 
+    /// TEMP: the suggestion bar sometimes gets no touches while keys do. Log any view in the
+    /// keyboard's window, outside our own, that could cover the top strip and take them.
+    private func logTopStripCovers() {
+        guard debugLogging, let window = view.window else { return }
+        let strip = CGRect(x: 0, y: view.convert(CGPoint.zero, to: window).y, width: window.bounds.width, height: 60)
+        var found: [String] = []
+        func walk(_ candidate: UIView, depth: Int) {
+            guard candidate !== view, !candidate.isHidden, candidate.alpha > 0.01, depth < 12 else { return }
+            let frame = candidate.convert(candidate.bounds, to: window)
+            if frame.intersects(strip), candidate.isUserInteractionEnabled, !candidate.isDescendant(of: view),
+               !view.isDescendant(of: candidate) {
+                found.append("\(type(of: candidate))@\(Int(frame.minY))+\(Int(frame.height))")
+            }
+            candidate.subviews.forEach { walk($0, depth: depth + 1) }
+        }
+        walk(window, depth: 0)
+        let hit = window.hitTest(CGPoint(x: strip.midX, y: strip.minY + 25), with: nil)
+        debugLog("top strip: hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") others=\(found)")
+    }
+
     private var stallTimer: Timer?
 
     /// TEMP: logs main-thread stalls, only while Debug logging is on (it wakes 10 times a second).
@@ -301,6 +321,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     }
 
     private var loggedHeight: CGFloat = 0
+    private var loggedShape = ""
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -308,14 +329,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             loggedHeight = view.bounds.height
             debugLog("height now \(Int(loggedHeight)) layer=\(layer)")
         }
+        // TEMP: is the view taller than the container iOS gives it? Touches outside it are lost.
+        let containerHeight = view.superview?.bounds.height ?? -1
+        let windowHeight = view.window?.bounds.height ?? -1
+        let frameInWindow = view.window.map { view.convert(view.bounds, to: $0) } ?? .zero
+        let shape = "view=\(Int(view.bounds.height)) container=\(Int(containerHeight)) window=\(Int(windowHeight)) top=\(Int(frameInWindow.minY))"
+        if shape != loggedShape {
+            loggedShape = shape
+            debugLog(shape)
+        }
         let scale = designScale
         // The bar's touch area runs down to the key area; its capsules stay small,
         // which keeps a visible gap above the top key row.
         suggestionBar.frame = CGRect(x: 8, y: 0, width: view.bounds.width - 16,
                                      height: keysTop * scale.y)
         suggestionBar.isHidden = !showsBar
-        touchSurface.frame = CGRect(x: 0, y: keysTop * scale.y,
-                                    width: view.bounds.width, height: view.bounds.height)
+        // The surface also covers the bar: bar taps are handled here like key taps
+        // (see handleBarTouch), not by the buttons themselves.
+        touchSurface.frame = view.bounds
         let radius = 9 * min(scale.x, scale.y) * 3
         for (index, key) in keys.enumerated() {
             let frame = key.frame
@@ -567,6 +598,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func handle(_ phase: TouchSurface.Phase, _ touches: Set<UITouch>, _ event: UIEvent?) {
         for touch in touches {
             let id = ObjectIdentifier(touch)
+            if handleBarTouch(phase, touch, id) { continue }
             let point = designPoint(touch)
             switch phase {
             case .began:
@@ -584,6 +616,45 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
                 handleInputModeList(from: touchSurface, with: event)
             }
         }
+    }
+
+    /// Touches that began on the suggestion bar, and the bar button under each.
+    private var barTouches: [ObjectIdentifier: UIButton?] = [:]
+
+    /// Bar taps go through the touch surface like key taps (experiment: the bar's own buttons
+    /// sometimes got no touches). A touch that starts on the bar presses the button under it
+    /// when it ends. Returns true when the touch belongs to the bar.
+    private func handleBarTouch(_ phase: TouchSurface.Phase, _ touch: UITouch, _ id: ObjectIdentifier) -> Bool {
+        if phase == .began {
+            let point = touch.location(in: view)
+            guard showsBar, !suggestionBar.isHidden, point.y < suggestionBar.frame.maxY else { return false }
+            let button = barButton(at: point)
+            barTouches[id] = button
+            debugLog("bar down \(button?.configuration?.title ?? "-")")
+            return true
+        }
+        guard let button = barTouches[id] else { return false }
+        switch phase {
+        case .ended:
+            barTouches[id] = nil
+            button?.sendActions(for: .touchUpInside)
+        case .cancelled:
+            barTouches[id] = nil
+        default:
+            break
+        }
+        return true
+    }
+
+    private func barButton(at point: CGPoint) -> UIButton? {
+        var found: UIButton?
+        func walk(_ candidate: UIView) {
+            if let button = candidate as? UIButton,
+               button.convert(button.bounds, to: view).contains(point) { found = button }
+            candidate.subviews.forEach(walk)
+        }
+        walk(suggestionBar)
+        return found
     }
 
     private func designPoint(_ touch: UITouch) -> CGPoint {
@@ -715,6 +786,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func touchEnded(_ id: ObjectIdentifier, at point: CGPoint) {
         guard let active = activeTouches.removeValue(forKey: id) else { debugLog("end: unknown touch"); return }
         debugLog("end mode=\(active.mode) key=\(active.key) moved=\(Int(hypot(point.x - active.path[0].x, point.y - active.path[0].y)))")
+        logTopStripCovers()
         finish(active)
         switch active.mode {
         case .tap:
@@ -1100,6 +1172,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     /// already next is stepped over. Returns false when the character needs a normal insert.
     private func insertPaired(_ character: String) -> Bool {
         let proxy = textDocumentProxy
+        if let close = Self.pairs[character], let selection = proxy.selectedText, !selection.isEmpty {
+            // Selected text gets wrapped: select foo, tap ( → (foo).
+            history.insert(character + selection + close)
+            return true
+        }
         if character == "=>" {
             // An arrow follows its parameters: step out of "(|)" first, so ( => { gives "()=>{}".
             if proxy.documentContextAfterInput?.first == ")" { history.move(by: 1) }

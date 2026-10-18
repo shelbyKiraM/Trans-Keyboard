@@ -58,6 +58,8 @@ final class EditHistory {
     }
 
     func insert(_ text: String) {
+        // Typing over a selection replaces it: record that deletion so undo brings it back.
+        if let selection = proxy().selectedText, !selection.isEmpty { record(.delete(selection)) }
         proxy().insertText(text)
         record(.insert(text))
     }
