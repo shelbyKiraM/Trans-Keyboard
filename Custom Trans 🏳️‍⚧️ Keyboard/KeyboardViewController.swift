@@ -1209,6 +1209,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func showTypingSuggestions() {
         pendingCorrection = nil
         let word = currentWord
+        // A text replacement whose shortcut starts with the word shows its phrase, picked.
+        if word.count >= 2, lastPick == nil,
+           let match = textReplacements.first(where: { $0.shortcut.lowercased().hasPrefix(word.lowercased()) }) {
+            let others = (devRow ? CodeWords.matching(word) : []) + typingSuggestions()
+            let rest = others.filter { $0 != match.phrase }
+            showSuggestions(Array(([rest.first, match.phrase, rest.dropFirst().first] as [String?]).compactMap { $0 }),
+                            selected: match.phrase)
+            return
+        }
         if devRow {
             // Code mode: code words first, no autocorrect.
             let code = CodeWords.matching(word)
@@ -1453,6 +1462,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             return
         }
         for _ in previous { textDocumentProxy.deleteBackward() }
+        if textReplacements.contains(where: { $0.phrase == word }) {
+            // A text replacement's phrase, typed as is (closers added with auto-close).
+            insertPhrase(word)
+            lastPick = Pick(word: word, options: [])
+            showSuggestions([])
+            updateAutoShift()
+            return
+        }
         let replacement = previous.first?.isUppercase == true ? word.prefix(1).uppercased() + word.dropFirst() : word
         textDocumentProxy.insertText(replacement)
         if autoPair, replacement.hasSuffix("(") {
