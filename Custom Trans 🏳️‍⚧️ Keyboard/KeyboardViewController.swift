@@ -662,7 +662,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
                 } else {
                     perform(action)
                 }
-            case .backspace, .globe, .layer, .tool(.left), .tool(.right), .tool(.up), .tool(.down):
+            case .backspace:
+                // Some apps apply deletes a moment later: check shift and the bar once they have.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, activeTouches.isEmpty else { return }
+                    updateAutoShift()
+                    if lastPick == nil { showSuggestionsAfterDelete() }
+                }
+            case .globe, .layer, .tool(.left), .tool(.right), .tool(.up), .tool(.down):
                 break
             default:
                 perform(action)
@@ -961,7 +968,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             for _ in pick.word { history.deleteBackward() }
             if !pick.options.isEmpty { rejectedGlide = pick.word }  // a glide result was wrong
             lastPick = nil
-            showSuggestions([])
+            showSuggestionsAfterDelete()
         } else {
             if autoPair, let before = textDocumentProxy.documentContextBeforeInput?.last,
                let after = textDocumentProxy.documentContextAfterInput?.first,
@@ -971,9 +978,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
                 history.deleteBackward()
             }
             history.deleteBackward()
-            showTypingSuggestions()
+            showSuggestionsAfterDelete()
         }
         updateAutoShift()
+    }
+
+    /// The word being typed gets its suggestions; with none left (the word or the whole field
+    /// deleted), the bar offers the next word, or first words at a sentence start.
+    private func showSuggestionsAfterDelete() {
+        if currentWord.isEmpty { showPredictions() } else { showTypingSuggestions() }
     }
 
     private static let pairs = ["(": ")", "[": "]", "{": "}", "\"": "\"", "`": "`", "'": "'"]
