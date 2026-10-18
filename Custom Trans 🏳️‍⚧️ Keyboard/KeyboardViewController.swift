@@ -264,6 +264,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         // which keeps a visible gap above the top key row.
         suggestionBar.frame = CGRect(x: 8, y: 0, width: view.bounds.width - 16,
                                      height: keysTop * scale.y)
+        suggestionBar.isHidden = !showsBar
         touchSurface.frame = CGRect(x: 0, y: keysTop * scale.y,
                                     width: view.bounds.width, height: view.bounds.height)
         let radius = 9 * min(scale.x, scale.y) * 3
@@ -351,8 +352,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     /// Top of the key rows in design space. iOS fixes the keyboard's height, so the key-size
     /// setting moves this instead: bigger keys, slimmer suggestion bar (at least 75 px).
     private var keysTop: CGFloat {
+        // 123 and #+= have nothing to suggest: their keys take the bar's space too
+        // (except in code mode, whose keys live in the bar).
+        if showsBar == false { return 24 }
         let size = CGFloat(min(max(theme.keySize ?? 1, 0.9), 1.1))
         return max(75, KeyboardLayout.designSize.height / size - KeyboardLayout.keysAreaHeight)
+    }
+
+    /// The suggestion bar shows on the letters and tools pages, and everywhere in code mode.
+    private var showsBar: Bool {
+        devRow || !(layer == .numbers || layer == .symbols)
     }
 
     private func rebuildKeys() {
@@ -1017,6 +1026,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func switchLayer(_ target: KeyboardLayer) {
         layer = target
         rebuildKeys()
+        view.setNeedsLayout()  // 123 and #+= also change the keys' height
         // Keyboards cannot open Settings, so the tools page says where the switch is.
         if target == .tools && !hasFullAccess {
             showNotice("Allow Full Access: ⚙︎ › Open Settings › Keyboards")
