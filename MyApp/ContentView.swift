@@ -117,6 +117,11 @@ struct ContentView: View {
 
     private var themeSection: some View {
         Section("Key colors") {
+            Picker("Key style", selection: $theme.glass) {
+                Text("Glass").tag(KeyboardTheme.GlassStyle.regular)
+                Text("Clear glass").tag(KeyboardTheme.GlassStyle.clear)
+                Text("Flat").tag(KeyboardTheme.GlassStyle.flat)
+            }
             keyPreview
             colorRow("Letter keys", \.letterKey, fallback: .white.opacity(0.2))
             colorRow("Special keys", \.specialKey, fallback: .white.opacity(0.2))
@@ -133,11 +138,6 @@ struct ContentView: View {
                     .frame(width: 160, height: trailWidth.wrappedValue)
                     .mask(LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing))
                     .frame(maxWidth: .infinity, minHeight: 20)
-            }
-            Picker("Key style", selection: $theme.glass) {
-                Text("Glass").tag(KeyboardTheme.GlassStyle.regular)
-                Text("Clear glass").tag(KeyboardTheme.GlassStyle.clear)
-                Text("Flat").tag(KeyboardTheme.GlassStyle.flat)
             }
             HStack {
                 Button("Trans flag") { theme = .transFlag }
