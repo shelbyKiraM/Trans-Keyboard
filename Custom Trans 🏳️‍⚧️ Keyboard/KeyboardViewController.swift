@@ -1421,6 +1421,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func showTypingSuggestions() {
         pendingCorrection = nil
         let word = currentWord
+        // No word at the caret (after punctuation or a symbol): offer the next word instead.
+        guard !word.isEmpty else { return showPredictions() }
         let typed = "\u{201C}\(word)\u{201D}"
         var others = typingSuggestions()
         var picked: String?
