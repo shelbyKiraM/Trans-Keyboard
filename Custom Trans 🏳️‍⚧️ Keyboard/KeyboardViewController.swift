@@ -305,6 +305,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         debugLog("textDidChange")
         // The app has just changed the document's contents, the document context has been updated.
         applyAppearance()
+        if (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty,
+           (textDocumentProxy.documentContextAfterInput ?? "").isEmpty {
+            // The field was emptied (a chat's Send): start fresh, like a new field.
+            lastPick = nil
+            pendingCorrection = nil
+            rejectedGlide = nil
+        }
         updateAutoShift()
         showStartPredictionsIfAtWordStart()
     }
