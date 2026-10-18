@@ -987,8 +987,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             let names = lexicon.entries.filter { $0.userInput == $0.documentText }.map(\.documentText)
             customWords.formUnion(names.map { $0.lowercased() })
             let phrases = textReplacements.flatMap { $0.phrase.split(separator: " ").map(String.init) }
+            // Letters-only shortcuts ("dqs") can be glided too; commitGlide expands them.
+            let shortcuts = textReplacements.map(\.shortcut).filter { $0.allSatisfy { $0.isASCII && $0.isLetter } }
             let frequent = learnedWords.filter { $0.value >= 3 }.map(\.key).sorted()
-            buildDecoder(extraWords: words + names + phrases + frequent + (devRow ? CodeWords.all : []))
+            buildDecoder(extraWords: words + names + phrases + shortcuts + frequent + (devRow ? CodeWords.all : []))
         }
     }
 
@@ -1177,7 +1179,23 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
               let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(word) == .orderedSame })
         else { return }
         for _ in word { textDocumentProxy.deleteBackward() }
-        textDocumentProxy.insertText(match.phrase)
+        insertPhrase(match.phrase)
+    }
+
+    /// Inserts a text replacement's phrase. With auto-close on, openers it ends with get their
+    /// closers after the cursor: "document.querySelector('" → "document.querySelector('|')".
+    private func insertPhrase(_ phrase: String) {
+        textDocumentProxy.insertText(phrase)
+        guard autoPair else { return }
+        var closers = ""
+        for character in phrase.reversed() {
+            guard let close = Self.pairs[String(character)] else { break }
+            closers += close
+        }
+        if !closers.isEmpty {
+            textDocumentProxy.insertText(closers)
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -closers.count)
+        }
     }
 
     /// Letters and apostrophes right before the caret.
@@ -1241,6 +1259,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         guard let best = words.first else { return }
         if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
             textDocumentProxy.insertText(" ")
+        }
+        if let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(best) == .orderedSame }) {
+            // A glided text replacement shortcut types its phrase.
+            insertPhrase(match.phrase)
+            lastPick = Pick(word: match.phrase, options: [])
+            showSuggestions([])
+            updateAutoShift()
+            return
         }
         let word = cased(best)
         textDocumentProxy.insertText(word)
