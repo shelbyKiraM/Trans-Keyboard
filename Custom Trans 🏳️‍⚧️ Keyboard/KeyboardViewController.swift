@@ -352,16 +352,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     /// Top of the key rows in design space. iOS fixes the keyboard's height, so the key-size
     /// setting moves this instead: bigger keys, slimmer suggestion bar (at least 75 px).
     private var keysTop: CGFloat {
-        // 123 and #+= have nothing to suggest: their keys take the bar's space too
-        // (except in code mode, whose keys live in the bar).
+        // 123, #+= and the tools page have nothing to suggest: their keys take the bar's space
+        // too (except in code mode, whose keys live in the bar).
         if showsBar == false { return 24 }
         let size = CGFloat(min(max(theme.keySize ?? 1, 0.9), 1.1))
         return max(75, KeyboardLayout.designSize.height / size - KeyboardLayout.keysAreaHeight)
     }
 
-    /// The suggestion bar shows on the letters and tools pages, and everywhere in code mode.
+    /// The suggestion bar shows on the letters page, and on every page in code mode.
     private var showsBar: Bool {
-        devRow || !(layer == .numbers || layer == .symbols)
+        devRow || layer == .letters
     }
 
     private func rebuildKeys() {
@@ -961,6 +961,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     }
 
     private func showNotice(_ text: String) {
+        guard showsBar else { return showToast(text) }
         suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let label = UILabel()
         label.text = text
@@ -968,6 +969,40 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         label.font = .systemFont(ofSize: 15)
         label.textColor = .secondaryLabel
         suggestionBar.addArrangedSubview(label)
+    }
+
+    private var toast: UIView?
+
+    /// A notice on a page without the suggestion bar: a glass capsule over the top keys that
+    /// fades after a moment.
+    private func showToast(_ text: String) {
+        toast?.removeFromSuperview()
+        let label = UILabel()
+        label.text = text
+        label.font = .systemFont(ofSize: 15)
+        label.textColor = theme.label.map(UIColor.init(rgba:)) ?? .label
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let capsule = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+        capsule.cornerConfiguration = .capsule()
+        capsule.isUserInteractionEnabled = false
+        capsule.translatesAutoresizingMaskIntoConstraints = false
+        capsule.contentView.addSubview(label)
+        view.addSubview(capsule)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor, constant: -16),
+            label.topAnchor.constraint(equalTo: capsule.contentView.topAnchor, constant: 8),
+            label.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor, constant: -8),
+            capsule.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            capsule.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+            capsule.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -24),
+        ])
+        toast = capsule
+        UIView.animate(withDuration: 0.3, delay: 2, options: [.allowUserInteraction]) {
+            capsule.alpha = 0
+        } completion: { _ in
+            capsule.removeFromSuperview()
+        }
     }
 
     private func deleteBackward() {
