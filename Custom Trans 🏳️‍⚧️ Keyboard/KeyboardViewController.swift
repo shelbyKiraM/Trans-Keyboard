@@ -629,7 +629,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     }
 
     private func touchEnded(_ id: ObjectIdentifier, at point: CGPoint) {
-        guard let active = activeTouches.removeValue(forKey: id) else { return }
+        guard let active = activeTouches.removeValue(forKey: id) else { debugLog("end: unknown touch"); return }
+        debugLog("end mode=\(active.mode) key=\(active.key) moved=\(Int(hypot(point.x - active.path[0].x, point.y - active.path[0].y)))")
         finish(active)
         switch active.mode {
         case .tap:
@@ -661,7 +662,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             alternatesView.isHidden = true
         case .glide:
             // Match off the main thread so taps right after a glide are not held up.
-            guard let decoder else { break }
+            guard let decoder else { debugLog("glide dropped: no decoder"); break }
             // The decoder knows the letter keys without the developer row: shift the path to match.
             let offset = keysTop - KeyboardLayout.keysTop
             let path = active.path.map { CGPoint(x: $0.x, y: $0.y - offset) }
@@ -737,6 +738,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     // MARK: - Actions
 
     private func perform(_ action: KeyAction) {
+        debugLog("key \(action)")
         // A glide or pick already learned its pair; a space after it must not count it twice.
         let justPicked = lastPick != nil
         // A pick ending in "(" or "." (code) continues the token: no automatic space after it.
@@ -757,7 +759,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         }
         switch action {
         case .character(let character):
-            if ".,?!;:".contains(character) { applyTextReplacement() }
+            if ".,?!;:".contains(character), !justPicked { applyTextReplacement() }
             // After a glide or picked suggestion, a new word gets its space; punctuation attaches.
             if justPicked, pickEndsWord, character.first.map({ $0.isLetter || $0.isNumber }) == true {
                 textDocumentProxy.insertText(" ")
@@ -782,7 +784,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
                 showPredictions()
                 return
             }
-            applyTextReplacement()
+            // A word picked or confirmed from the bar stays as it is: no replacement.
+            if !justPicked { applyTextReplacement() }
             if let correction, currentWord == correction.typed {
                 for _ in correction.typed { textDocumentProxy.deleteBackward() }
                 textDocumentProxy.insertText(correction.fix)
@@ -801,7 +804,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             if layer != .letters { switchLayer(.letters) }
             showPredictions()
         case .returnKey:
-            applyTextReplacement()
+            if !justPicked { applyTextReplacement() }
             textDocumentProxy.insertText("\n")
             showPredictions()
         case .shift:
@@ -1005,7 +1008,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private func loadVocabulary() {
         let words = SharedSettings.customWords
         customWords = Set(words.map { $0.lowercased() })
+        // Glide must not wait on the lexicon: iOS sometimes never answers (seen in chat apps).
+        if decoder == nil {
+            let frequent = learnedWords.filter { $0.value >= 3 }.map(\.key).sorted()
+            buildDecoder(extraWords: words + frequent + (devRow ? CodeWords.all : []))
+        }
         requestSupplementaryLexicon { [weak self] lexicon in
+            self?.debugLog("lexicon \(lexicon.entries.count)")
             guard let self else { return }
             textReplacements = lexicon.entries
                 .filter { $0.userInput != $0.documentText }
@@ -1192,7 +1201,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             let decoder = await Task.detached(priority: .userInitiated) {
                 GlideDecoder(centers: centers, pitch: KeyboardLayout.pitch, wordsURL: url, extraWords: extraWords)
             }.value
-            self?.decoder = decoder
+            // An older build finishing late must not replace a newer one.
+            guard let self, decoderExtraWords == extraWords else { return }
+            self.decoder = decoder
         }
     }
 
