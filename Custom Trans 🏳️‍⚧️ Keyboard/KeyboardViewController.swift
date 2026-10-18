@@ -208,6 +208,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         doubleSpacePeriod = SharedSettings.doubleSpacePeriod
         devRow = SharedSettings.devRow
         autoPair = SharedSettings.autoPair
+        debugLogging = SharedSettings.debugLogging
         rebuildKeys()
         if shownSuggestions.isEmpty { showSuggestions([]) }
         applyAppearance()
@@ -272,15 +273,28 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         }
     }
 
-    // TEMP: tap debugging. Appends to Library/debug.log in the App Group container.
+    // TEMP: tap debugging, when Debug logging is on in the app. Appends to Library/debug.log
+    // in the App Group container and keeps only the last two minutes.
+    private var debugLogging = false
+    private var lastLogTrim: CFTimeInterval = 0
+
     private func debugLog(_ message: String) {
-        guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedSettings.appGroup)?
-            .appendingPathComponent("Library/debug.log"),
-            let data = "\(String(format: "%.3f", CACurrentMediaTime())) \(message)\n".data(using: .utf8) else { return }
+        guard debugLogging, let url = SharedSettings.debugLogURL else { return }
+        let now = CACurrentMediaTime()
+        guard let data = "\(String(format: "%.3f", now)) \(message)\n".data(using: .utf8) else { return }
         if let handle = try? FileHandle(forWritingTo: url) {
             handle.seekToEndOfFile(); handle.write(data); try? handle.close()
         } else {
             try? data.write(to: url)
+        }
+        if now - lastLogTrim > 30 {
+            lastLogTrim = now
+            let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            // Lines start with a CACurrentMediaTime stamp; anything else is from an old format.
+            let kept = text.split(separator: "\n").filter { line in
+                line.split(separator: " ", maxSplits: 1).first.flatMap { Double($0) }.map { now - $0 < 120 } ?? false
+            }
+            try? (kept.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
         }
     }
 

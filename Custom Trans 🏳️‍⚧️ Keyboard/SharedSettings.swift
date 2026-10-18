@@ -50,6 +50,21 @@ nonisolated enum SharedSettings {
         set { defaults?.set(newValue, forKey: "autoPair") }
     }
 
+    /// TEMP: the keyboard writes a debug log (it includes typed text). Off unless turned on.
+    static var debugLogging: Bool {
+        get { defaults?.bool(forKey: "debugLogging") ?? false }
+        set {
+            defaults?.set(newValue, forKey: "debugLogging")
+            if !newValue, let url = debugLogURL { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
+    /// Readable with `devicectl device copy from` (only Library, Documents and tmp are copyable).
+    static var debugLogURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
+            .appendingPathComponent("Library/debug.log")
+    }
+
     /// Shows developer keys (tab, brackets…) in the suggestion bar when it has no suggestions.
     static var devRow: Bool {
         get { defaults?.bool(forKey: "devRow") ?? false }

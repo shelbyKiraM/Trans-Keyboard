@@ -23,6 +23,7 @@ struct ContentView: View {
     @State private var doubleSpacePeriod = SharedSettings.doubleSpacePeriod
     @State private var devRow = SharedSettings.devRow
     @State private var autoPair = SharedSettings.autoPair
+    @State private var debugLogging = SharedSettings.debugLogging
     @State private var script = SharedSettings.formatScript ?? ContentView.bundledScript
     @State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
     @State private var testText = ""
@@ -57,6 +58,11 @@ struct ContentView: View {
                 wordsSection
                 scriptSection
                 Section {
+                    Toggle("Debug logging", isOn: $debugLogging)
+                } footer: {
+                    Text("Saves the last 2 minutes of key presses, including what you type, for troubleshooting. Turning it off deletes the log.")
+                }
+                Section {
                     Text("Glide typing word list: hermitdave/FrequencyWords (OpenSubtitles 2018), CC-BY-SA 4.0. Next-word pairs: Peter Norvig, norvig.com/ngrams.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -72,6 +78,7 @@ struct ContentView: View {
             guard autoPair != SharedSettings.autoPair else { return }
             SharedSettings.autoPair = autoPair; SharedSettings.postChange()
         }
+        .onChange(of: debugLogging) { SharedSettings.debugLogging = debugLogging; SharedSettings.postChange() }
         .onChange(of: devRow) {
             guard devRow != SharedSettings.devRow else { return }
             SharedSettings.devRow = devRow
