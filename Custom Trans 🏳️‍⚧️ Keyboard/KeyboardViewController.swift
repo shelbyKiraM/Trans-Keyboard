@@ -101,6 +101,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 
     override func loadView() {
         sizingView.allowsSelfSizing = true
+        sizingView.onHitTest = { [weak self] point, event in
+            self?.debugLog("hittest \(Int(point.x)),\(Int(point.y)) type=\(event?.type.rawValue ?? -1)")
+        }
         inputView = sizingView
     }
 
@@ -142,6 +145,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         edgeLine.frame = CGRect(x: (view.bounds.width - 120) / 2, y: view.bounds.height - pixel, width: 120, height: pixel)
         edgeLine.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin]
         view.addSubview(edgeLine)
+        // Hairline along the top: taps above it land in the app, not the suggestion bar.
+        let topLine = UIView()
+        topLine.backgroundColor = UIColor.label.withAlphaComponent(0.22)
+        topLine.isUserInteractionEnabled = false
+        topLine.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: pixel)
+        topLine.autoresizingMask = [.flexibleWidth, .flexibleBottomMargin]
+        view.addSubview(topLine)
         view.addSubview(alternatesView)
 
         let height = view.heightAnchor.constraint(equalToConstant: Self.portraitHeight)
@@ -840,7 +850,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             dismissKeyboard()
         case .devKeys:
             devRow.toggle()
-            if hasFullAccess { SharedSettings.devRow = devRow; SharedSettings.postKeyboardChange() }
+            autoPair = devRow  // auto-close follows code mode; its own key can still flip it
+            if hasFullAccess {
+                SharedSettings.devRow = devRow
+                SharedSettings.autoPair = autoPair
+                SharedSettings.postKeyboardChange()
+            }
             loadVocabulary()
             refreshLabels()
             showSuggestions([])
@@ -922,6 +937,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     /// already next is stepped over. Returns false when the character needs a normal insert.
     private func insertPaired(_ character: String) -> Bool {
         let proxy = textDocumentProxy
+        if character == "=>" {
+            // An arrow follows its parameters: step out of "(|)" first, so ( => { gives "()=>{}".
+            if proxy.documentContextAfterInput?.first == ")" { proxy.adjustTextPosition(byCharacterOffset: 1) }
+            return false
+        }
         if Self.pairs.values.contains(character), proxy.documentContextAfterInput?.first.map(String.init) == character {
             proxy.adjustTextPosition(byCharacterOffset: 1)
             return true
@@ -1134,8 +1154,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         guard let predictor else { return }
         let before = (textDocumentProxy.documentContextBeforeInput ?? "").trimmingCharacters(in: .whitespaces)
         let sentenceStart = word == nil && (before.isEmpty || ".!?\n".contains(before.last!))
-        let words = predictor.predict(after: sentenceStart ? nil : word ?? wordsBeforeCaret.last, learned: learnedPairs)
-        showSuggestions(words.map { shift == .off ? $0 : $0.prefix(1).uppercased() + $0.dropFirst() })
+        let previous = sentenceStart ? nil : word ?? wordsBeforeCaret.last
+        let words = predictor.predict(after: previous, learned: learnedPairs)
+            .map { shift == .off ? $0 : $0.prefix(1).uppercased() + $0.dropFirst() }
+        // No emoji once one follows the word already.
+        showSuggestions(before.last?.isLetter == true ? withEmoji(words, for: previous) : words)
         barShowsPredictions = true
     }
 
@@ -1161,9 +1184,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     /// Called before a space, return or punctuation is inserted, like the stock keyboard.
     private func applyTextReplacement() {
         let word = currentWord
-        if devRow {
-            // Code mode keeps what was typed; only the user's own text replacements apply.
-        } else if word == "i" {
+        debugLog("replace word=\(word) before=\((textDocumentProxy.documentContextBeforeInput ?? "").suffix(12))")
+        if word == "i", !devRow || iIsProse {
             // The pronoun is always capitalized, like the stock keyboard.
             textDocumentProxy.deleteBackward()
             textDocumentProxy.insertText("I")
@@ -1198,6 +1220,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         }
     }
 
+    /// In code mode a lone "i" is usually a variable. It reads as the pronoun only right
+    /// after a word that isn't a declaration ("swipe i" yes; "let i", "; i" no).
+    private var iIsProse: Bool {
+        let before = (textDocumentProxy.documentContextBeforeInput ?? "").dropLast()  // drop the "i"
+        guard before.last == " " else { return before.isEmpty }
+        let previous = before.dropLast().reversed().prefix { $0.isLetter || $0 == "'" }
+        return !previous.isEmpty && !["let", "const", "var"].contains(String(previous.reversed()))
+    }
+
     /// Letters and apostrophes right before the caret.
     private var currentWord: String {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
@@ -1229,8 +1260,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             pendingCorrection = (word, fix)
             showSuggestions(["\u{201C}\(word)\u{201D}", fix] + suggestions.dropFirst().prefix(1), selected: fix)
         } else {
-            showSuggestions(suggestions)
+            showSuggestions(withEmoji(suggestions, for: word))
         }
+    }
+
+    /// Puts the word's emoji, if it has one, in the last of the three slots.
+    private func withEmoji(_ words: [String], for word: String?) -> [String] {
+        guard let word, let emoji = EmojiWords.emoji(for: word) else { return words }
+        return Array(words.prefix(2)) + [emoji]
     }
 
     /// Spelling guesses for a misspelled word, completions otherwise. Custom words count as spelled right.
@@ -1266,6 +1303,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         debugLog("commit start")
         defer { debugLog("commit end") }
         guard let best = words.first else { return }
+        // A glide ends the tapped word before it like space does: "i" → "I", "im" → "I'm".
+        if lastPick == nil, !currentWord.isEmpty { applyTextReplacement() }
         if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
             textDocumentProxy.insertText(" ")
         }
@@ -1397,10 +1436,23 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             var configuration = UIButton.Configuration.plain()
             configuration.title = key == "\t" ? "⇥" : key
             configuration.baseForegroundColor = color
-            configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0)
+            // Same text size as the suggestions, in narrow slots so all keys fit. Centered in the
+            // bar, not at its top: taps aimed at glyphs on the top edge land in the app instead.
+            configuration.contentInsets = .zero
+            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var attributes = attributes
+                attributes.font = .systemFont(ofSize: 17, weight: .regular)
+                return attributes
+            }
             let button = UIButton(configuration: configuration)
-            button.contentVerticalAlignment = .top
-            button.addAction(UIAction { [weak self] _ in self?.perform(.character(key)) }, for: .touchUpInside)
+            button.contentVerticalAlignment = .center
+            button.addAction(UIAction { [weak self] _ in self?.debugLog("dev down \(key)") }, for: .touchDown)
+            button.addAction(UIAction { [weak self] _ in self?.debugLog("dev cancel \(key)") }, for: .touchCancel)
+            // Typed on any release, so a long press or a little drift still counts.
+            button.addAction(UIAction { [weak self] _ in
+                self?.debugLog("dev key \(key)")
+                self?.perform(.character(key))
+            }, for: [.touchUpInside, .touchUpOutside])
             row.addArrangedSubview(button)
         }
         suggestionBar.addArrangedSubview(row)
@@ -1441,6 +1493,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         let word = tapped.trimmingCharacters(in: quotes)
         if word != tapped { learnWord(word) }
         pendingCorrection = nil
+        if EmojiWords.isEmoji(word) {
+            // An emoji goes after its word, which stays: "love ❤️ ".
+            if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
+                textDocumentProxy.insertText(" ")
+            }
+            textDocumentProxy.insertText(word + " ")
+            lastPick = nil
+            showPredictions()
+            return
+        }
         if barShowsPredictions {
             // A next-word prediction: add it as a new word, then predict the one after it.
             if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
@@ -1479,6 +1541,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         }
         if let glide = lastPick, !glide.options.isEmpty { learnCorrection(from: glide.word, to: replacement) }
 
+        if devRow, replacement.last.map({ $0.isLetter || $0.isNumber }) == true {
+            // Code mode has no next words: keep the options up with the new pick highlighted,
+            // so tapping again swaps the word instead of typing a dev key.
+            let options = shownSuggestions.map { $0 == word ? replacement : $0 }
+            lastPick = Pick(word: replacement, options: options)
+            showSuggestions(options, selected: replacement)
+            return
+        }
         // Any pick moves the bar on to the next word, like Gboard; no space is added.
         learnPair(ending: replacement)
         lastPick = Pick(word: replacement, options: [])
@@ -1622,6 +1692,18 @@ final class SizingInputView: UIInputView {
 
     override var intrinsicContentSize: CGSize {
         CGSize(width: UIView.noIntrinsicMetric, height: preferredHeight)
+    }
+
+    /// TEMP debug: every hit test iOS asks of the keyboard, before any gesture sees the touch.
+    var onHitTest: ((CGPoint, UIEvent?) -> Void)?
+    private var lastHitEvent: TimeInterval = -1
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let event, event.timestamp != lastHitEvent {
+            lastHitEvent = event.timestamp
+            onHitTest?(point, event)
+        }
+        return super.hitTest(point, with: event)
     }
 }
 

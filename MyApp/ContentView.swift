@@ -74,7 +74,10 @@ struct ContentView: View {
         }
         .onChange(of: devRow) {
             guard devRow != SharedSettings.devRow else { return }
-            SharedSettings.devRow = devRow; SharedSettings.postChange()
+            SharedSettings.devRow = devRow
+            autoPair = devRow  // auto-close follows developer mode; its own switch can still flip it
+            SharedSettings.autoPair = autoPair
+            SharedSettings.postChange()
         }
         .onReceive(NotificationCenter.default.publisher(for: .keyboardChangedSettings)) { _ in
             autoPair = SharedSettings.autoPair

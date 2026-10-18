@@ -57,7 +57,7 @@ enum KeyboardLayout {
     /// Height of the four key rows, from the first row's top to the keyboard's bottom.
     static let keysAreaHeight: CGFloat = 660
     /// Developer keys shown in the suggestion bar when the developer row is on.
-    static let devKeys = ["\t", "`", "~", "{", "}", "[", "]", "<", ">", "|"]
+    static let devKeys = ["\t", "(", "=>", "{", "}", "[", "]", "<", ">", "`", "|", "~"]
 
     private static let rowTops: [CGFloat] = [153, 321, 489, 657]
     private static let keyHeight: CGFloat = 134
