@@ -48,7 +48,7 @@ struct ContentView: View {
                     VStack(alignment: .leading) {
                         Text("Key size: \(Int(keySize.wrappedValue * 100))%")
                         Slider(value: keySize, in: 0.9...1.1, step: 0.02)
-                        Text("iOS fixes the keyboard's height, so bigger keys make the suggestion bar slimmer.")
+                        Text("The keyboard's height stays the same, so bigger keys make the suggestion bar slimmer.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Toggle("\".\" shortcut (double-tap space)", isOn: $doubleSpacePeriod)
