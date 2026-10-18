@@ -15,7 +15,7 @@ enum KeyboardLayer {
 
 enum Tool: Equatable {
     case left, right, up, down, lineStart, lineEnd
-    case copy, cut, paste, format, openApp, dismiss, devKeys
+    case copy, cut, paste, format, openApp, dismiss, devKeys, autoPair
 }
 
 enum KeyAction: Equatable {
@@ -99,8 +99,8 @@ enum KeyboardLayout {
                 keys.append(key(.tool(tool), x: 19 + CGFloat(index) * widePitch, width: wide, row: 1))
             }
             keys.append(key(.layer(.numbers), x: 20, width: sideKeyWidth, row: 2))
-            for (index, tool) in [Tool.lineStart, .lineEnd, .devKeys, .openApp, .dismiss].enumerated() {
-                keys.append(key(.tool(tool), x: 188 + CGFloat(index) * 192, width: 174, row: 2))  // fills 123 … ⌫
+            for (index, tool) in [Tool.lineStart, .lineEnd, .devKeys, .autoPair, .openApp, .dismiss].enumerated() {
+                keys.append(key(.tool(tool), x: 188 + CGFloat(index) * 160.4, width: 142, row: 2))  // fills 123 … ⌫
             }
         }
         keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))

@@ -425,6 +425,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
                 keyView.show(symbol: devRow ? "curlybraces.square.fill" : "curlybraces.square")
                 // Active toggles use the glide trail color.
                 keyView.icon.tintColor = devRow ? glideTrail.color : theme.label.map(UIColor.init(rgba:)) ?? .label
+            case .autoPair:
+                keyView.show(symbol: "parentheses")
+                keyView.icon.tintColor = autoPair ? glideTrail.color : theme.label.map(UIColor.init(rgba:)) ?? .label
             }
         case .returnKey:
             if let title = returnTitle {
@@ -837,10 +840,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
             dismissKeyboard()
         case .devKeys:
             devRow.toggle()
-            if hasFullAccess { SharedSettings.devRow = devRow }
+            if hasFullAccess { SharedSettings.devRow = devRow; SharedSettings.postKeyboardChange() }
             loadVocabulary()
             refreshLabels()
             showSuggestions([])
+        case .autoPair:
+            autoPair.toggle()
+            if hasFullAccess { SharedSettings.autoPair = autoPair; SharedSettings.postKeyboardChange() }
+            refreshLabels()
+            showNotice(autoPair ? "Auto-close brackets and quotes on" : "Auto-close brackets and quotes off")
         }
     }
 

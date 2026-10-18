@@ -23,6 +23,15 @@ nonisolated enum SharedSettings {
                                              CFNotificationName(changedNotification as CFString), nil, nil, true)
     }
 
+    /// Darwin notification the keyboard posts after flipping a toggle on its tools page,
+    /// so the app's switches follow.
+    static let keyboardChangedNotification = appGroup + ".keyboardChanged"
+
+    static func postKeyboardChange() {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName(keyboardChangedNotification as CFString), nil, nil, true)
+    }
+
     /// Words the user added. Glide typing and suggestions treat them as known words.
     static var customWords: [String] {
         get { defaults?.stringArray(forKey: "customWords") ?? [] }

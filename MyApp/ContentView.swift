@@ -2,6 +2,13 @@ import SwiftUI
 import Playgrounds
 
 @main struct MyApp: App {
+    init() {
+        // Relay the keyboard's Darwin notification (which carries no context) to SwiftUI.
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .keyboardChangedSettings, object: nil) }
+        }, SharedSettings.keyboardChangedNotification as CFString, nil, .deliverImmediately)
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -60,8 +67,19 @@ struct ContentView: View {
         }
         .onChange(of: theme) { theme.save(); SharedSettings.postChange() }
         .onChange(of: customWords) { SharedSettings.customWords = customWords; SharedSettings.postChange() }
-        .onChange(of: autoPair) { SharedSettings.autoPair = autoPair; SharedSettings.postChange() }
-        .onChange(of: devRow) { SharedSettings.devRow = devRow; SharedSettings.postChange() }
+        // Skip saving when the value came from the keyboard: it already has it.
+        .onChange(of: autoPair) {
+            guard autoPair != SharedSettings.autoPair else { return }
+            SharedSettings.autoPair = autoPair; SharedSettings.postChange()
+        }
+        .onChange(of: devRow) {
+            guard devRow != SharedSettings.devRow else { return }
+            SharedSettings.devRow = devRow; SharedSettings.postChange()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .keyboardChangedSettings)) { _ in
+            autoPair = SharedSettings.autoPair
+            devRow = SharedSettings.devRow
+        }
         .onChange(of: doubleSpacePeriod) { SharedSettings.doubleSpacePeriod = doubleSpacePeriod; SharedSettings.postChange() }
         .onChange(of: script) { SharedSettings.formatScript = script == Self.bundledScript ? nil : script }
     }
@@ -262,4 +280,9 @@ nonisolated private extension KeyboardTheme.RGBA {
 
 #Playground {
     _ = 1 + 2
+}
+
+extension Notification.Name {
+    /// The keyboard flipped a toggle on its tools page.
+    static let keyboardChangedSettings = Notification.Name("keyboardChangedSettings")
 }
