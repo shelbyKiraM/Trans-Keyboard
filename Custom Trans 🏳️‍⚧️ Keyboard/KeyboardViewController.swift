@@ -133,7 +133,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         // iOS drops a still tap on a spot where the keyboard draws nothing (seen on the clear
         // suggestion bar; a slide across a word's letters still got through). A nearly invisible
         // fill makes every spot count, as Gboard's solid background does.
-        touchSurface.backgroundColor = UIColor.black.withAlphaComponent(0.02)
+        touchSurface.backgroundColor = UIColor.black.withAlphaComponent(0.01)
         touchSurface.onTouches = { [weak self] phase, touches, event in
             self?.handle(phase, touches, event)
         }
