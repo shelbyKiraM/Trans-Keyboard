@@ -7,6 +7,9 @@ import Playgrounds
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
             DispatchQueue.main.async { NotificationCenter.default.post(name: .keyboardChangedSettings, object: nil) }
         }, SharedSettings.keyboardChangedNotification as CFString, nil, .deliverImmediately)
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .keyboardGotTap, object: nil) }
+        }, SharedSettings.debugTapNotification as CFString, nil, .deliverImmediately)
     }
 
     var body: some Scene {
@@ -73,6 +76,10 @@ struct ContentView: View {
             }
             .navigationTitle("Trans 🏳️‍⚧️ Keyboard")
             .tint(theme.trail.map(Color.init(rgba:)) ?? trailFallback)  // switches use the glide color
+            .background(TapMarkers(isOn: debugLogging))  // red dots: taps the app got (debug)
+            .overlay(alignment: .top) {
+                if debugLogging { TapCounter().padding(.top, 4) }
+            }
         }
         .onChange(of: theme) { theme.save(); SharedSettings.postChange() }
         .onChange(of: customWords) { SharedSettings.customWords = customWords; SharedSettings.postChange() }

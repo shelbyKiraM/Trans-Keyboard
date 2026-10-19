@@ -59,6 +59,14 @@ nonisolated enum SharedSettings {
         }
     }
 
+    /// TEMP debug: the keyboard posts this for each touch it gets, so the app can count them.
+    static let debugTapNotification = appGroup + ".debugTap"
+
+    static func postDebugTap() {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName(debugTapNotification as CFString), nil, nil, true)
+    }
+
     /// Readable with `devicectl device copy from` (only Library, Documents and tmp are copyable).
     static var debugLogURL: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?

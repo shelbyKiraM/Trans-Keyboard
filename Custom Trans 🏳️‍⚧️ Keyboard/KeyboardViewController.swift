@@ -99,12 +99,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
     private var textReplacements: [(shortcut: String, phrase: String)] = []
 
     /// Our own input view, so it can report the height it wants (see `SizingInputView`).
-    private let sizingView = SizingInputView(frame: .zero, inputViewStyle: .keyboard)
+    // .default, not .keyboard: the keyboard style brings system keyboard gestures that held back
+    // quick taps on the suggestion bar (experiment).
+    private let sizingView = SizingInputView(frame: .zero, inputViewStyle: .default)
 
     override func loadView() {
         sizingView.allowsSelfSizing = true
         sizingView.onHitTest = { [weak self] point, event in
             self?.debugLog("hittest \(Int(point.x)),\(Int(point.y)) type=\(event?.type.rawValue ?? -1)")
+            self?.showTapDot(at: point)
         }
         inputView = sizingView
     }
@@ -127,6 +130,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         glassContainer.contentView.addSubview(suggestionBar)
 
         touchSurface.isMultipleTouchEnabled = true
+        // iOS drops a still tap on a spot where the keyboard draws nothing (seen on the clear
+        // suggestion bar; a slide across a word's letters still got through). A nearly invisible
+        // fill makes every spot count, as Gboard's solid background does.
+        touchSurface.backgroundColor = UIColor.black.withAlphaComponent(0.02)
         touchSurface.onTouches = { [weak self] phase, touches, event in
             self?.handle(phase, touches, event)
         }
@@ -189,6 +196,19 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         walk(window, depth: 0)
         let hit = window.hitTest(CGPoint(x: strip.midX, y: strip.minY + 25), with: nil)
         debugLog("top strip: hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") others=\(found)")
+    }
+
+    /// Debug aid: a green dot where the keyboard got a touch (the app draws red ones for
+    /// touches that fell through to it).
+    private func showTapDot(at point: CGPoint) {
+        guard debugLogging else { return }
+        SharedSettings.postDebugTap()
+        let dot = UIView(frame: CGRect(x: point.x - 7, y: point.y - 7, width: 14, height: 14))
+        dot.backgroundColor = .systemGreen
+        dot.layer.cornerRadius = 7
+        dot.isUserInteractionEnabled = false
+        view.addSubview(dot)
+        UIView.animate(withDuration: 0.4, delay: 1.2) { dot.alpha = 0 } completion: { _ in dot.removeFromSuperview() }
     }
 
     private var stallTimer: Timer?
