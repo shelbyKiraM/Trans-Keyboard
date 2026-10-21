@@ -106,9 +106,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var textReplacements: [(shortcut: String, phrase: String)] = []
 
 	/// Our own input view, so it can report the height it wants (see `SizingInputView`).
-	// .default, not .keyboard: the keyboard style brings system keyboard gestures that held back
-	// quick taps on the suggestion bar (experiment).
-	private let sizingView = SizingInputView(frame: .zero, inputViewStyle: .default)
+	// .keyboard gives the system keyboard backdrop. Without it the clear keyboard showed the
+	// previous keyboard (Emoji, or an old copy of this one) through it. Bar taps once missed
+	// with this style, but the touch surface's 1% fill fixed those.
+	private let sizingView = SizingInputView(frame: .zero, inputViewStyle: .keyboard)
 
 	override func loadView() {
 		sizingView.allowsSelfSizing = true
