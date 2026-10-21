@@ -64,6 +64,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Where the finger was when an alternates popup opened; small moves keep the preselection.
 	private var alternatesOrigin: CGPoint = .zero
 	private var showsGlobe = false
+	/// The focused field's keyboard type, and what it means for the keys.
+	private var fieldKeyboardType: UIKeyboardType?
+	private var fieldKind = FieldKind.text
+	/// Landscape adds tool panels at both sides (see `KeyboardLayout.sidePanelWidth`).
+	private var sidePanels = false
 	private var theme = KeyboardTheme()
 	private var activeTouches: [ObjectIdentifier: ActiveTouch] = [:]
 	private var decoder: GlideDecoder?
@@ -236,6 +241,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
 		reloadSettings()
+		updateFieldKind()
 		updateAutoShift()
 		showStartPredictionsIfAtWordStart()
 		learnedPairs = SharedSettings.learnedPairs
@@ -420,6 +426,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	override func textDidChange(_ textInput: UITextInput?) {
 		debugLog("textDidChange")
 		// The app has just changed the document's contents, the document context has been updated.
+		updateFieldKind()
 		applyAppearance()
 		if (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty,
 			 (textDocumentProxy.documentContextAfterInput ?? "").isEmpty {
@@ -576,15 +583,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 
 	private var returnTitle: String? {
 		switch textDocumentProxy.returnKeyType ?? .default {
-		case .go: "go"
-		case .google, .yahoo, .search: "search"
-		case .join: "join"
-		case .next: "next"
-		case .route: "route"
-		case .send: "send"
-		case .done: "done"
-		case .emergencyCall: "call"
-		case .continue: "continue"
+		case .go: "Go"
+		case .google, .yahoo, .search: "Search"
+		case .join: "Join"
+		case .next: "Next"
+		case .route: "Route"
+		case .send: "Send"
+		case .done: "Done"
+		case .emergencyCall: "Call"
+		case .continue: "Continue"
 		default: nil
 		}
 	}
@@ -716,7 +723,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				guard !Task.isCancelled else { return }
 				self?.startCursor(id)
 			}
-		case .layer(let target):
+		case .layer(var target):
+			// The tools key next to space also leads back from the tools page.
+			if target == .tools && layer == .tools { target = .letters }
 			// Switch on press, so the finger can slide onto a key, type it and come back.
 			keyViews[index].isPressed = false
 			updatePopup(for: nil)
@@ -878,18 +887,19 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func showAlternates(_ id: ObjectIdentifier) {
 		guard var active = activeTouches[id], active.mode == .tap else { return }
 		let key = keys[active.key]
-		// Up to 8 options fit one row (accents); more use two rows (the "." punctuation).
-		let rows = key.alternates.count > 8 ? 2 : 1
+		// Up to 8 options fit one row (accents); more, or longer ones (".com"), use two rows.
+		let long = key.alternates.contains { $0.count > 1 }
+		let rows = key.alternates.count > 8 || long ? 2 : 1
 		let columns = (key.alternates.count + rows - 1) / rows
-		let cell = CGSize(width: 110, height: 120)
+		let cell = CGSize(width: long ? 200 : 110, height: 120)
 		let width = cell.width * CGFloat(columns)
 		// The default option sits right above the finger: a held letter's digit, or "?" on ".".
-		let defaultIndex = key.hint != nil ? 0 : key.alternates.firstIndex(of: "?")
+		let defaultIndex = key.defaultAlternate
 		let anchorX = defaultIndex.map { key.frame.midX - (CGFloat($0 % columns) + 0.5) * cell.width }
 		?? key.frame.midX - width / 2
 		let origin = CGPoint(x: min(max(19, anchorX), 1301 - width),
 												 y: max(0, key.frame.minY - cell.height * CGFloat(rows) - 12))
-		let options = key.alternates.map { shift == .off ? $0 : $0.uppercased() }
+		let options = key.alternates.map { shift == .off || $0.count > 1 ? $0 : $0.uppercased() }
 		var frames: [CGRect] = []
 		for index in key.alternates.indices {
 			frames.append(CGRect(x: origin.x + CGFloat(index % columns) * cell.width,
@@ -1169,6 +1179,27 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		history.insert(character + close)
 		history.move(by: -1)
 		return true
+	}
+
+	/// A new kind of field: URL and email keys, and the number page for number fields.
+	private func updateFieldKind() {
+		let type = textDocumentProxy.keyboardType ?? .default
+		guard type != fieldKeyboardType else { return }
+		fieldKeyboardType = type
+		switch type {
+		case .URL, .webSearch: fieldKind = .url
+		case .emailAddress: fieldKind = .email
+		case .twitter: fieldKind = .social
+		default: fieldKind = .text
+		}
+		switch type {
+		case .numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad, .numbersAndPunctuation:
+			layer = .numpad
+		default:
+			layer = .letters
+		}
+		debugLog("field type \(type.rawValue) kind=\(fieldKind)")
+		rebuildKeys()
 	}
 
 	private func switchLayer(_ target: KeyboardLayer) {

@@ -31,6 +31,8 @@ struct ContentView: View {
     @State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
     @State private var testText = ""
     @FocusState private var testFieldFocused: Bool
+    @State private var testKeyboardType = UIKeyboardType.default
+    @State private var testReturnKey = TestReturnKey.return
 
     static let bundledScript = Bundle.main.url(forResource: "format", withExtension: "js")
         .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "return $text"
@@ -39,13 +41,7 @@ struct ContentView: View {
         NavigationStack {
             Form {
                 setupSection
-                Section("Try it") {
-                    TextField("Type here with the keyboard", text: $testText, axis: .vertical)
-                        .lineLimit(4...)
-                        .focused($testFieldFocused)
-                        .contentShape(.rect)
-                        .onTapGesture { testFieldFocused = true }
-                }
+                tryItSection
                 themeSection
                 Section("Typing") {
                     VStack(alignment: .leading) {
@@ -103,6 +99,52 @@ struct ContentView: View {
         .onChange(of: doubleSpacePeriod) { SharedSettings.doubleSpacePeriod = doubleSpacePeriod; SharedSettings.postChange() }
         .onChange(of: script) { SharedSettings.formatScript = script == Self.bundledScript ? nil : script }
     }
+
+    private var tryItSection: some View {
+        Section("Try it") {
+            Group {
+                if testReturnKey == .return {
+                    TextField("Type here with the keyboard", text: $testText, axis: .vertical)
+                        .lineLimit(4...)
+                } else {
+                    // A multi-line field's return key always says "return".
+                    TextField("Type here with the keyboard", text: $testText)
+                        .submitLabel(testReturnKey.label)
+                }
+            }
+            .keyboardType(testKeyboardType)
+            .textInputAutocapitalization([.URL, .emailAddress, .webSearch].contains(testKeyboardType) ? .never : .sentences)
+            .focused($testFieldFocused)
+            .contentShape(.rect)
+            .onTapGesture { testFieldFocused = true }
+            Picker("Field type", selection: $testKeyboardType) {
+                ForEach(Self.keyboardTypes, id: \.0) { type, name in
+                    Text(name).tag(type)
+                }
+            }
+            Picker("Return key", selection: $testReturnKey) {
+                ForEach(TestReturnKey.allCases, id: \.self) { key in
+                    Text(key.rawValue.capitalized).tag(key)
+                }
+            }
+        }
+        // The keyboard reads a field's type when it gains focus: refocus so the change shows.
+        .onChange(of: testKeyboardType) { refocusTestField() }
+        .onChange(of: testReturnKey) { refocusTestField() }
+    }
+
+    private func refocusTestField() {
+        guard testFieldFocused else { return }
+        testFieldFocused = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { testFieldFocused = true }
+    }
+
+    private static let keyboardTypes: [(UIKeyboardType, String)] = [
+        (.default, "Default"), (.asciiCapable, "ASCII"), (.numbersAndPunctuation, "Numbers and punctuation"),
+        (.URL, "URL"), (.numberPad, "Number pad"), (.phonePad, "Phone pad"), (.namePhonePad, "Name and phone"),
+        (.emailAddress, "Email"), (.decimalPad, "Decimal pad"), (.twitter, "Social (@ and #)"),
+        (.webSearch, "Web search"), (.asciiCapableNumberPad, "ASCII number pad"),
+    ]
 
     private var setupSection: some View {
         Section {
@@ -340,5 +382,55 @@ struct DebugLogView: View {
 
     private func load() {
         text = SharedSettings.debugLogURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+    }
+}
+
+/// Return key labels the Try it field can ask for.
+enum TestReturnKey: String, CaseIterable {
+    case `return`, done, go, send, join, route, search, next, `continue`
+
+    var label: SubmitLabel {
+        switch self {
+        case .return: .return
+        case .done: .done
+        case .go: .go
+        case .send: .send
+        case .join: .join
+        case .route: .route
+        case .search: .search
+        case .next: .next
+        case .continue: .continue
+        }
+    }
+}
+
+/// The letter keys at true proportions, each with its learned tap target drawn over it.
+struct KeyAimPicture: View {
+    let aim: KeyAim
+    let accent: Color
+
+    // Same geometry as KeyboardLayout's letter rows (design px).
+    private static let rows: [(letters: String, x: Double, y: Double)] = [
+        ("qwertyuiop", 19, 0), ("asdfghjkl", 84, 168), ("zxcvbnm", 214, 336),
+    ]
+    private static let size = CGSize(width: 1320, height: 470)
+
+    var body: some View {
+        Canvas { context, canvas in
+            let scale = canvas.width / Self.size.width
+            for row in Self.rows {
+                for (index, letter) in row.letters.enumerated() {
+                    let key = CGRect(x: (row.x + Double(index) * 130) * scale, y: row.y * scale,
+                                     width: 112 * scale, height: 134 * scale)
+                    context.stroke(Path(roundedRect: key, cornerRadius: 6), with: .color(.gray.opacity(0.6)))
+                    let offset = aim.offset(for: String(letter))
+                    let target = key.offsetBy(dx: offset.x * scale, dy: offset.y * scale)
+                    context.fill(Path(roundedRect: target, cornerRadius: 6), with: .color(accent.opacity(0.35)))
+                    context.stroke(Path(roundedRect: target, cornerRadius: 6), with: .color(accent))
+                    context.draw(Text(String(letter)).font(.caption), at: CGPoint(x: target.midX, y: target.midY))
+                }
+            }
+        }
+        .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
     }
 }

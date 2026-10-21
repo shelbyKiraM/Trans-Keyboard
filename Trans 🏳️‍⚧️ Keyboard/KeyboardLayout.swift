@@ -11,6 +11,22 @@ import CoreGraphics
 
 enum KeyboardLayer {
     case letters, numbers, symbols, tools
+    /// Phone-style digit pad, opened for number fields (iOS keeps its own keyboard for number pads).
+    case numpad
+}
+
+/// What the focused field is for. URL and email fields get a few keys of their own.
+enum FieldKind {
+    case text, url, email, social
+
+    /// Keys between space and the tools key on the letters page.
+    var extraKeys: [String] {
+        switch self {
+        case .text: []
+        case .url: ["/"]
+        case .email, .social: ["@"]
+        }
+    }
 }
 
 enum Tool: Equatable {
@@ -33,17 +49,22 @@ enum KeyAction: Equatable {
 
 struct KeySpec {
     let action: KeyAction
-    let frame: CGRect
+    var frame: CGRect
     /// Characters offered in a popup when the key is held.
     var alternates: [String] = []
     /// Small character in the key's corner: what holding it types first (Gboard's number hints).
     var hint: String?
+    /// Drawn in the special-key color although it types a character (the bottom row's ".").
+    var specialTint = false
+    /// The alternate picked when the finger doesn't move: the digit on top-row letters, "?" on ".".
+    var defaultAlternate: Int?
 
     /// Special keys get the special tint. Space matches the letter keys, like the stock keyboard.
     var isSpecial: Bool {
+        if specialTint { return true }
         switch action {
-        case .character, .space: false
-        default: true
+        case .character, .space: return false
+        default: return true
         }
     }
 }
@@ -72,9 +93,12 @@ enum KeyboardLayout {
         }
     }
 
-    private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool) -> [KeySpec] {
+    private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind) -> [KeySpec] {
+        if layer == .numpad { return numpadKeys }
         var keys: [KeySpec] = []
         switch layer {
+        case .numpad:
+            break
         case .letters:
             keys += row("qwertyuiop", x: 19, row: 0)
             keys += row("asdfghjkl", x: 84, row: 1)
@@ -107,7 +131,7 @@ enum KeyboardLayout {
         }
         keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))
 
-        // Bottom row: 123 | emoji | (globe) | space | . | return
+        // Bottom row: 123 | emoji | (globe) | space | (/ or @) | tools | . | return
         keys.append(key(.layer(layer == .letters ? .numbers : .letters), x: 20, width: 190, row: 3))
         keys.append(key(.nextKeyboard, x: 228, width: 130, row: 3))
         var spaceX: CGFloat = 376
@@ -115,9 +139,22 @@ enum KeyboardLayout {
             keys.append(key(.globe, x: spaceX, width: 130, row: 3))
             spaceX += 148
         }
-        keys.append(key(.space, x: spaceX, width: 875 - spaceX, row: 3))
-        var dot = key(.character("."), x: 893, width: 130, row: 3)
-        dot.alternates = dotAlternates
+        let extras = layer == .letters ? field.extraKeys : []
+        let spaceEnd = 763 - CGFloat(extras.count) * 130
+        keys.append(key(.space, x: spaceX, width: spaceEnd - spaceX, row: 3))
+        for (index, character) in extras.enumerated() {
+            keys.append(key(.character(character), x: spaceEnd + 18 + CGFloat(index) * 130, width: 112, row: 3))
+        }
+        keys.append(key(.layer(.tools), x: 781, width: 112, row: 3))
+        var dot = key(.character("."), x: 911, width: 112, row: 3)
+        dot.specialTint = true
+        if field == .url || field == .email {
+            dot.alternates = domainEndings
+            dot.defaultAlternate = 0
+        } else {
+            dot.alternates = dotAlternates
+            dot.defaultAlternate = dotAlternates.firstIndex(of: "?")
+        }
         keys.append(dot)
         keys.append(key(.returnKey, x: 1041, width: 260, row: 3))
         return keys
@@ -158,12 +195,44 @@ enum KeyboardLayout {
     static let dotAlternates = ["&", "%", "+", "\"", "-", ":", "'", "@",
                                 ";", "/", "(", ")", "#", "!", ",", "?"]
 
+    /// 1–9 in three rows, then . 0 ⌫, like Apple's decimal pad. Signs and ABC on the left;
+    /// tools, space and a tall return on the right.
+    private static var numpadKeys: [KeySpec] {
+        var keys: [KeySpec] = []
+        for (row, sign) in ["+", "-", ","].enumerated() {
+            keys.append(key(.character(sign), x: 20, width: 190, row: row))
+        }
+        keys.append(key(.layer(.letters), x: 20, width: 190, row: 3))
+        let digitWidth: CGFloat = 276, digitPitch: CGFloat = 294
+        for (index, digit) in "123456789".enumerated() {
+            keys.append(key(.character(String(digit)), x: 228 + CGFloat(index % 3) * digitPitch,
+                            width: digitWidth, row: index / 3))
+        }
+        var dot = key(.character("."), x: 228, width: digitWidth, row: 3)
+        dot.alternates = dotAlternates
+        dot.defaultAlternate = dotAlternates.firstIndex(of: "?")
+        dot.specialTint = true
+        keys.append(dot)
+        keys.append(key(.character("0"), x: 228 + digitPitch, width: digitWidth, row: 3))
+        keys.append(key(.backspace, x: 228 + 2 * digitPitch, width: digitWidth, row: 3))
+        keys.append(key(.layer(.tools), x: 1110, width: 191, row: 0))
+        keys.append(key(.space, x: 1110, width: 191, row: 1))
+        var enter = key(.returnKey, x: 1110, width: 191, row: 2)
+        enter.frame.size.height = rowTops[3] + keyHeight - rowTops[2]
+        keys.append(enter)
+        return keys
+    }
+
+    /// Shown when "." is held in URL and email fields.
+    static let domainEndings = [".com", ".org", ".net", ".cat", ".edu", ".io", ".dev", ".gay"]
+
     private static func row(_ characters: String, x: CGFloat, row: Int,
                             width: CGFloat = keyWidth, pitch: CGFloat = pitch) -> [KeySpec] {
         characters.enumerated().map { index, character in
             var spec = key(.character(String(character)), x: x + CGFloat(index) * pitch, width: width, row: row)
             spec.alternates = heldAlternates[character] ?? []
             spec.hint = digitHints[character]
+            if spec.hint != nil { spec.defaultAlternate = 0 }
             return spec
         }
     }
