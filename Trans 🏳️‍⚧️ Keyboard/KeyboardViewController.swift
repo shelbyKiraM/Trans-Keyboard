@@ -363,7 +363,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// which keeps a visible gap above the top key row.
 		suggestionBar.frame = CGRect(x: 8, y: 0, width: view.bounds.width - 16,
 																 height: keysTop * scale.y)
-		suggestionBar.isHidden = !showsBar
 		// The surface also covers the bar: bar taps are handled here like key taps
 		// (see handleBarTouch), not by the buttons themselves.
 		touchSurface.frame = view.bounds
@@ -452,16 +451,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Top of the key rows in design space. iOS fixes the keyboard's height, so the key-size
 	/// setting moves this instead: bigger keys, slimmer suggestion bar (at least 75 px).
 	private var keysTop: CGFloat {
-		// 123 and #+= have nothing to suggest: their keys take the bar's space too
-		// (except in code mode, whose keys live in the bar).
-		if showsBar == false { return 24 }
 		let size = CGFloat(min(max(theme.keySize ?? 1, 0.9), 1.1))
 		return max(75, KeyboardLayout.designSize.height / size - KeyboardLayout.keysAreaHeight)
-	}
-
-	/// The suggestion bar shows on the letters and tools pages, and everywhere in code mode.
-	private var showsBar: Bool {
-		devRow || layer == .letters
 	}
 
 	private func rebuildKeys() {
@@ -646,7 +637,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func handleBarTouch(_ phase: TouchSurface.Phase, _ touch: UITouch, _ id: ObjectIdentifier) -> Bool {
 		if phase == .began {
 			let point = touch.location(in: view)
-			guard showsBar, !suggestionBar.isHidden, point.y < suggestionBar.frame.maxY else { return false }
+			guard point.y < suggestionBar.frame.maxY else { return false }
 			let button = barButton(at: point)
 			barTouches[id] = button
 			debugLog("bar down \(button?.configuration?.title ?? "-")")
@@ -1113,49 +1104,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 
 	private func showNotice(_ text: String) {
-		return showToast(text)
-	}
-		/* suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
 		let label = UILabel()
 		label.text = text
 		label.textAlignment = .center
 		label.font = .systemFont(ofSize: 15)
 		label.textColor = .secondaryLabel
 		suggestionBar.addArrangedSubview(label)
-	} */
-
-	private var toast: UIView?
-
-	/// A notice on a page without the suggestion bar: a glass capsule over the top keys that
-	/// fades after a moment.
-	private func showToast(_ text: String) {
-		toast?.removeFromSuperview()
-		let label = UILabel()
-		label.text = text
-		label.font = .systemFont(ofSize: 15)
-		label.textColor = theme.label.map(UIColor.init(rgba:)) ?? .label
-		label.translatesAutoresizingMaskIntoConstraints = false
-		let capsule = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
-		capsule.cornerConfiguration = .capsule()
-		capsule.isUserInteractionEnabled = false
-		capsule.translatesAutoresizingMaskIntoConstraints = false
-		capsule.contentView.addSubview(label)
-		view.addSubview(capsule)
-		NSLayoutConstraint.activate([
-			label.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor, constant: 16),
-			label.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor, constant: -16),
-			label.topAnchor.constraint(equalTo: capsule.contentView.topAnchor, constant: 8),
-			label.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor, constant: -8),
-			capsule.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-			capsule.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
-			capsule.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -24),
-		])
-		toast = capsule
-		UIView.animate(withDuration: 0.3, delay: 2, options: [.allowUserInteraction]) {
-			capsule.alpha = 0
-		} completion: { _ in
-			capsule.removeFromSuperview()
-		}
 	}
 
 	private func deleteBackward() {
@@ -1219,7 +1174,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func switchLayer(_ target: KeyboardLayer) {
 		layer = target
 		rebuildKeys()
-		view.setNeedsLayout()  // 123 and #+= also change the keys' height
 		// Keyboards cannot open Settings, so the tools page says where the switch is.
 		if target == .tools && !hasFullAccess {
 			showNotice("Allow Full Access: ⚙︎ › Open Settings › Keyboards")
