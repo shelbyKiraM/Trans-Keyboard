@@ -932,7 +932,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updatePopup(for: nil)
 		active.mode = .alternates
 		activeTouches[id] = active
-		alternatesView.show(options, frames: frames, scale: designScale,
+		alternatesView.show(options, frames: frames, toView: viewRect,
+												accent: UIColor(rgba: theme.accent ?? KeyboardTheme.defaultAccent),
 												labelColor: theme.label.map(UIColor.init(rgba:)) ?? .label)
 		alternatesOrigin = active.path.last ?? .zero
 		if let defaultIndex {
@@ -2240,6 +2241,7 @@ final class AlternatesView: UIVisualEffectView {
 	private var designFrames: [CGRect] = []
 	private var options: [String] = []
 	private var labelColor: UIColor = .label
+	private var accent: UIColor = .tintColor
 	private(set) var selected: String?
 
 	init() {
@@ -2255,6 +2257,7 @@ final class AlternatesView: UIVisualEffectView {
 	func show(_ options: [String], frames: [CGRect], toView: (CGRect) -> CGRect,
 						accent: UIColor, labelColor: UIColor) {
 		self.options = options
+		self.accent = accent
 		self.labelColor = labelColor
 		designFrames = frames
 		labels.forEach { $0.removeFromSuperview() }
@@ -2290,7 +2293,7 @@ final class AlternatesView: UIVisualEffectView {
 		guard options.indices.contains(index) else { return }
 		selected = options[index]
 		for (i, label) in labels.enumerated() {
-			label.backgroundColor = i == index ? tintColor : .clear
+			label.backgroundColor = i == index ? accent : .clear
 			label.textColor = i == index ? .white : labelColor
 		}
 	}

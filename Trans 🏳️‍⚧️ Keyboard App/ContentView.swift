@@ -183,6 +183,7 @@ struct ContentView: View {
             colorRow("Special keys", \.specialKey, fallback: .white.opacity(0.2))
             colorRow("Labels", \.label, fallback: .primary)
             colorRow("Glide trail", \.trail, fallback: trailFallback)
+            colorRow("Accent (held key's picked option)", \.accent, fallback: Color(rgba: KeyboardTheme.defaultAccent))
             if theme.glass == .flat {
                 colorRow("Letter key borders", \.border, fallback: .white.opacity(0.35))
                 colorRow("Special key borders", \.specialBorder, fallback: .white.opacity(0.35))

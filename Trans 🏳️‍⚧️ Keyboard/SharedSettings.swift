@@ -153,7 +153,12 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
     /// Glide trail thickness in points. Optional so themes saved before it existed still decode.
     var trailWidth: Double?
 
+    /// Background of the picked option in a held key's popup (".com", accents). `nil` uses `defaultAccent`.
+    var accent: RGBA?
+
     static let defaultTrailWidth = 7.0
+    /// Medium purple, #9370DB.
+    static let defaultAccent = RGBA(red: 0x93 / 255, green: 0x70 / 255, blue: 0xDB / 255, alpha: 1)
 
     private static let defaultsKey = "keyboardTheme"
 
