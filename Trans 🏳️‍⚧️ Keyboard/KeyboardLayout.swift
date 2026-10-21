@@ -91,7 +91,7 @@ enum KeyboardLayout {
     /// `sidePanels` adds the landscape tool columns left and right of the keys.
     static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
                      sidePanels: Bool = false, top: CGFloat = keysTop) -> [KeySpec] {
-        var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field)
+        var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: !sidePanels)
         if sidePanels { keys += sidePanelKeys }
         return keys.map {
             var spec = $0
@@ -126,7 +126,9 @@ enum KeyboardLayout {
         return keys
     }
 
-    private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind) -> [KeySpec] {
+    /// `toolsKey` is off while the side panels show, since they hold every tool.
+    private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind,
+                                 toolsKey: Bool) -> [KeySpec] {
         if layer == .numpad { return numpadKeys }
         var keys: [KeySpec] = []
         switch layer {
@@ -173,12 +175,12 @@ enum KeyboardLayout {
             spaceX += 148
         }
         let extras = layer == .letters ? field.extraKeys : []
-        let spaceEnd = 763 - CGFloat(extras.count) * 130
+        let spaceEnd = (toolsKey ? 763 : 893) - CGFloat(extras.count) * 130
         keys.append(key(.space, x: spaceX, width: spaceEnd - spaceX, row: 3))
         for (index, character) in extras.enumerated() {
             keys.append(key(.character(character), x: spaceEnd + 18 + CGFloat(index) * 130, width: 112, row: 3))
         }
-        keys.append(key(.layer(.tools), x: 781, width: 112, row: 3))
+        if toolsKey { keys.append(key(.layer(.tools), x: 781, width: 112, row: 3)) }
         var dot = key(.character("."), x: 911, width: 112, row: 3)
         dot.specialTint = true
         if field == .url || field == .email {
