@@ -79,6 +79,12 @@ nonisolated enum SharedSettings {
         set { defaults?.set(newValue, forKey: "devRow") }
     }
 
+    /// Shows the landscape tool panels at the keyboard's sides in portrait too.
+    static var sidePanelsInPortrait: Bool {
+        get { defaults?.bool(forKey: "sidePanelsInPortrait") ?? false }
+        set { defaults?.set(newValue, forKey: "sidePanelsInPortrait") }
+    }
+
     /// Word pairs the keyboard learned from typing, "first next" → count, for next-word
     /// suggestions. The keyboard writes it only with Full Access.
     static var learnedPairs: [String: Int] {

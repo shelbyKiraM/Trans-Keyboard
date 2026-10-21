@@ -26,6 +26,7 @@ struct ContentView: View {
     @State private var doubleSpacePeriod = SharedSettings.doubleSpacePeriod
     @State private var devRow = SharedSettings.devRow
     @State private var autoPair = SharedSettings.autoPair
+    @State private var sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
     @State private var debugLogging = SharedSettings.debugLogging
     @State private var script = SharedSettings.formatScript ?? ContentView.bundledScript
     @State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
@@ -53,6 +54,7 @@ struct ContentView: View {
                     Toggle("\".\" shortcut (double-tap space)", isOn: $doubleSpacePeriod)
                     Toggle("Developer mode (code keys and completions)", isOn: $devRow)
                     Toggle("Auto-close brackets and quotes", isOn: $autoPair)
+                    Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)
                 }
                 wordsSection
                 scriptSection
@@ -92,8 +94,13 @@ struct ContentView: View {
             SharedSettings.autoPair = autoPair
             SharedSettings.postChange()
         }
+        .onChange(of: sidePanelsInPortrait) {
+            guard sidePanelsInPortrait != SharedSettings.sidePanelsInPortrait else { return }
+            SharedSettings.sidePanelsInPortrait = sidePanelsInPortrait; SharedSettings.postChange()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .keyboardChangedSettings)) { _ in
             autoPair = SharedSettings.autoPair
+            sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
             devRow = SharedSettings.devRow
         }
         .onChange(of: doubleSpacePeriod) { SharedSettings.doubleSpacePeriod = doubleSpacePeriod; SharedSettings.postChange() }

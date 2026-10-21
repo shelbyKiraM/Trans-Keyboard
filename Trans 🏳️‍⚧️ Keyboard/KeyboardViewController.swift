@@ -59,6 +59,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var doubleSpacePeriod = true
 	private var devRow = false
 	private var autoPair = false
+	/// The side panels in portrait too (the tools page's panel key, or the app's switch).
+	private var sidePanelsInPortrait = false
 	/// The keyboard's own edits, for the undo and redo keys.
 	private lazy var history = EditHistory { [unowned self] in textDocumentProxy }
 	/// Where the finger was when an alternates popup opened; small moves keep the preselection.
@@ -298,6 +300,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
 		devRow = SharedSettings.devRow
 		autoPair = SharedSettings.autoPair
+		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
+		sidePanels = wantsSidePanels
 		debugLogging = SharedSettings.debugLogging
 		updateStallTimer()
 		rebuildKeys()
@@ -328,8 +332,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 
 	override func viewWillLayoutSubviews() {
-		if showsGlobe != needsInputModeSwitchKey {
+		if showsGlobe != needsInputModeSwitchKey || sidePanels != wantsSidePanels {
 			showsGlobe = needsInputModeSwitchKey
+			sidePanels = wantsSidePanels
 			rebuildKeys()
 		}
 		updateHeight()
@@ -374,9 +379,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		touchSurface.frame = view.bounds
 		let radius = 9 * min(scale.x, scale.y) * 3
 		for (index, key) in keys.enumerated() {
-			let frame = key.frame
-			keyViews[index].frame = CGRect(x: frame.minX * scale.x, y: frame.minY * scale.y,
-																		 width: frame.width * scale.x, height: frame.height * scale.y)
+			keyViews[index].frame = viewRect(key.frame)
 			keyViews[index].setCornerRadius(radius)
 		}
 	}
@@ -451,8 +454,22 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 
 	/// Points per design px.
 	private var designScale: CGPoint {
-		CGPoint(x: view.bounds.width / KeyboardLayout.designSize.width,
+		CGPoint(x: view.bounds.width / (designMaxX - designMinX),
 						y: view.bounds.height / (keysTop + KeyboardLayout.keysAreaHeight))
+	}
+
+	/// Landscape always has them (portrait phones are at most 440 pt wide); portrait if turned on.
+	private var wantsSidePanels: Bool { view.bounds.width > 600 || sidePanelsInPortrait }
+
+	/// The design-space span across the view's width; wider when the side panels show.
+	private var designMinX: CGFloat { sidePanels ? -KeyboardLayout.sidePanelWidth : 0 }
+	private var designMaxX: CGFloat { KeyboardLayout.designSize.width - designMinX }
+
+	/// Converts a design-space rectangle to view points.
+	private func viewRect(_ rect: CGRect) -> CGRect {
+		let scale = designScale
+		return CGRect(x: (rect.minX - designMinX) * scale.x, y: rect.minY * scale.y,
+									width: rect.width * scale.x, height: rect.height * scale.y)
 	}
 
 	/// Top of the key rows in design space. iOS fixes the keyboard's height, so the key-size
@@ -463,7 +480,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 
 	private func rebuildKeys() {
-		keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, top: keysTop)
+		keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, field: fieldKind,
+															 sidePanels: sidePanels, top: keysTop)
 		while keyViews.count < keys.count {
 			let keyView = KeyView()
 			glassContainer.contentView.insertSubview(keyView, belowSubview: touchSurface)
@@ -521,10 +539,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			keyPopup.isHidden = true
 			return
 		}
-		let scale = designScale
-		let frame = keys[index].frame
-		let keyRect = CGRect(x: frame.minX * scale.x, y: frame.minY * scale.y,
-												 width: frame.width * scale.x, height: frame.height * scale.y)
+		let keyRect = viewRect(keys[index].frame)
 		let text = character == "\t" ? "⇥" : shift == .off ? character : character.uppercased()
 		keyPopup.show(text, above: keyRect, in: view.bounds)
 	}
@@ -571,6 +586,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			case .autoPair:
 				keyView.show(symbol: "parentheses")
 				showToggle(autoPair, on: keyView)
+			case .sidePanels:
+				keyView.show(symbol: "rectangle.split.3x1")
+				showToggle(sidePanelsInPortrait, on: keyView)
 			}
 		case .returnKey:
 			if let title = returnTitle {
@@ -677,7 +695,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func designPoint(_ touch: UITouch) -> CGPoint {
 		let point = touch.location(in: view)
 		let scale = designScale
-		return CGPoint(x: point.x / scale.x, y: point.y / scale.y)
+		return CGPoint(x: point.x / scale.x + designMinX, y: point.y / scale.y)
 	}
 
 	/// The key under `point`, or the nearest one so gaps between keys still hit.
@@ -880,7 +898,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Converts a design-space point to view points.
 	private func viewPoint(_ point: CGPoint) -> CGPoint {
 		let scale = designScale
-		return CGPoint(x: point.x * scale.x, y: point.y * scale.y)
+		return CGPoint(x: (point.x - designMinX) * scale.x, y: point.y * scale.y)
 	}
 
 	/// Opens the hold popup above the held key, in two rows.
@@ -1868,8 +1886,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let edge: CursorEdge? =
 		point.y >= keysTop + KeyboardLayout.keysAreaHeight - Self.cursorEdgeZone ? .down
 		: point.y <= keysTop + Self.cursorEdgeZone ? .up
-		: point.x <= 35 ? .left
-		: point.x >= KeyboardLayout.designSize.width - 35 ? .right
+		: point.x <= designMinX + 35 ? .left
+		: point.x >= designMaxX - 35 ? .right
 		: nil
 		guard edge != active.cursorEdge else { return }
 		active.cursorEdge = edge
@@ -2224,23 +2242,24 @@ final class AlternatesView: UIVisualEffectView {
 
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-	/// `frames` are in design space; `scale` converts them to points.
-	func show(_ options: [String], frames: [CGRect], scale: CGPoint, labelColor: UIColor) {
+	/// `frames` are in design space; `toView` converts them to points.
+	func show(_ options: [String], frames: [CGRect], toView: (CGRect) -> CGRect,
+						accent: UIColor, labelColor: UIColor) {
 		self.options = options
 		self.labelColor = labelColor
 		designFrames = frames
 		labels.forEach { $0.removeFromSuperview() }
 		let bounds = frames.reduce(frames[0]) { $0.union($1) }
-		frame = CGRect(x: bounds.minX * scale.x, y: bounds.minY * scale.y,
-									 width: bounds.width * scale.x, height: bounds.height * scale.y)
+		frame = toView(bounds)
 		labels = zip(options, frames).map { option, cell in
 			let label = UILabel()
 			label.text = option
 			label.textAlignment = .center
 			label.font = .systemFont(ofSize: 22)
 			label.textColor = labelColor
-			label.frame = CGRect(x: (cell.minX - bounds.minX) * scale.x, y: (cell.minY - bounds.minY) * scale.y,
-													 width: cell.width * scale.x, height: cell.height * scale.y).insetBy(dx: 3, dy: 3)
+			let cellFrame = toView(cell)
+			label.frame = cellFrame.offsetBy(dx: -frame.minX, dy: -frame.minY).insetBy(dx: 3, dy: 3)
+			label.adjustsFontSizeToFitWidth = true
 			label.layer.cornerRadius = 9
 			label.layer.cornerCurve = .continuous
 			label.clipsToBounds = true

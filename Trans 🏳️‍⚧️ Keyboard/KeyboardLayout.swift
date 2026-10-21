@@ -31,7 +31,7 @@ enum FieldKind {
 
 enum Tool: Equatable {
     case left, right, up, down, lineStart, lineEnd
-    case copy, cut, paste, format, undo, redo, openApp, dismiss, devKeys, autoPair
+    case copy, cut, paste, format, undo, redo, openApp, dismiss, devKeys, autoPair, sidePanels
 }
 
 enum KeyAction: Equatable {
@@ -73,6 +73,8 @@ enum KeyboardLayout {
     static let designSize = CGSize(width: 1320, height: 813)
     /// Horizontal distance between neighbouring letter keys.
     static let pitch: CGFloat = 130
+    /// Width of each landscape side panel; its keys sit left of 0 and right of `designSize.width`.
+    static let sidePanelWidth: CGFloat = 300
     /// Top of the first key row. The area above holds the suggestion bar.
     static let keysTop: CGFloat = 153
     /// Height of the four key rows, from the first row's top to the keyboard's bottom.
@@ -86,11 +88,42 @@ enum KeyboardLayout {
     private static let sideKeyWidth: CGFloat = 150
 
     /// `top` moves every key row so the first starts there (the key-size setting).
-    static func keys(for layer: KeyboardLayer, showsGlobe: Bool, top: CGFloat = keysTop) -> [KeySpec] {
-        baseKeys(for: layer, showsGlobe: showsGlobe).map {
-            KeySpec(action: $0.action, frame: $0.frame.offsetBy(dx: 0, dy: top - keysTop),
-                    alternates: $0.alternates, hint: $0.hint)
+    /// `sidePanels` adds the landscape tool columns left and right of the keys.
+    static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
+                     sidePanels: Bool = false, top: CGFloat = keysTop) -> [KeySpec] {
+        var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field)
+        if sidePanels { keys += sidePanelKeys }
+        return keys.map {
+            var spec = $0
+            spec.frame = spec.frame.offsetBy(dx: 0, dy: top - keysTop)
+            return spec
         }
+    }
+
+    /// Landscape: edit keys on the left, arrows and toggles on the right, like the old Plus phones.
+    private static var sidePanelKeys: [KeySpec] {
+        var keys: [KeySpec] = []
+        let span: CGFloat = sidePanelWidth - 37  // 18 px gap to the keys, 19 px to the edge
+        let leftX = -sidePanelWidth + 19, rightX = designSize.width + 18
+        let leftWidth = (span - 18) / 2
+        let left: [[KeyAction]] = [[.tool(.undo), .tool(.redo)], [.tool(.cut), .tool(.copy)],
+                                   [.tool(.paste), .tool(.format)], [.character("\t"), .tool(.sidePanels)]]
+        for (row, actions) in left.enumerated() {
+            for (column, action) in actions.enumerated() {
+                var spec = key(action, x: leftX + CGFloat(column) * (leftWidth + 18), width: leftWidth, row: row)
+                spec.specialTint = action == .character("\t")  // tab is a tool here, not a character key
+                keys.append(spec)
+            }
+        }
+        let rightWidth = (span - 36) / 3
+        let right: [[Tool]] = [[.devKeys, .autoPair, .openApp], [.lineStart, .up, .lineEnd], [.left, .down, .right]]
+        for (row, tools) in right.enumerated() {
+            for (column, tool) in tools.enumerated() {
+                keys.append(key(.tool(tool), x: rightX + CGFloat(column) * (rightWidth + 18), width: rightWidth, row: row))
+            }
+        }
+        keys.append(key(.tool(.dismiss), x: rightX, width: span, row: 3))
+        return keys
     }
 
     private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind) -> [KeySpec] {
@@ -125,8 +158,8 @@ enum KeyboardLayout {
                 keys.append(key(.tool(tool), x: 19 + CGFloat(index) * editPitch, width: editPitch - 18, row: 1))
             }
             keys.append(key(.layer(.numbers), x: 20, width: sideKeyWidth, row: 2))
-            for (index, tool) in [Tool.lineStart, .lineEnd, .devKeys, .autoPair, .openApp, .dismiss].enumerated() {
-                keys.append(key(.tool(tool), x: 188 + CGFloat(index) * 160.4, width: 142, row: 2))  // fills 123 … ⌫
+            for (index, tool) in [Tool.lineStart, .lineEnd, .devKeys, .autoPair, .sidePanels, .openApp, .dismiss].enumerated() {
+                keys.append(key(.tool(tool), x: 188 + CGFloat(index) * 137.4, width: 119.4, row: 2))  // fills 123 … ⌫
             }
         }
         keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))
