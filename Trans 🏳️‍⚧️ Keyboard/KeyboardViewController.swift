@@ -305,7 +305,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		debugLogging = SharedSettings.debugLogging
 		updateStallTimer()
 		rebuildKeys()
-		if shownSuggestions.isEmpty { showSuggestions([]) }
+		if shownSuggestions.isEmpty {
+			// Code mode turned off in the app: words again, not a blank bar.
+			if devRow { showSuggestions([]) } else { showStartPredictionsIfAtWordStart() }
+		}
 		applyAppearance()
 		loadVocabulary()
 		updateHeight()
@@ -1089,7 +1092,18 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 			loadVocabulary()
 			refreshLabels()
-			showSuggestions([])
+			// Code mode shows its keys; leaving it brings back the words for where the caret is.
+			if devRow || !currentWord.isEmpty {
+				lastPick = nil
+				currentWord.isEmpty ? showSuggestions([]) : showTypingSuggestions()
+			} else {
+				showPredictions()
+			}
+		case .sidePanels:
+			sidePanelsInPortrait.toggle()
+			if hasFullAccess { SharedSettings.sidePanelsInPortrait = sidePanelsInPortrait; SharedSettings.postKeyboardChange() }
+			sidePanels = wantsSidePanels
+			rebuildKeys()
 		case .autoPair:
 			autoPair.toggle()
 			if hasFullAccess { SharedSettings.autoPair = autoPair; SharedSettings.postKeyboardChange() }
@@ -1333,7 +1347,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// The contraction for `word`, keeping a typed capital ("Dont" → "Don't").
 	private func contraction(for word: String) -> String? {
 		guard let match = contractions[word.lowercased()] else { return nil }
-		return word.first?.isUppercase == true ? match.prefix(1).uppercased() + match.dropFirst() : match
+		return word.first?.isUppercase == true ? match.capitalizedFirst : match
 	}
 
 	/// Whether the word at the caret (or the next one) starts a sentence or paragraph.
@@ -1434,7 +1448,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let sentenceStart = word == nil && (before.isEmpty || ".!?\n".contains(before.last!))
 		let previous = sentenceStart ? nil : word ?? wordsBeforeCaret.last
 		let words = predictor.predict(after: previous, learned: learnedPairs)
-			.map { shift == .off ? $0 : $0.prefix(1).uppercased() + $0.dropFirst() }
+			.map { shift == .off ? $0 : $0.capitalizedFirst }
 		// No emoji once one follows the word already.
 		showSuggestions(before.last?.isLetter == true ? withEmoji(words, for: previous) : words)
 		barShowsPredictions = true
@@ -1567,7 +1581,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		: textChecker.completions(forPartialWordRange: range, in: word, language: language) ?? []
 		var result: [String] = []
 		for candidate in (contraction(for: word).map { [$0] } ?? []) + custom + checker where !result.contains(candidate) && candidate != word {
-			result.append(word.first?.isUppercase == true ? candidate.prefix(1).uppercased() + candidate.dropFirst() : candidate)
+			result.append(word.first?.isUppercase == true ? candidate.capitalizedFirst : candidate)
 		}
 		return Array(result.prefix(3))
 	}
@@ -1626,8 +1640,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func cased(_ word: String) -> String {
 		switch shift {
 		case .off: word
-		case .on: word.prefix(1).uppercased() + word.dropFirst()
-		case .locked: word.uppercased()
+		case .on: word.capitalizedFirst
+		case .locked: word.isWebAddress ? word : word.uppercased()
 		}
 	}
 
@@ -1643,7 +1657,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		var ordered = Array(words.prefix(3))
 		if !devRow && atSentenceStart {
 			// The first word of a sentence or paragraph is offered capitalized.
-			ordered = ordered.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+			ordered = ordered.map { $0.capitalizedFirst }
 		}
 		if let selected, let index = ordered.firstIndex(where: { $0.caseInsensitiveCompare(selected) == .orderedSame }) {
 			let pick = ordered.remove(at: index)
@@ -1651,43 +1665,37 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		shownSuggestions = ordered
 		let color = theme.label.map(UIColor.init(rgba:)) ?? .label
-		let style: UIGlassEffect.Style = theme.glass == .clear ? .clear : .regular
-		let flat = theme.glass == .flat
 		for word in ordered {
 			let isSelected = word.caseInsensitiveCompare(selected ?? "") == .orderedSame
 			var configuration = UIButton.Configuration.plain()
-			configuration.title = word
+			// Long ones (emails, links) take two centered lines, breaking before "@" when that fits.
+			let long = word.count > 14
+			configuration.title = word.replacingOccurrences(of: "@", with: "\u{200B}@")
+			configuration.titleAlignment = .center
+			configuration.titleLineBreakMode = .byWordWrapping
 			configuration.baseForegroundColor = color
-			// Text centers on the capsule, which fills the bar but for a gap above the keys.
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+			// Text centers in the bar, above a gap over the keys.
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 8, trailing: 2)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
-				attributes.font = .systemFont(ofSize: 17, weight: isSelected ? .semibold : .regular)
+				attributes.font = .systemFont(ofSize: long ? 13 : 17, weight: isSelected ? .bold : .regular)
 				return attributes
 			}
 			let button = UIButton(configuration: configuration)
+			button.titleLabel?.numberOfLines = 2
+			button.titleLabel?.textAlignment = .center
 			button.addAction(UIAction { [weak self] _ in self?.debugLog("down \(word)") }, for: .touchDown)
 			button.addAction(UIAction { [weak self] _ in self?.debugLog("cancel \(word)") }, for: .touchCancel)
 			button.addAction(UIAction { [weak self] action in
 				self?.pulse(action.sender as? UIView)
 				self?.acceptSuggestion(word)
 			}, for: .touchUpInside)
-			// The button fills the slot, so the whole strip is tappable. The capsule behind the
-			// word is shorter; only the selected word gets glass, the others stay clear.
+			// The button fills the slot, so the whole strip is tappable. The selected word is
+			// bold on the clear bar, with no key-colored capsule.
 			let slot = UIView()
-			let capsule = UIVisualEffectView(effect: isSelected && !flat ? UIGlassEffect(style: style) : nil)
-			if isSelected && flat { capsule.contentView.backgroundColor = flatColor(special: false) }
-			capsule.cornerConfiguration = .capsule()
-			capsule.isUserInteractionEnabled = false
-			capsule.translatesAutoresizingMaskIntoConstraints = false
 			button.translatesAutoresizingMaskIntoConstraints = false
-			slot.addSubview(capsule)
 			slot.addSubview(button)
 			NSLayoutConstraint.activate([
-				capsule.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
-				capsule.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
-				capsule.topAnchor.constraint(equalTo: slot.topAnchor, constant: 4),
-				capsule.bottomAnchor.constraint(equalTo: slot.bottomAnchor, constant: -8),
 				button.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
 				button.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
 				button.topAnchor.constraint(equalTo: slot.topAnchor),
@@ -1825,7 +1833,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			updateAutoShift()
 			return
 		}
-		let replacement = previous.first?.isUppercase == true ? word.prefix(1).uppercased() + word.dropFirst() : word
+		let replacement = previous.first?.isUppercase == true ? word.capitalizedFirst : word
 		history.insert(replacement)
 		if autoPair, replacement.hasSuffix("(") {
 			// A completed call like "querySelector(" gets its ")" too, cursor inside.
@@ -2284,6 +2292,19 @@ final class AlternatesView: UIVisualEffectView {
 			label.backgroundColor = i == index ? tintColor : .clear
 			label.textColor = i == index ? .white : labelColor
 		}
+	}
+}
+
+extension StringProtocol {
+	/// Starts with http:// or https://, which stay lowercase at a sentence start or in caps lock.
+	var isWebAddress: Bool {
+		let lower = lowercased()
+		return lower.hasPrefix("http://") || lower.hasPrefix("https://")
+	}
+
+	/// The first letter uppercased, for sentence starts and a typed capital. Web addresses stay as they are.
+	var capitalizedFirst: String {
+		isWebAddress ? String(self) : prefix(1).uppercased() + dropFirst()
 	}
 }
 
