@@ -84,7 +84,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 
 	private var predictor: NextWordPredictor?
 	private var prefixModel: PrefixModel?
-	private var learnedWords: [String: Int] = [:]
+	private var learnedWords: [String: Int] = [:] {
+		didSet { learnedWordsLowercased = learnedWords.reduce(into: [:]) { $0[$1.key.lowercased(), default: 0] += $1.value } }
+	}
+	/// `learnedWords` by lowercase spelling, for lookups that ignore case (glide, tap model).
+	private var learnedWordsLowercased: [String: Int] = [:]
 	private var missedWords: [String: Int] = [:]
 	/// A glided word the user just backspaced away; the word typed instead teaches glide.
 	private var rejectedGlide: String?
@@ -247,10 +251,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updateFieldKind()
 		updateAutoShift()
 		showStartPredictionsIfAtWordStart()
-		learnedPairs = SharedSettings.learnedPairs
-		learnedWords = SharedSettings.learnedWords
-		missedWords = SharedSettings.missedWords
-		keyAim = SharedSettings.keyAim
 	}
 
 	override func viewIsAppearing(_ animated: Bool) {
@@ -304,6 +304,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		sidePanels = wantsSidePanels
 		debugLogging = SharedSettings.debugLogging
+		// Also live, so edits in the app's Learned data field aren't overwritten by old copies.
+		learnedPairs = SharedSettings.learnedPairs
+		learnedWords = SharedSettings.learnedWords
+		missedWords = SharedSettings.missedWords
+		keyAim = SharedSettings.keyAim
 		updateStallTimer()
 		rebuildKeys()
 		if shownSuggestions.isEmpty {
@@ -870,7 +875,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			// The decoder knows the letter keys without the developer row: shift the path to match.
 			let offset = keysTop - KeyboardLayout.keysTop
 			let path = active.path.map { CGPoint(x: $0.x, y: $0.y - offset) }
-			let personal = learnedWords, missed = missedWords
+			let personal = learnedWordsLowercased, missed = missedWords
 			rejectedGlide = nil
 			debugLog("glide end")
 			Task { [weak self] in
@@ -1341,7 +1346,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 
 	private func isMisspelled(_ word: String) -> Bool {
-		!customWords.contains(word.lowercased()) && (learnedWords[word.lowercased()] ?? 0) < 3
+		!customWords.contains(word.lowercased()) && (learnedWordsLowercased[word.lowercased()] ?? 0) < 3
 		&& textChecker.rangeOfMisspelledWord(in: word, range: NSRange(location: 0, length: word.utf16.count),
 																				 startingAt: 0, wrap: false, language: checkerLanguage).location != NSNotFound
 	}
@@ -1367,13 +1372,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			.map(String.init)
 	}
 
-	/// Counts one use of `word` (lowercased), keeping the store small. Needs Full Access to save.
+	/// Counts one use of `word`, keeping the store small. Needs Full Access to save. Stored
+	/// lowercase, except words with a capital after the first letter (addEventListener, iPhone).
 	private func learnWord(_ word: String, uses: Int = 1) {
 		guard hasFullAccess, word.count > 1 else { return }
-		let key = word.lowercased()
+		let key = word.dropFirst().contains(where: \.isUppercase) ? word : word.lowercased()
 		learnedWords[key, default: 0] += uses
-		if let misses = missedWords[key] {
-			missedWords[key] = misses > 1 ? misses - 1 : nil
+		if let misses = missedWords[key.lowercased()] {
+			missedWords[key.lowercased()] = misses > 1 ? misses - 1 : nil
 			SharedSettings.missedWords = missedWords
 		}
 		if learnedWords.count > 5000 {
@@ -1397,7 +1403,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		guard layer == .letters, let prefixModel, case .character(let tapped) = keys[nearest].action,
 					tapped.first?.isLetter == true else { return nearest }
 		let prefix = lastPick != nil ? "" : String(currentWord.lowercased().filter { $0.isASCII && $0.isLetter })
-		let probabilities = prefixModel.nextLetterProbabilities(after: prefix, learned: learnedWords)
+		let probabilities = prefixModel.nextLetterProbabilities(after: prefix, learned: learnedWordsLowercased)
 		var best = nearest
 		var bestScore = Double.infinity
 		for (index, key) in keys.enumerated() {

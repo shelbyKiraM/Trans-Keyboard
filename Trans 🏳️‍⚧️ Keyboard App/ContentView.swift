@@ -31,6 +31,15 @@ struct ContentView: View {
     @State private var script = SharedSettings.formatScript ?? ContentView.bundledScript
     @State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
     @State private var testText = ""
+    @State private var learnedJSON = ""
+    @State private var learnedError: String?
+    /// The JSON differs from what's saved; applied on leaving the field or with Apply.
+    @State private var learnedDirty = false
+    /// The JSON as last loaded or applied, so typing doesn't re-encode everything per key.
+    @State private var savedLearnedJSON = ""
+    @State private var learnedEditorVisible = false
+    @State private var keyAim = SharedSettings.keyAim
+    @FocusState private var learnedFocused: Bool
     @FocusState private var testFieldFocused: Bool
     @State private var testKeyboardType = UIKeyboardType.default
     @State private var testReturnKey = TestReturnKey.return
@@ -57,6 +66,7 @@ struct ContentView: View {
                     Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)
                 }
                 wordsSection
+                learnedDataSection
                 scriptSection
                 Section {
                     Toggle("Debug logging", isOn: $debugLogging)
@@ -72,6 +82,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) { learnedApplyBar }
             .navigationTitle("Trans 🏳️‍⚧️ Keyboard")
             .tint(theme.trail.map(Color.init(rgba:)) ?? trailFallback)  // switches use the glide color
             .background(TapMarkers(isOn: debugLogging))  // red dots: taps the app got (debug)
@@ -282,6 +293,79 @@ struct ContentView: View {
 
     // MARK: Words
 
+    /// All learned data as JSON. Edits apply when the field loses focus, or with Apply.
+    private var learnedDataSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Tap aim: gray is each key, purple is where the keyboard now thinks you aim for it.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                KeyAimPicture(aim: keyAim, accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
+            }
+            TextEditor(text: $learnedJSON)
+                .font(.system(.footnote, design: .monospaced))
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .frame(minHeight: 200, maxHeight: 400)
+                .focused($learnedFocused)
+                .onScrollVisibilityChange { learnedEditorVisible = $0 }
+            if let learnedError {
+                Text(learnedError).font(.footnote).foregroundStyle(.red)
+            }
+            HStack {
+                Button("Apply", action: applyLearnedJSON).disabled(!learnedDirty)
+                Spacer()
+                Button("Reload from keyboard") { loadLearnedJSON() }
+            }
+            .buttonStyle(.borderless)
+        } header: {
+            Text("Learned data (JSON)")
+        } footer: {
+            Text("customWords: words you added. learnedWords: words you type, with use counts (3+ makes a word glide-able). learnedPairs: word pairs for next-word suggestions. missedWords: glide results you corrected, ranked down a little. keyAim: how far each letter's tap target moved, in key-layout pixels.")
+        }
+        .onAppear { if learnedJSON.isEmpty { loadLearnedJSON() } }
+        .onChange(of: learnedJSON) { learnedDirty = learnedJSON != savedLearnedJSON }
+        .onChange(of: learnedFocused) { if !learnedFocused && learnedDirty { applyLearnedJSON() } }
+    }
+
+    /// Stays at the top of the screen while the JSON field is on screen with unapplied edits.
+    @ViewBuilder private var learnedApplyBar: some View {
+        if learnedDirty && learnedEditorVisible {
+            HStack {
+                Text(learnedError ?? "Learned data edited").font(.footnote)
+                    .foregroundStyle(learnedError == nil ? Color.secondary : Color.red)
+                    .lineLimit(1)
+                Spacer()
+                Button("Apply", action: applyLearnedJSON).buttonStyle(.borderedProminent)
+            }
+            .padding(.horizontal).padding(.vertical, 8)
+            .background(.bar)
+        }
+    }
+
+    private func applyLearnedJSON() {
+        do {
+            let data = try LearnedData(json: learnedJSON)
+            data.save()
+            learnedError = nil
+            learnedDirty = false
+            savedLearnedJSON = learnedJSON
+            keyAim = data.keyAim
+            if customWords != data.customWords { customWords = data.customWords }
+            SharedSettings.postChange()
+        } catch {
+            learnedError = "Not applied: \(error.localizedDescription)"
+        }
+    }
+
+    private func loadLearnedJSON() {
+        let data = LearnedData.load()
+        learnedJSON = data.json
+        savedLearnedJSON = learnedJSON
+        keyAim = data.keyAim
+        learnedError = nil
+        learnedDirty = false
+    }
+
     private var wordsSection: some View {
         Section {
             HStack {
@@ -291,12 +375,10 @@ struct ContentView: View {
                 Button("Add", action: addWord)
                     .disabled(newWord.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            ForEach(customWords, id: \.self) { Text($0) }
-                .onDelete { customWords.remove(atOffsets: $0) }
         } header: {
             Text("Custom words")
         } footer: {
-            Text("Used by glide typing and suggestions. Text Replacements from Settings › General › Keyboard work automatically.")
+            Text("Used by glide typing and suggestions. See and remove them under customWords in Learned data. Text Replacements from Settings › General › Keyboard work automatically.")
         }
     }
 
@@ -305,6 +387,7 @@ struct ContentView: View {
         guard !word.isEmpty, !customWords.contains(word) else { return }
         customWords.append(word)
         newWord = ""
+        if !learnedDirty { loadLearnedJSON() }
     }
 
     // MARK: Format script

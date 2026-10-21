@@ -182,6 +182,50 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 }
 
 /// Where the user really taps each key, as an offset from the key's center (design px).
+/// Everything the keyboard has learned plus the user's words, as one JSON document the app
+/// shows for editing.
+nonisolated struct LearnedData: Codable {
+    var customWords: [String]
+    var learnedWords: [String: Int]
+    var learnedPairs: [String: Int]
+    var missedWords: [String: Int]
+    var keyAim: KeyAim
+
+    static func load() -> LearnedData {
+        LearnedData(customWords: SharedSettings.customWords, learnedWords: SharedSettings.learnedWords,
+                    learnedPairs: SharedSettings.learnedPairs, missedWords: SharedSettings.missedWords,
+                    keyAim: SharedSettings.keyAim)
+    }
+
+    func save() {
+        SharedSettings.customWords = customWords
+        SharedSettings.learnedWords = learnedWords
+        SharedSettings.learnedPairs = learnedPairs
+        SharedSettings.missedWords = missedWords
+        SharedSettings.keyAim = keyAim
+    }
+
+    var json: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    }
+
+    init(customWords: [String], learnedWords: [String: Int], learnedPairs: [String: Int],
+         missedWords: [String: Int], keyAim: KeyAim) {
+        self.customWords = customWords
+        self.learnedWords = learnedWords
+        self.learnedPairs = learnedPairs
+        self.missedWords = missedWords
+        self.keyAim = keyAim
+    }
+
+    /// Throws with a readable reason when the text isn't valid.
+    init(json: String) throws {
+        self = try JSONDecoder().decode(LearnedData.self, from: Data(json.utf8))
+    }
+}
+
 nonisolated struct KeyAim: Codable {
     var offsets: [String: [Double]] = [:]
 
