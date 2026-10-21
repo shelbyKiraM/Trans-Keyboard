@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		CE9199123085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CE91990B3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		CE9199123085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -26,33 +26,33 @@
 			dstPath = "";
 			dstSubfolder = PlugIns;
 			files = (
-				CE9199123085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard.appex in Embed Foundation Extensions */,
+				CE9199123085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		000000000000000000000120 /* MyApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		CE91990B3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Custom Trans 🏳️‍⚧️ Keyboard.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000120 /* Trans 🏳️‍⚧️ Keyboard App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Trans 🏳️‍⚧️ Keyboard App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Trans 🏳️‍⚧️ Keyboard.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		CE9199133085462300CADDF8 /* Exceptions for "Custom Trans 🏳️‍⚧️ Keyboard" folder in "Custom Trans 🏳️‍⚧️ Keyboard" target */ = {
+		CE9199133085462300CADDF8 /* Exceptions for "Custom Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Keyboard" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = CE91990A3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard */;
+			target = CE91990A3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */;
 		};
-		CE9199183085462300CADDF8 /* Exceptions for "Custom Trans 🏳️‍⚧️ Keyboard" folder in "MyApp" target */ = {
+		CE9199183085462300CADDF8 /* Exceptions for "Custom Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Keyboard App" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				format.js,
 				ScriptRunner.swift,
 				SharedSettings.swift,
 			);
-			target = 000000000000000100000000 /* MyApp */;
+			target = 000000000000000100000000 /* Trans 🏳️‍⚧️ Keyboard App */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -65,8 +65,8 @@
 		CE91990C3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				CE9199183085462300CADDF8 /* Exceptions for "Custom Trans 🏳️‍⚧️ Keyboard" folder in "MyApp" target */,
-				CE9199133085462300CADDF8 /* Exceptions for "Custom Trans 🏳️‍⚧️ Keyboard" folder in "Custom Trans 🏳️‍⚧️ Keyboard" target */,
+				CE9199183085462300CADDF8 /* Exceptions for "Custom Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Keyboard App" target */,
+				CE9199133085462300CADDF8 /* Exceptions for "Custom Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Keyboard" target */,
 			);
 			path = "Custom Trans 🏳️‍⚧️ Keyboard";
 			sourceTree = "<group>";
@@ -99,8 +99,8 @@
 		000000000000000000000020 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000120 /* MyApp.app */,
-				CE91990B3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard.appex */,
+				000000000000000000000120 /* Trans 🏳️‍⚧️ Keyboard App.app */,
+				CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -108,9 +108,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		000000000000000100000000 /* MyApp */ = {
+		000000000000000100000000 /* Trans 🏳️‍⚧️ Keyboard App */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 000000000000000110000000 /* Build configuration list for PBXNativeTarget "MyApp" */;
+			buildConfigurationList = 000000000000000110000000 /* Build configuration list for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard App" */;
 			buildPhases = (
 				000000000000000120000000 /* Sources */,
 				000000000000000130000000 /* Frameworks */,
@@ -125,14 +125,14 @@
 			fileSystemSynchronizedGroups = (
 				000000000000000000000010 /* MyApp */,
 			);
-			name = MyApp;
+			name = "Trans 🏳️‍⚧️ Keyboard App";
 			productName = MyApp;
-			productReference = 000000000000000000000120 /* MyApp.app */;
+			productReference = 000000000000000000000120 /* Trans 🏳️‍⚧️ Keyboard App.app */;
 			productType = "com.apple.product-type.application";
 		};
-		CE91990A3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard */ = {
+		CE91990A3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = CE9199143085462300CADDF8 /* Build configuration list for PBXNativeTarget "Custom Trans 🏳️‍⚧️ Keyboard" */;
+			buildConfigurationList = CE9199143085462300CADDF8 /* Build configuration list for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard" */;
 			buildPhases = (
 				CE9199073085462300CADDF8 /* Sources */,
 				CE9199083085462300CADDF8 /* Frameworks */,
@@ -143,9 +143,9 @@
 			fileSystemSynchronizedGroups = (
 				CE91990C3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard */,
 			);
-			name = "Custom Trans 🏳️‍⚧️ Keyboard";
+			name = "Trans 🏳️‍⚧️ Keyboard";
 			productName = "Custom Trans 🏳️‍⚧️ Keyboard";
-			productReference = CE91990B3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard.appex */;
+			productReference = CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -180,8 +180,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				000000000000000100000000 /* MyApp */,
-				CE91990A3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard */,
+				000000000000000100000000 /* Trans 🏳️‍⚧️ Keyboard App */,
+				CE91990A3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */,
 			);
 		};
 /* End PBXProject section */
@@ -215,7 +215,7 @@
 /* Begin PBXTargetDependency section */
 		CE9199113085462300CADDF8 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = CE91990A3085462300CADDF8 /* Custom Trans 🏳️‍⚧️ Keyboard */;
+			target = CE91990A3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */;
 			targetProxy = CE9199103085462300CADDF8 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -353,7 +353,7 @@
 			};
 			name = Release;
 		};
-		000000000000000111000000 /* Debug configuration for PBXNativeTarget "MyApp" */ = {
+		000000000000000111000000 /* Debug configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard App" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -395,7 +395,7 @@
 			};
 			name = Debug;
 		};
-		000000000000000112000000 /* Release configuration for PBXNativeTarget "MyApp" */ = {
+		000000000000000112000000 /* Release configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard App" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -437,7 +437,7 @@
 			};
 			name = Release;
 		};
-		CE9199153085462300CADDF8 /* Debug configuration for PBXNativeTarget "Custom Trans 🏳️‍⚧️ Keyboard" */ = {
+		CE9199153085462300CADDF8 /* Debug configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = "Custom Trans 🏳️‍⚧️ Keyboard.entitlements";
@@ -467,7 +467,7 @@
 			};
 			name = Debug;
 		};
-		CE9199163085462300CADDF8 /* Release configuration for PBXNativeTarget "Custom Trans 🏳️‍⚧️ Keyboard" */ = {
+		CE9199163085462300CADDF8 /* Release configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = "Custom Trans 🏳️‍⚧️ Keyboard.entitlements";
@@ -509,19 +509,19 @@
 			);
 			defaultConfigurationName = Release;
 		};
-		000000000000000110000000 /* Build configuration list for PBXNativeTarget "MyApp" */ = {
+		000000000000000110000000 /* Build configuration list for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				000000000000000111000000 /* Debug configuration for PBXNativeTarget "MyApp" */,
-				000000000000000112000000 /* Release configuration for PBXNativeTarget "MyApp" */,
+				000000000000000111000000 /* Debug configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard App" */,
+				000000000000000112000000 /* Release configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard App" */,
 			);
 			defaultConfigurationName = Release;
 		};
-		CE9199143085462300CADDF8 /* Build configuration list for PBXNativeTarget "Custom Trans 🏳️‍⚧️ Keyboard" */ = {
+		CE9199143085462300CADDF8 /* Build configuration list for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				CE9199153085462300CADDF8 /* Debug configuration for PBXNativeTarget "Custom Trans 🏳️‍⚧️ Keyboard" */,
-				CE9199163085462300CADDF8 /* Release configuration for PBXNativeTarget "Custom Trans 🏳️‍⚧️ Keyboard" */,
+				CE9199153085462300CADDF8 /* Debug configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard" */,
+				CE9199163085462300CADDF8 /* Release configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard" */,
 			);
 			defaultConfigurationName = Release;
 		};
