@@ -459,10 +459,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
         return max(75, KeyboardLayout.designSize.height / size - KeyboardLayout.keysAreaHeight)
     }
 
-    /// The suggestion bar shows on the letters page, and on 123 and #+= in code mode (its keys
-    /// live there). Never on the tools page, so its toggles don't change the keys' height.
+    /// The suggestion bar shows on the letters page, and on every page in code mode.
     private var showsBar: Bool {
-        layer == .letters || (devRow && layer != .tools)
+        devRow || layer == .letters
     }
 
     private func rebuildKeys() {
