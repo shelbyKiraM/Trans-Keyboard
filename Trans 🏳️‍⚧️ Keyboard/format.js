@@ -1,16 +1,16 @@
 /* test:
-https://www.tiktok.com/t/ZTSVS4acG/
-
-https://www.instagram.com/reel/DbDvVAFPfZD/?igsh=MzRlODBiNWFlZA==
-
-https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY
-
-https://www.youtube.com/watch?v=JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY
-
-https://www.youtube.com/watch?v=JlpuVHdZyqI?t=4
-
-https://youtube.com/shorts/sMxcUah14p0?si=RClFnhlLOyWDKK7x
-/**/
+ https://www.tiktok.com/t/ZTSVS4acG/
+ 
+ https://www.instagram.com/reel/DbDvVAFPfZD/?igsh=MzRlODBiNWFlZA==
+ 
+ https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY
+ 
+ https://www.youtube.com/watch?v=JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY
+ 
+ https://www.youtube.com/watch?v=JlpuVHdZyqI?t=4
+ 
+ https://youtube.com/shorts/sMxcUah14p0?si=RClFnhlLOyWDKK7x
+ /**/
 
 var ts, t = $text
 // Strip tracking params
@@ -41,26 +41,26 @@ if (/youtu.be.[^?&/]|youtube.com.(watch..?v=|shorts.)/.test(t)) {
 	t = t
 	// furaffinity → xfuraffinity
 	.replace(/https?:..(?:www.)?f?x?furaffinity.(...).([^\?\s]*).?/i, 'http://xfuraffinity.$1/$2')
-
+	
 	// zzinstagram → vx2instagram */
 	.replace(/https?:..(?:www.)?zzinstagram.com.([^\?\s]*).?/i,
-	'http://vx2instagram.com/$1')
+					 'http://vx2instagram.com/$1')
 	// instagram → zzinstagram
 	.replace(/https?:..(?:www.)?(?:vx)?instagram.com.(?:p|reels?)?.([^\?\s]*).?/i,'http://zzinstagram.com/p/$1')
 	// vx2instagram → vxinstagram
 	.replace('vx2instagram','vxinstagram')
-
+	
 	// tiktok → tfx2ktok
 	.replace(/https?:..(?:www.|vm.|m.)?(tiktok|tnktok).com/, 'http://tfx2ktok.com')
 	// tfxktok → tnktok
 	.replace(/https?:..(?:www.)?tfxktok.com.([^\?\s]*)/i, 'http://tnktok.com/$1')
 	// tfx2ktok → tfxktok
 	.replace('tfx2k','tfxk')
-
+	
 	/**
-	* Bluesky → xbsky
-	* updated to use cool new short URL format for xbsky.app
-	**/
+	 * Bluesky → xbsky
+	 * updated to use cool new short URL format for xbsky.app
+	 **/
 	.replace(/https?:..(?:www.)?bsky.app.profile.([^/\s]+).bsky.social.post.([^?\s/]*)/i, 'https://$1.xbsky.app/p/$2')
 	// foo.bsky.social profile → foo.xbsky.app
 	.replace(/https?:..(?:(?:www.)?bsky.app.profile.)?([^/\s]+).bsky.social(?=[/?#\s]|$)/gi, 'https://$1.xbsky.app')

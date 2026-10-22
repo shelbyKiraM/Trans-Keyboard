@@ -8,11 +8,11 @@
 import UIKit
 
 class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate {
-
+	
 	private enum ShiftState { case off, on, locked }
-
+	
 	private enum CursorEdge { case up, down, left, right }
-
+	
 	private struct ActiveTouch {
 		enum Mode: Equatable { case tap, glide, cursor, alternates, layerSlide(returnTo: KeyboardLayer) }
 		var key: Int
@@ -23,14 +23,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		var cursorEdge: CursorEdge?
 		var task: Task<Void, Never>?
 	}
-
+	
 	/// A word chosen from the suggestion bar (by glide or by tap). The bar keeps showing
 	/// `options` with `word` highlighted, so another tap swaps it.
 	private struct Pick {
 		var word: String
 		var options: [String]
 	}
-
+	
 	/// Height in portrait, matching the stock keyboard on a 440 pt wide iPhone.
 	private static let portraitHeight: CGFloat = 271
 	private static let landscapeHeight: CGFloat = 207
@@ -41,7 +41,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private static let cursorLineStep: CGFloat = 40
 	/// Holding the finger this close (design px) to the top or bottom edge keeps moving lines.
 	private static let cursorEdgeZone: CGFloat = 20
-
+	
 	private let glassContainer = UIVisualEffectView(effect: UIGlassContainerEffect())
 	private let touchSurface = TouchSurface()
 	private let suggestionBar = UIStackView()
@@ -51,7 +51,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var keyViews: [KeyView] = []
 	private var keys: [KeySpec] = []
 	private var heightConstraint: NSLayoutConstraint?
-
+	
 	private var layer: KeyboardLayer = .letters
 	private var shift: ShiftState = .off
 	private var lastShiftTap = Date.distantPast
@@ -81,7 +81,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var pendingCorrection: (typed: String, fix: String)?
 	/// True while the bar shows next-word predictions rather than corrections or glide options.
 	private var barShowsPredictions = false
-
+	
 	private var predictor: NextWordPredictor?
 	private var prefixModel: PrefixModel?
 	private var learnedWords: [String: Int] = [:] {
@@ -103,18 +103,18 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Apostrophe-less spellings that are also real words ("ill", "cant"): suggested, never auto-fixed.
 	private var contractionKeysThatAreWords: Set<String> = []
 	private var learnedPairs: [String: Int] = [:]
-
+	
 	private let textChecker = UITextChecker()
 	private var customWords: Set<String> = []
 	/// Settings > General > Keyboard > Text Replacements, as (shortcut, phrase).
 	private var textReplacements: [(shortcut: String, phrase: String)] = []
-
+	
 	/// Our own input view, so it can report the height it wants (see `SizingInputView`).
 	// .keyboard gives the system keyboard backdrop. Without it the clear keyboard showed the
 	// previous keyboard (Emoji, or an old copy of this one) through it. Bar taps once missed
 	// with this style, but the touch surface's 1% fill fixed those.
 	private let sizingView = SizingInputView(frame: .zero, inputViewStyle: .keyboard)
-
+	
 	override func loadView() {
 		sizingView.allowsSelfSizing = true
 		sizingView.onHitTest = { [weak self] point, event in
@@ -123,24 +123,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		inputView = sizingView
 	}
-
+	
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		view.backgroundColor = .clear
 		inputView?.backgroundColor = .clear
 		// Without this the input view keeps the system height and ignores our height constraint.
 		inputView?.allowsSelfSizing = true
-
+		
 		glassContainer.frame = view.bounds
 		glassContainer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		(glassContainer.effect as? UIGlassContainerEffect)?.spacing = 0
 		view.addSubview(glassContainer)
-
+		
 		suggestionBar.axis = .horizontal
 		suggestionBar.distribution = .fillEqually
 		suggestionBar.spacing = 6
 		glassContainer.contentView.addSubview(suggestionBar)
-
+		
 		touchSurface.isMultipleTouchEnabled = true
 		// iOS drops a still tap on a spot where the keyboard draws nothing (seen on the clear
 		// suggestion bar; a slide across a word's letters still got through). A nearly invisible
@@ -156,7 +156,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		view.addSubview(glideTrail)
 		keyPopup.isHidden = true
 		view.addSubview(keyPopup)
-
+		
 		// Faint line where the system strip below begins; dragging there moves the cursor in 2D.
 		let edgeLine = UIView()
 		// Short, centered, one pixel: as quiet as the dividers between Apple's suggestions.
@@ -175,11 +175,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		topLine.autoresizingMask = [.flexibleWidth, .flexibleLeftMargin, .flexibleRightMargin, .flexibleBottomMargin]
 		view.addSubview(topLine)
 		view.addSubview(alternatesView)
-
+		
 		let height = view.heightAnchor.constraint(equalToConstant: Self.portraitHeight)
 		height.priority = .required - 1
 		heightConstraint = height
-
+		
 		rebuildKeys()
 		loadPredictor()
 		observeSettingChanges()
@@ -189,7 +189,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		probe.cancelsTouchesInView = false
 		view.addGestureRecognizer(probe)
 	}
-
+	
 	/// TEMP: the suggestion bar sometimes gets no touches while keys do. Log any view in the
 	/// keyboard's window, outside our own, that could cover the top strip and take them.
 	private func logTopStripCovers() {
@@ -209,7 +209,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let hit = window.hitTest(CGPoint(x: strip.midX, y: strip.minY + 25), with: nil)
 		debugLog("top strip: hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") others=\(found)")
 	}
-
+	
 	/// Debug aid: a green dot where the keyboard got a touch (the app draws red ones for
 	/// touches that fell through to it).
 	private func showTapDot(at point: CGPoint) {
@@ -222,9 +222,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		view.addSubview(dot)
 		UIView.animate(withDuration: 0.4, delay: 1.2) { dot.alpha = 0 } completion: { _ in dot.removeFromSuperview() }
 	}
-
+	
 	private var stallTimer: Timer?
-
+	
 	/// TEMP: logs main-thread stalls, only while Debug logging is on (it wakes 10 times a second).
 	private func updateStallTimer() {
 		guard debugLogging else { stallTimer?.invalidate(); stallTimer = nil; return }
@@ -236,7 +236,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			lastBeat = now
 		}
 	}
-
+	
 	func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
 		guard debugLogging else { return false }
 		let point = touch.location(in: view)
@@ -244,7 +244,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		debugLog("touch \(Int(point.x)),\(Int(point.y)) hit=\(hit.map { String(describing: type(of: $0)) } ?? "nil") touchView=\(touch.view.map { String(describing: type(of: $0)) } ?? "nil")")
 		return false
 	}
-
+	
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
 		reloadSettings()
@@ -252,7 +252,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updateAutoShift()
 		showStartPredictionsIfAtWordStart()
 	}
-
+	
 	override func viewIsAppearing(_ animated: Bool) {
 		super.viewIsAppearing(animated)
 		// iOS ignores a keyboard height constraint added before the view is in its window.
@@ -260,7 +260,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updateHeight()
 		heightConstraint?.isActive = true
 	}
-
+	
 	override func viewDidAppear(_ animated: Bool) {
 		super.viewDidAppear(animated)
 		// iOS first shows the keyboard at its default height and sometimes grants the
@@ -268,9 +268,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		requestHeightAgain()
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.requestHeightAgain() }
 	}
-
+	
 	private var heightNudge: UIView?
-
+	
 	private func requestHeightAgain() {
 		heightConstraint?.isActive = false
 		updateHeight()
@@ -294,7 +294,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		view.layoutIfNeeded()
 		debugLog("height request -> \(Int(view.bounds.height))")
 	}
-
+	
 	/// Reads the app's settings: on appear, and live when the app posts a change.
 	private func reloadSettings() {
 		theme = KeyboardTheme.load()
@@ -321,7 +321,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		view.setNeedsLayout()
 		view.layoutIfNeeded()
 	}
-
+	
 	private func observeSettingChanges() {
 		let observer = Unmanaged.passUnretained(self).toOpaque()
 		CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), observer, { _, observer, _, _, _ in
@@ -334,12 +334,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		}, SharedSettings.changedNotification as CFString, nil, .deliverImmediately)
 	}
-
+	
 	deinit {
 		CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(),
 																						Unmanaged.passUnretained(self).toOpaque())
 	}
-
+	
 	override func viewWillLayoutSubviews() {
 		if showsGlobe != needsInputModeSwitchKey || sidePanels != wantsSidePanels {
 			showsGlobe = needsInputModeSwitchKey
@@ -349,7 +349,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updateHeight()
 		super.viewWillLayoutSubviews()
 	}
-
+	
 	private func updateHeight() {
 		let compact = view.window?.windowScene?.traitCollection.verticalSizeClass == .compact
 		|| traitCollection.verticalSizeClass == .compact
@@ -359,10 +359,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// The host sizes the keyboard from this, not from our constraints, on current iOS.
 		if preferredContentSize.height != height { preferredContentSize = CGSize(width: 0, height: height) }
 	}
-
+	
 	private var loggedHeight: CGFloat = 0
 	private var loggedShape = ""
-
+	
 	override func viewDidLayoutSubviews() {
 		super.viewDidLayoutSubviews()
 		if view.bounds.height != loggedHeight {
@@ -392,12 +392,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			keyViews[index].setCornerRadius(radius)
 		}
 	}
-
+	
 	// TEMP: tap debugging, when Debug logging is on in the app. Appends to Library/debug.log
 	// in the App Group container and keeps only the last two minutes.
 	private var debugLogging = false
 	private var lastLogTrim: CFTimeInterval = 0
-
+	
 	private func debugLog(_ message: String) {
 		guard debugLogging, let url = SharedSettings.debugLogURL else { return }
 		let now = CACurrentMediaTime()
@@ -417,7 +417,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			try? (kept.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
 		}
 	}
-
+	
 	/// Cursor moved (by tapping in the text, arrows or the space-bar trackpad): offer
 	/// suggestions for the word that now ends at the caret.
 	override func selectionDidChange(_ textInput: UITextInput?) {
@@ -425,7 +425,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		debugLog("selectionDidChange")
 		showSuggestionsForWordAtCaret()
 	}
-
+	
 	private func showSuggestionsForWordAtCaret() {
 		// Not while a finger is down (e.g. mid space-bar drag): on release or a tap in the text.
 		guard activeTouches.isEmpty else { return }
@@ -434,7 +434,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		lastPick = nil
 		showTypingSuggestions()
 	}
-
+	
 	override func textDidChange(_ textInput: UITextInput?) {
 		debugLog("textDidChange")
 		// The app has just changed the document's contents, the document context has been updated.
@@ -450,7 +450,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updateAutoShift()
 		showStartPredictionsIfAtWordStart()
 	}
-
+	
 	/// At the start of the field or after a space/new line, offer first-word predictions.
 	private func showStartPredictionsIfAtWordStart() {
 		guard activeTouches.isEmpty, lastPick == nil, currentWord.isEmpty else { return }
@@ -458,36 +458,36 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		guard last == nil || last!.isWhitespace else { return }
 		showPredictions()
 	}
-
+	
 	// MARK: - Keys
-
+	
 	/// Points per design px.
 	private var designScale: CGPoint {
 		CGPoint(x: view.bounds.width / (designMaxX - designMinX),
 						y: view.bounds.height / (keysTop + KeyboardLayout.keysAreaHeight))
 	}
-
+	
 	/// Landscape always has them (portrait phones are at most 440 pt wide); portrait if turned on.
 	private var wantsSidePanels: Bool { view.bounds.width > 600 || sidePanelsInPortrait }
-
+	
 	/// The design-space span across the view's width; wider when the side panels show.
 	private var designMinX: CGFloat { sidePanels ? -KeyboardLayout.sidePanelWidth : 0 }
 	private var designMaxX: CGFloat { KeyboardLayout.designSize.width - designMinX }
-
+	
 	/// Converts a design-space rectangle to view points.
 	private func viewRect(_ rect: CGRect) -> CGRect {
 		let scale = designScale
 		return CGRect(x: (rect.minX - designMinX) * scale.x, y: rect.minY * scale.y,
 									width: rect.width * scale.x, height: rect.height * scale.y)
 	}
-
+	
 	/// Top of the key rows in design space. iOS fixes the keyboard's height, so the key-size
 	/// setting moves this instead: bigger keys, slimmer suggestion bar (at least 75 px).
 	private var keysTop: CGFloat {
 		let size = CGFloat(min(max(theme.keySize ?? 1, 0.9), 1.1))
 		return max(75, KeyboardLayout.designSize.height / size - KeyboardLayout.keysAreaHeight)
 	}
-
+	
 	private func rebuildKeys() {
 		keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, field: fieldKind,
 															 sidePanels: sidePanels, top: keysTop)
@@ -502,11 +502,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		applyAppearance()
 		view.setNeedsLayout()
 	}
-
+	
 	private func applyAppearance() {
 		let dark = textDocumentProxy.keyboardAppearance == .dark
 		overrideUserInterfaceStyle = dark ? .dark : .unspecified
-
+		
 		let labelColor = theme.label.map(UIColor.init(rgba:)) ?? .label
 		for (index, key) in keys.enumerated() {
 			let tint = (key.isSpecial ? theme.specialKey : theme.letterKey).map(UIColor.init(rgba:))
@@ -528,7 +528,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		?? view.tintColor
 		glideTrail.width = theme.trailWidth ?? KeyboardTheme.defaultTrailWidth
 	}
-
+	
 	/// Solid key color for the flat style: the user's tint at full opacity, or classic gray/white.
 	/// Solid key color for the flat style: the user's color (its own opacity from the picker),
 	/// or classic gray/white.
@@ -541,7 +541,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			return UIColor(white: special ? (dark ? 0.27 : 0.68) : (dark ? 0.42 : 1), alpha: 1)
 		}
 	}
-
+	
 	/// Shows the enlarged-letter popup above the character key at `index`, or hides it.
 	private func updatePopup(for index: Int?) {
 		guard let index, keys.indices.contains(index), case .character(let character) = keys[index].action else {
@@ -552,7 +552,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let text = character == "\t" ? "⇥" : shift == .off ? character : character.uppercased()
 		keyPopup.show(text, above: keyRect, in: view.bounds)
 	}
-
+	
 	private func setContent(of keyView: KeyView, for action: KeyAction) {
 		switch action {
 		case .character("\t"):
@@ -607,7 +607,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		}
 	}
-
+	
 	private var returnTitle: String? {
 		switch textDocumentProxy.returnKeyType ?? .default {
 		case .go: "Go"
@@ -622,23 +622,23 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		default: nil
 		}
 	}
-
+	
 	/// A toggle key's icon: full label color when on, faded when off. (Not the glide color:
 	/// keys can be that color too, which hid the icon.)
 	private func showToggle(_ isOn: Bool, on keyView: KeyView) {
 		let color = theme.label.map(UIColor.init(rgba:)) ?? .label
 		keyView.icon.tintColor = isOn ? color : color.withAlphaComponent(0.35)
 	}
-
+	
 	private func refreshLabels() {
 		for (index, key) in keys.enumerated() {
 			setContent(of: keyViews[index], for: key.action)
 			keyViews[index].setHint(layer == .letters ? key.hint : nil)
 		}
 	}
-
+	
 	// MARK: - Touches
-
+	
 	private func handle(_ phase: TouchSurface.Phase, _ touches: Set<UITouch>, _ event: UIEvent?) {
 		for touch in touches {
 			let id = ObjectIdentifier(touch)
@@ -661,10 +661,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		}
 	}
-
+	
 	/// Touches that began on the suggestion bar, and the bar button under each.
 	private var barTouches: [ObjectIdentifier: UIButton?] = [:]
-
+	
 	/// Bar taps go through the touch surface like key taps (experiment: the bar's own buttons
 	/// sometimes got no touches). A touch that starts on the bar presses the button under it
 	/// when it ends. Returns true when the touch belongs to the bar.
@@ -689,7 +689,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		return true
 	}
-
+	
 	private func barButton(at point: CGPoint) -> UIButton? {
 		var found: UIButton?
 		func walk(_ candidate: UIView) {
@@ -700,22 +700,22 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		walk(suggestionBar)
 		return found
 	}
-
+	
 	private func designPoint(_ touch: UITouch) -> CGPoint {
 		let point = touch.location(in: view)
 		let scale = designScale
 		return CGPoint(x: point.x / scale.x + designMinX, y: point.y / scale.y)
 	}
-
+	
 	/// The key under `point`, or the nearest one so gaps between keys still hit.
 	private func keyIndex(at point: CGPoint) -> Int? {
 		keys.indices.min { distance(point, keys[$0].frame) < distance(point, keys[$1].frame) }
 	}
-
+	
 	private func distance(_ point: CGPoint, _ rect: CGRect) -> CGFloat {
 		hypot(max(rect.minX - point.x, 0, point.x - rect.maxX), max(rect.minY - point.y, 0, point.y - rect.maxY))
 	}
-
+	
 	private func touchBegan(_ id: ObjectIdentifier, at point: CGPoint) {
 		guard let index = keyIndex(at: point) else { return }
 		// A second finger commits the pending tap, so fast two-thumb typing keeps its order.
@@ -781,7 +781,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		activeTouches[id] = active
 	}
-
+	
 	private func touchMoved(_ id: ObjectIdentifier, to point: CGPoint) {
 		guard var active = activeTouches[id] else { return }
 		active.path.append(point)
@@ -828,7 +828,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		activeTouches[id] = active
 	}
-
+	
 	private func touchEnded(_ id: ObjectIdentifier, at point: CGPoint) {
 		guard let active = activeTouches.removeValue(forKey: id) else { debugLog("end: unknown touch"); return }
 		debugLog("end mode=\(active.mode) key=\(active.key) moved=\(Int(hypot(point.x - active.path[0].x, point.y - active.path[0].y)))")
@@ -889,7 +889,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			break
 		}
 	}
-
+	
 	private func finish(_ active: ActiveTouch) {
 		active.task?.cancel()
 		if keyViews.indices.contains(active.key) {
@@ -903,13 +903,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		if !activeTouches.values.contains(where: { $0.mode == .tap }) { updatePopup(for: nil) }
 	}
-
+	
 	/// Converts a design-space point to view points.
 	private func viewPoint(_ point: CGPoint) -> CGPoint {
 		let scale = designScale
 		return CGPoint(x: (point.x - designMinX) * scale.x, y: point.y * scale.y)
 	}
-
+	
 	/// Opens the hold popup above the held key, in two rows.
 	private func showAlternates(_ id: ObjectIdentifier) {
 		guard var active = activeTouches[id], active.mode == .tap else { return }
@@ -949,9 +949,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		UIImpactFeedbackGenerator(style: .light).impactOccurred()
 	}
-
+	
 	// MARK: - Actions
-
+	
 	private func perform(_ action: KeyAction) {
 		debugLog("key \(action)")
 		switch action {
@@ -1052,7 +1052,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		updateAutoShift()
 	}
-
+	
 	private func run(_ tool: Tool) {
 		let proxy = textDocumentProxy
 		if [.cut, .paste, .format].contains(tool) { history.begin(.other) }
@@ -1118,7 +1118,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			showNotice(autoPair ? "Auto-close brackets and quotes on" : "Auto-close brackets and quotes off")
 		}
 	}
-
+	
 	/// Opens the container app. Keyboards have no public API for this; like Gboard, it asks the
 	/// host application found in the responder chain. A future iOS may stop allowing it.
 	private func openContainerApp() -> Bool {
@@ -1133,7 +1133,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		return false
 	}
-
+	
 	/// Runs the format script on the selected text, or on the clipboard and pastes the result.
 	private func formatSelectionOrClipboard() {
 		let selection = textDocumentProxy.selectedText.flatMap { $0.isEmpty ? nil : $0 }
@@ -1151,7 +1151,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			showNotice("Script must return text")
 		}
 	}
-
+	
 	private func showNotice(_ text: String) {
 		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
 		let label = UILabel()
@@ -1161,7 +1161,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		label.textColor = .secondaryLabel
 		suggestionBar.addArrangedSubview(label)
 	}
-
+	
 	private func deleteBackward() {
 		history.begin(.backspace)
 		if let pick = lastPick, textDocumentProxy.documentContextBeforeInput?.hasSuffix(pick.word) == true {
@@ -1183,15 +1183,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		updateAutoShift()
 	}
-
+	
 	/// The word being typed gets its suggestions; with none left (the word or the whole field
 	/// deleted), the bar offers the next word, or first words at a sentence start.
 	private func showSuggestionsAfterDelete() {
 		if currentWord.isEmpty { showPredictions() } else { showTypingSuggestions() }
 	}
-
+	
 	private static let pairs = ["(": ")", "[": "]", "{": "}", "\"": "\"", "`": "`", "'": "'"]
-
+	
 	/// Auto-pairing: an opener types its partner with the cursor between; a closer that is
 	/// already next is stepped over. Returns false when the character needs a normal insert.
 	private func insertPaired(_ character: String) -> Bool {
@@ -1219,7 +1219,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		history.move(by: -1)
 		return true
 	}
-
+	
 	/// A new kind of field: URL and email keys, and the number page for number fields.
 	private func updateFieldKind() {
 		let type = textDocumentProxy.keyboardType ?? .default
@@ -1240,7 +1240,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		debugLog("field type \(type.rawValue) kind=\(fieldKind)")
 		rebuildKeys()
 	}
-
+	
 	private func switchLayer(_ target: KeyboardLayer) {
 		layer = target
 		rebuildKeys()
@@ -1251,7 +1251,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			showSuggestions([])
 		}
 	}
-
+	
 	private func updateAutoShift() {
 		guard shift != .locked, layer == .letters else { return }
 		let before = textDocumentProxy.documentContextBeforeInput ?? ""
@@ -1274,9 +1274,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			refreshLabels()
 		}
 	}
-
+	
 	// MARK: - Vocabulary
-
+	
 	/// Loads custom words and the user's text replacements, then (re)builds the glide decoder
 	/// when the extra vocabulary changed.
 	private func loadVocabulary() {
@@ -1304,7 +1304,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			buildDecoder(extraWords: words + names + phrases + shortcuts + frequent + (devRow ? CodeWords.all : []))
 		}
 	}
-
+	
 	private func loadPredictor() {
 		guard predictor == nil, let url = Bundle(for: Self.self).url(forResource: "bigrams", withExtension: "txt") else { return }
 		Task { [weak self] in
@@ -1337,26 +1337,26 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		}
 	}
-
+	
 	private var checkerLanguage: String {
 		// UITextChecker raises (and kills the keyboard) for codes it lacks, and it uses
 		// "en_US" where textInputMode says "en-US".
 		let requested = (textInputMode?.primaryLanguage ?? "en_US").replacingOccurrences(of: "-", with: "_")
 		return UITextChecker.availableLanguages.contains(requested) ? requested : "en_US"
 	}
-
+	
 	private func isMisspelled(_ word: String) -> Bool {
 		!customWords.contains(word.lowercased()) && (learnedWordsLowercased[word.lowercased()] ?? 0) < 3
 		&& textChecker.rangeOfMisspelledWord(in: word, range: NSRange(location: 0, length: word.utf16.count),
 																				 startingAt: 0, wrap: false, language: checkerLanguage).location != NSNotFound
 	}
-
+	
 	/// The contraction for `word`, keeping a typed capital ("Dont" → "Don't").
 	private func contraction(for word: String) -> String? {
 		guard let match = contractions[word.lowercased()] else { return nil }
 		return word.first?.isUppercase == true ? match.capitalizedFirst : match
 	}
-
+	
 	/// Whether the word at the caret (or the next one) starts a sentence or paragraph.
 	private var atSentenceStart: Bool {
 		let before = (textDocumentProxy.documentContextBeforeInput ?? "").dropLast(currentWord.count)
@@ -1364,14 +1364,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let trimmed = before.trimmingCharacters(in: .whitespaces)
 		return trimmed.isEmpty || ".!?".contains(trimmed.last!)
 	}
-
+	
 	/// Words before the caret, oldest first (letters and apostrophes only).
 	private var wordsBeforeCaret: [String] {
 		(textDocumentProxy.documentContextBeforeInput ?? "")
 			.split { !($0.isLetter || $0 == "'") }
 			.map(String.init)
 	}
-
+	
 	/// Counts one use of `word`, keeping the store small. Needs Full Access to save. Stored
 	/// lowercase, except words with a capital after the first letter (addEventListener, iPhone).
 	private func learnWord(_ word: String, uses: Int = 1) {
@@ -1387,7 +1387,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		SharedSettings.learnedWords = learnedWords
 	}
-
+	
 	/// The user replaced glide's `wrong` result with `right`: teach both.
 	private func learnCorrection(from wrong: String, to right: String) {
 		guard hasFullAccess, wrong.caseInsensitiveCompare(right) != .orderedSame else { return }
@@ -1395,7 +1395,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		missedWords[wrong.lowercased(), default: 0] += 1
 		SharedSettings.missedWords = missedWords
 	}
-
+	
 	/// The letter key a tap meant: distance to each key's learned target, weighed against how
 	/// likely each letter is next in the current word. Other keys use plain geometry.
 	private func resolveTap(at point: CGPoint) -> Int? {
@@ -1420,7 +1420,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		return best
 	}
-
+	
 	/// Moves the key's target toward where the user tapped it.
 	private func learnAim(_ index: Int, tap point: CGPoint) {
 		guard hasFullAccess, layer == .letters, case .character(let character) = keys[index].action else { return }
@@ -1432,7 +1432,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			SharedSettings.keyAim = keyAim
 		}
 	}
-
+	
 	/// Records the pair "<word before> <finished>" so predictions learn the user's phrasing.
 	/// Saving to the App Group needs Full Access.
 	private func learnPair(ending finished: String) {
@@ -1445,7 +1445,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		NextWordPredictor.learn(words[words.count - 2], finished, into: &learnedPairs)
 		SharedSettings.learnedPairs = learnedPairs
 	}
-
+	
 	/// Shows next-word suggestions for the caret position (after a space).
 	/// Shows next-word suggestions after `word`, or after the text before the caret.
 	private func showPredictions(after word: String? = nil) {
@@ -1461,7 +1461,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		showSuggestions(before.last?.isLetter == true ? withEmoji(words, for: previous) : words)
 		barShowsPredictions = true
 	}
-
+	
 	private func buildDecoder(extraWords: [String]) {
 		guard extraWords != decoderExtraWords,
 					let url = Bundle(for: Self.self).url(forResource: "words", withExtension: "txt") else { return }
@@ -1481,7 +1481,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			self.decoder = decoder
 		}
 	}
-
+	
 	/// Replaces a text-replacement shortcut right before the caret with its phrase.
 	/// Called before a space, return or punctuation is inserted, like the stock keyboard.
 	private func applyTextReplacement() {
@@ -1501,11 +1501,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		guard !word.isEmpty,
 					let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(word) == .orderedSame })
-		else { return }
+						else { return }
 		for _ in word { history.deleteBackward() }
 		insertPhrase(match.phrase)
 	}
-
+	
 	/// Inserts a text replacement's phrase. With auto-close on, openers it ends with get their
 	/// closers after the cursor: "document.querySelector('" → "document.querySelector('|')".
 	private func insertPhrase(_ phrase: String) {
@@ -1521,7 +1521,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			history.move(by: -closers.count)
 		}
 	}
-
+	
 	/// In code mode a lone "i" is usually a variable. It reads as the pronoun only right
 	/// after a word that isn't a declaration ("swipe i" yes; "let i", "; i" no).
 	private var iIsProse: Bool {
@@ -1530,13 +1530,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let previous = before.dropLast().reversed().prefix { $0.isLetter || $0 == "'" }
 		return !previous.isEmpty && !["let", "const", "var"].contains(String(previous.reversed()))
 	}
-
+	
 	/// Letters and apostrophes right before the caret.
 	private var currentWord: String {
 		let before = textDocumentProxy.documentContextBeforeInput ?? ""
 		return String(before.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "'" }.reversed())
 	}
-
+	
 	/// Shows suggestions for the word being typed, always as “typed” | middle | other.
 	/// The middle is picked (glass) when space will apply it: a misspelling's fix, or the
 	/// phrase of a text replacement whose shortcut is the word.
@@ -1569,13 +1569,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if !devRow, picked == nil, let emoji = EmojiWords.emoji(for: word) { unique = Array(unique.prefix(1)) + [emoji] }
 		showSuggestions(unique.isEmpty ? [] : [typed] + unique.prefix(2), selected: picked)
 	}
-
+	
 	/// Puts the word's emoji, if it has one, in the last of the three slots.
 	private func withEmoji(_ words: [String], for word: String?) -> [String] {
 		guard let word, let emoji = EmojiWords.emoji(for: word) else { return words }
 		return Array(words.prefix(2)) + [emoji]
 	}
-
+	
 	/// Spelling guesses for a misspelled word, completions otherwise. Custom words count as spelled right.
 	private func typingSuggestions() -> [String] {
 		let word = currentWord
@@ -1593,9 +1593,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		return Array(result.prefix(3))
 	}
-
+	
 	// MARK: - Glide typing
-
+	
 	/// Whether a glided or predicted word needs a space after `last`: only after a word, or
 	/// after sentence punctuation in prose. Symbols ("#", "@", "(", quotes) and, in code mode,
 	/// "." attach the word ("#main", "document.querySelector(").
@@ -1604,7 +1604,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if last.isLetter || last.isNumber { return true }
 		return !devRow && ".,?!;:)]}”’".contains(last)
 	}
-
+	
 	private func commitGlide(_ words: [String]) {
 		debugLog("commit start")
 		defer { debugLog("commit end") }
@@ -1644,7 +1644,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		showSuggestions(options, selected: word)
 		updateAutoShift()
 	}
-
+	
 	private func cased(_ word: String) -> String {
 		switch shift {
 		case .off: word
@@ -1652,7 +1652,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .locked: word.isWebAddress ? word : word.uppercased()
 		}
 	}
-
+	
 	/// Shows up to 3 words. A `selected` word goes in the middle on a glass capsule, like the
 	/// stock keyboard's current pick.
 	private func showSuggestions(_ words: [String], selected: String? = nil) {
@@ -1716,7 +1716,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// Always three equal slots (a third of the width each); one word sits in the middle.
 		if ordered.count == 1 { suggestionBar.insertArrangedSubview(placeholderSlot(), at: 0) }
 		if (1...2).contains(ordered.count) { suggestionBar.addArrangedSubview(placeholderSlot()) }
-
+		
 		// Hairline dividers between words, hidden next to the pick and empty slots, like Apple's.
 		let slots = suggestionBar.arrangedSubviews
 		for index in slots.indices.dropFirst() where slots[index - 1].tag == 0 && slots[index].tag == 0 {
@@ -1733,7 +1733,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			])
 		}
 	}
-
+	
 	/// Developer keys in the bar, when there is nothing to suggest.
 	private func showDevKeys() {
 		shownSuggestions = []
@@ -1765,17 +1765,17 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		suggestionBar.addArrangedSubview(row)
 	}
-
+	
 	private static let selectedSlotTag = 2
 	private static let placeholderSlotTag = 1
-
+	
 	private func placeholderSlot() -> UIView {
 		let view = UIView()
 		view.tag = Self.placeholderSlotTag
 		view.isUserInteractionEnabled = false
 		return view
 	}
-
+	
 	/// Replaces the word before the caret, with no space after it. The bar stays up with
 	/// the picked word highlighted, so tapping another option swaps it again.
 	/// Tap feedback: the tapped word grows and fades while the bar fades in its new words.
@@ -1793,7 +1793,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			snapshot.removeFromSuperview()
 		}
 	}
-
+	
 	private func acceptSuggestion(_ tapped: String) {
 		debugLog("accept \(tapped) current=\(currentWord) predictions=\(barShowsPredictions) pick=\(lastPick?.word ?? "-")")
 		// “typed” keeps the word as typed and learns it, so it is not corrected again.
@@ -1849,7 +1849,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			history.move(by: -1)
 		}
 		if let glide = lastPick, !glide.options.isEmpty { learnCorrection(from: glide.word, to: replacement) }
-
+		
 		if devRow, replacement.last.map({ $0.isLetter || $0.isNumber }) == true {
 			// Code mode has no next words: keep the options up with the new pick highlighted,
 			// so tapping again swaps the word instead of typing a dev key.
@@ -1864,9 +1864,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updateAutoShift()
 		showPredictions(after: replacement)
 	}
-
+	
 	// MARK: - Space-bar cursor
-
+	
 	private func startCursor(_ id: ObjectIdentifier) {
 		guard var active = activeTouches[id], active.mode == .tap else { return }
 		active.task?.cancel()
@@ -1877,7 +1877,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		for keyView in keyViews { keyView.label.alpha = 0.25; keyView.icon.alpha = 0.25 }
 		UIImpactFeedbackGenerator(style: .light).impactOccurred()
 	}
-
+	
 	/// Moves the caret like a trackpad: sideways by characters, up and down by lines.
 	/// Extensions only see the text, not its layout, so lines mean hard line breaks.
 	private func moveCursor(_ active: inout ActiveTouch, to point: CGPoint) {
@@ -1924,7 +1924,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		}
 	}
-
+	
 	// Offsets are in UTF-16 units, so emoji move as one character.
 	private func stepCharacter(forward: Bool) {
 		let proxy = textDocumentProxy
@@ -1936,11 +1936,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			proxy.adjustTextPosition(byCharacterOffset: -(proxy.documentContextBeforeInput?.last?.utf16.count ?? 1))
 		}
 	}
-
+	
 	/// Keyboards see the text but not the app's layout, so a long line's wrapping is guessed:
 	/// about this many characters per screen line, breaking after spaces like word wrap.
 	private static let wrapWidth = 40
-
+	
 	/// Where each guessed screen line of `line` starts (character offsets; the first is 0).
 	private static func wrapStarts(_ line: [Character]) -> [Int] {
 		var starts = [0]
@@ -1953,7 +1953,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		return starts
 	}
-
+	
 	/// Moves the caret one screen line, keeping its column: within a wrapped line by the
 	/// guessed wrapping, otherwise to the line above or below.
 	private func stepLine(down: Bool) {
@@ -1967,13 +1967,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let row = starts.lastIndex { $0 <= caret }!
 		let column = caret - starts[row]
 		let units = { (chars: ArraySlice<Character>) in String(chars).utf16.count }
-
+		
 		/// The offset in `line` for `column` on screen line `row`, staying on that row.
 		func position(in line: [Character], row: Int, starts: [Int]) -> Int {
 			let rowEnd = row + 1 < starts.count ? starts[row + 1] - 1 : line.count
 			return min(starts[row] + column, rowEnd)
 		}
-
+		
 		if down {
 			if row + 1 < starts.count {
 				let target = position(in: line, row: row + 1, starts: starts)
@@ -1999,7 +1999,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			textDocumentProxy.adjustTextPosition(byCharacterOffset: -(units(line[..<caret]) + 1 + units(previous[target...])))
 		}
 	}
-
+	
 	private func restoreLabelsIfIdle() {
 		guard !activeTouches.values.contains(where: { $0.mode == .cursor }) else { return }
 		for keyView in keyViews { keyView.label.alpha = 1; keyView.icon.alpha = 1 }
@@ -2013,7 +2013,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 final class TouchSurface: UIView {
 	enum Phase { case began, moved, ended, cancelled }
 	var onTouches: ((Phase, Set<UITouch>, UIEvent?) -> Void)?
-
+	
 	override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { onTouches?(.began, touches, event) }
 	override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { onTouches?(.moved, touches, event) }
 	override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -2032,15 +2032,15 @@ final class SizingInputView: UIInputView {
 	var preferredHeight: CGFloat = 271 {
 		didSet { if preferredHeight != oldValue { invalidateIntrinsicContentSize() } }
 	}
-
+	
 	override var intrinsicContentSize: CGSize {
 		CGSize(width: UIView.noIntrinsicMetric, height: preferredHeight)
 	}
-
+	
 	/// TEMP debug: every hit test iOS asks of the keyboard, before any gesture sees the touch.
 	var onHitTest: ((CGPoint, UIEvent?) -> Void)?
 	private var lastHitEvent: TimeInterval = -1
-
+	
 	override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
 		if let event, event.timestamp != lastHitEvent {
 			lastHitEvent = event.timestamp
@@ -2058,11 +2058,11 @@ final class KeyView: UIVisualEffectView {
 	private let hintLabel = UILabel()
 	private let fill = UIView()
 	private let highlight = UIView()
-
+	
 	var isPressed = false {
 		didSet { highlight.alpha = isPressed ? 1 : 0 }
 	}
-
+	
 	init() {
 		super.init(effect: UIGlassEffect())
 		isUserInteractionEnabled = false
@@ -2083,9 +2083,9 @@ final class KeyView: UIVisualEffectView {
 		hintLabel.numberOfLines = 1
 		contentView.addSubview(hintLabel)
 	}
-
+	
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
+	
 	func configure(style: KeyboardTheme.GlassStyle, tint: UIColor?, flatColor: UIColor, labelColor: UIColor,
 								 border: UIColor?) {
 		effect = Self.effect(style, tint: tint)
@@ -2098,7 +2098,7 @@ final class KeyView: UIVisualEffectView {
 		icon.tintColor = labelColor
 		hintLabel.textColor = labelColor
 	}
-
+	
 	/// Small top-right character, e.g. the digit a held top-row letter types.
 	func setHint(_ hint: String?) {
 		hintLabel.text = hint
@@ -2107,7 +2107,7 @@ final class KeyView: UIVisualEffectView {
 														 width: hintLabel.bounds.width, height: hintLabel.bounds.height)
 		hintLabel.autoresizingMask = [.flexibleLeftMargin, .flexibleBottomMargin]
 	}
-
+	
 	/// Glass for the glass styles, none for flat.
 	static func effect(_ style: KeyboardTheme.GlassStyle, tint: UIColor?) -> UIVisualEffect? {
 		guard style != .flat else { return nil }
@@ -2115,7 +2115,7 @@ final class KeyView: UIVisualEffectView {
 		glass.tintColor = tint
 		return glass
 	}
-
+	
 	func setCornerRadius(_ radius: CGFloat) {
 		cornerConfiguration = .corners(radius: .fixed(radius))
 		for view in [fill, highlight] {
@@ -2123,13 +2123,13 @@ final class KeyView: UIVisualEffectView {
 			view.layer.cornerCurve = .continuous
 		}
 	}
-
+	
 	func show(text: String, size: CGFloat) {
 		label.text = text
 		label.font = .systemFont(ofSize: size)
 		icon.image = nil
 	}
-
+	
 	func show(symbol: String) {
 		label.text = nil
 		icon.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19))
@@ -2140,7 +2140,7 @@ final class KeyView: UIVisualEffectView {
 /// Keyboards cannot draw above their own bounds, so it is clamped inside the view.
 final class KeyPopupView: UIVisualEffectView {
 	private let label = UILabel()
-
+	
 	init() {
 		super.init(effect: UIGlassEffect())
 		isUserInteractionEnabled = false
@@ -2152,15 +2152,15 @@ final class KeyPopupView: UIVisualEffectView {
 		contentView.layer.cornerRadius = 12
 		contentView.layer.cornerCurve = .continuous
 	}
-
+	
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
+	
 	func configure(style: KeyboardTheme.GlassStyle, tint: UIColor?, flatColor: UIColor, labelColor: UIColor) {
 		effect = KeyView.effect(style, tint: tint)
 		contentView.backgroundColor = style == .flat ? flatColor : nil
 		label.textColor = labelColor
 	}
-
+	
 	func show(_ text: String, above key: CGRect, in bounds: CGRect) {
 		let size = CGSize(width: key.width + 16, height: key.height * 1.15)
 		var frame = CGRect(x: key.midX - size.width / 2, y: key.minY - size.height - 4,
@@ -2182,16 +2182,16 @@ final class GlideTrailView: UIView {
 	private var points: [(point: CGPoint, time: CFTimeInterval)] = []
 	private var displayLink: CADisplayLink?
 	private var isTracking = false
-
+	
 	override init(frame: CGRect) {
 		super.init(frame: frame)
 		isUserInteractionEnabled = false
 		isOpaque = false
 		backgroundColor = .clear
 	}
-
+	
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
+	
 	func begin(_ initial: [CGPoint]) {
 		let now = CACurrentMediaTime()
 		points = initial.map { ($0, now) }
@@ -2202,16 +2202,16 @@ final class GlideTrailView: UIView {
 			displayLink = link
 		}
 	}
-
+	
 	func add(_ point: CGPoint) {
 		points.append((point, CACurrentMediaTime()))
 	}
-
+	
 	/// Stops adding points; the rest fades out.
 	func end() {
 		isTracking = false
 	}
-
+	
 	@objc private func tick() {
 		let now = CACurrentMediaTime()
 		// Keep the newest point while tracking so a still finger still shows a dot.
@@ -2225,7 +2225,7 @@ final class GlideTrailView: UIView {
 		}
 		setNeedsDisplay()
 	}
-
+	
 	override func draw(_ rect: CGRect) {
 		guard points.count > 1, let context = UIGraphicsGetCurrentContext() else { return }
 		let now = CACurrentMediaTime()
@@ -2249,16 +2249,16 @@ final class AlternatesView: UIVisualEffectView {
 	private var labelColor: UIColor = .label
 	private var accent: UIColor = .tintColor
 	private(set) var selected: String?
-
+	
 	init() {
 		super.init(effect: UIBlurEffect(style: .systemChromeMaterial))
 		isUserInteractionEnabled = false
 		cornerConfiguration = .corners(radius: .fixed(14))
 		clipsToBounds = true
 	}
-
+	
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
+	
 	/// `frames` are in design space; `toView` converts them to points.
 	func show(_ options: [String], frames: [CGRect], toView: (CGRect) -> CGRect,
 						accent: UIColor, labelColor: UIColor) {
@@ -2286,7 +2286,7 @@ final class AlternatesView: UIVisualEffectView {
 		}
 		isHidden = false
 	}
-
+	
 	func select(nearest point: CGPoint) {
 		guard let index = designFrames.indices.min(by: {
 			hypot(designFrames[$0].midX - point.x, designFrames[$0].midY - point.y)
@@ -2294,7 +2294,7 @@ final class AlternatesView: UIVisualEffectView {
 		}) else { return }
 		select(index: index)
 	}
-
+	
 	func select(index: Int) {
 		guard options.indices.contains(index) else { return }
 		selected = options[index]
@@ -2311,7 +2311,7 @@ extension StringProtocol {
 		let lower = lowercased()
 		return lower.hasPrefix("http://") || lower.hasPrefix("https://")
 	}
-
+	
 	/// The first letter uppercased, for sentence starts and a typed capital. Web addresses stay as they are.
 	var capitalizedFirst: String {
 		isWebAddress ? String(self) : prefix(1).uppercased() + dropFirst()
