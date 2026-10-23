@@ -51,6 +51,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private let emojiPage = EmojiPageView()
 	/// The emoji search typed so far, while the letter keys type into it instead of the text.
 	private var emojiSearch: String?
+	/// The word just glided into the search; backspace removes it whole, like a glided word.
+	private var emojiSearchGlide: String?
 	private var keyViews: [KeyView] = []
 	private var keys: [KeySpec] = []
 	private var heightConstraint: NSLayoutConstraint?
@@ -1220,8 +1222,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func deleteBackward() {
-		if emojiSearch != nil {
-			if emojiSearch?.isEmpty == false { emojiSearch?.removeLast() }
+		if let query = emojiSearch {
+			if let glide = emojiSearchGlide, query.hasSuffix(glide) {
+				emojiSearch = String(query.dropLast(glide.count))
+			} else if !query.isEmpty {
+				emojiSearch?.removeLast()
+			}
+			emojiSearchGlide = nil
 			showSuggestions([])
 			return
 		}
@@ -1695,6 +1702,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			// Glided words go into the emoji search, a space apart.
 			let separator = query.isEmpty || query.hasSuffix(" ") ? "" : " "
 			emojiSearch = query + separator + best.lowercased()
+			emojiSearchGlide = separator + best.lowercased()
 			showSuggestions([])
 			return
 		}
@@ -1941,6 +1949,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Keys that edit the search rather than the text. Returns false for the rest (shift, 123).
 	private func typeIntoEmojiSearch(_ action: KeyAction) -> Bool {
+		emojiSearchGlide = nil
 		switch action {
 		case .character(let character): emojiSearch?.append(character.lowercased())
 		case .space: emojiSearch?.append(" ")
