@@ -11,7 +11,7 @@ What keyboard does, how built, why things are as they are. Read table of content
 | [3. Build, install, debug](#3-build-install-debug) | Commands, device ID, logs |
 | [4. Layout system](#4-layout-system) | Key frames, design space, layers, bottom row, side panels, numpad |
 | [5. Field types](#5-field-types) | URL/email/number fields, return key titles |
-| [6. Suggestion bar](#6-suggestion-bar) | Slots, bold pick, long words, dev bar, emoji |
+| [6. Suggestion bar](#6-suggestion-bar) | Slots, bold pick, long words, dev bar, emoji, emoji page |
 | [7. Typing logic](#7-typing-logic) | Glide, autocorrect, capitalization, learning, undo |
 | [8. Settings and the app](#8-settings-and-the-app) | App Group, live reload, colors, learned-data JSON |
 | [9. iOS quirks and fixes](#9-ios-quirks-and-fixes) | Dropped taps, height, layering, keyboards we never get |
@@ -97,11 +97,13 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Developer mode bar: `devKeys` = `` \t ( => { } [ ] < > : , ` | ~ ``. Turning dev mode off in an empty field brings word predictions back (`showStartPredictionsIfAtWordStart`).
 - Emoji: `EmojiWords` maps word → up to 3 emoji (woman, person, man order for gendered). `emoji(for:)` adds skin tone (`SharedSettings.skinTone`, 0 none … 5 dark) via `toned` to every modifier-base scalar. Emoji share last slot (`emojiSlot`), words get 2. While word at caret: tap replaces word, no space. After word's space: emoji stay, tap inserts at caret + space (`acceptEmoji`). None in dev mode or once emoji follows word.
 - Text replacement phrases are suggested while typing their shortcut.
+- Emoji page (`EmojiPage.swift`, layer `.emoji`): emoji key opens it (keyboards can't open Apple's Emoji keyboard: private `UIKeyboardInputModeController.setCurrentInputMode:` ignored, `advanceToNextInputMode` skips Emoji). Horizontal grid over rows 0-2 (5 rows), category SF Symbol buttons between ABC and ⌫, recents section first (`SharedSettings.recentEmoji`, 40 max, written with Full Access). Data `emoji.txt` from Unicode `emoji-test.txt` via root `make-emoji-list.swift` (keeps emoji Apple Color Emoji on this Mac draws; `~` marks tonable). Rerun script after iOS emoji updates.
 
 ## 7. Typing logic
 
 - Glide: `GlideDecoder` builds without waiting for the supplementary lexicon (iOS sometimes never returns it, e.g. Discord). Glided words attach to symbols without a space; a glide finishes the tapped word before it.
 - Autocorrect on space (off in developer mode); contractions; text replacements; contact names.
+- Dictionary: `UITextChecker` language from `SharedSettings.dictionaryLanguage` (default `en_AU`, app picker), falls back to en_US. Info.plist PrimaryLanguage `en-AU`.
 - Capitalization: `capitalizedFirst` and `cased` handle sentence starts; `isWebAddress` keeps `http://` / `https://` and replacements like "sw" → `https://swo.re/` lowercase, and keeps caps lock off for URLs.
 - Learning: `learnedWords` (with a lowercased mirror `learnedWordsLowercased` for lookup), `learnedPairs`, `missedWords` (glide results the user corrected; ranked down a little, each real use removes one miss), `keyAim` (TouchModel offsets). Words with a capital after the first letter (addEventListener) keep their case.
 - Auto-close pairs (brackets, quotes) with step-over, empty-pair backspace, and wrapping a selection.
@@ -116,6 +118,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - JSON field Share button exports `Learned data.json` (`LearnedFile` Transferable). Add a word saves first, then reloads JSON.
 - Toggles: developer mode, auto-close, side panels in portrait, debug logging.
 - Learned data: one JSON editor (`LearnedData.json` property: pretty, sorted, no slash escaping) with customWords, learnedWords, learnedPairs, missedWords, keyAim. Applies when the field loses focus or with an Apply button pinned to the top while the editor is on screen and dirty. "Reload from keyboard" re-reads it. The old custom-words list is hidden; "Add a word" stays.
+- App tabs: Keyboard (main settings, Dictionary picker at bottom) and Advanced (learned-data JSON, format script).
 - KeyAim picture: Canvas with gray key outlines and accent-colored learned targets.
 
 ## 9. iOS quirks and fixes

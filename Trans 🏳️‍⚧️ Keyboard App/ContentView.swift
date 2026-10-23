@@ -29,6 +29,7 @@ struct ContentView: View {
 	@State private var autoPair = SharedSettings.autoPair
 	@State private var sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 	@State private var skinTone = SharedSettings.skinTone
+	@State private var dictionaryLanguage = SharedSettings.dictionaryLanguage
 	@State private var debugLogging = SharedSettings.debugLogging
 	@State private var script = SharedSettings.formatScript ?? ContentView.bundledScript
 	@State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
@@ -50,58 +51,52 @@ struct ContentView: View {
 		.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "return $text"
 	
 	var body: some View {
-		NavigationStack {
-			Form {
-				setupSection
-				tryItSection
-				themeSection
-				Section("Typing") {
-					VStack(alignment: .leading) {
-						Text("Key size: \(Int(keySize.wrappedValue * 100))%")
-						Slider(value: keySize, in: 0.9...1.1, step: 0.02)
-						Text("The keyboard's height stays the same, so bigger keys make the suggestion bar slimmer.")
-							.font(.footnote).foregroundStyle(.secondary)
-					}
-					Toggle("\".\" shortcut (double-tap space)", isOn: $doubleSpacePeriod)
-					Toggle("Developer mode (code keys and completions)", isOn: $devRow)
-					Toggle("Auto-close brackets and quotes", isOn: $autoPair)
-					Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)
-				}
-				wordsSection
-				emojiSection
-				learnedDataSection
-				scriptSection
-				Section {
-					Toggle("Debug logging", isOn: $debugLogging)
-					if debugLogging {
-						NavigationLink("View log") { DebugLogView() }
-					}
-				} footer: {
-					Text("Saves the last 2 minutes of key presses, including what you type, for troubleshooting. Turning it off deletes the log.")
-				}
-				Section {
-					Text("Glide typing word list: hermitdave/FrequencyWords (OpenSubtitles 2018), CC-BY-SA 4.0. Next-word pairs: Peter Norvig, norvig.com/ngrams.")
-						.font(.footnote)
-						.foregroundStyle(.secondary)
-				}
+		savingKeyboardSettings(savingAppSettings(tabs))
+	}
+	
+	private var tabs: some View {
+		TabView {
+			Tab("Keyboard", systemImage: "keyboard") {
+				NavigationStack { mainForm.navigationTitle("Trans 🏳️‍⚧️ Keyboard") }
 			}
-			.safeAreaInset(edge: .top, spacing: 0) { learnedApplyBar }
-			.navigationTitle("Trans 🏳️‍⚧️ Keyboard")
-			.tint(theme.trail.map(Color.init(rgba:)) ?? trailFallback)  // switches use the glide color
-			.background(TapMarkers(isOn: debugLogging))  // red dots: taps the app got (debug)
-			.overlay(alignment: .top) {
-				if debugLogging { TapCounter().padding(.top, 4) }
+			Tab("Advanced", systemImage: "gearshape.2") {
+				NavigationStack {
+					Form {
+						learnedDataSection
+						scriptSection
+					}
+					.safeAreaInset(edge: .top, spacing: 0) { learnedApplyBar }
+					.navigationTitle("Advanced")
+				}
 			}
 		}
+		.tint(theme.trail.map(Color.init(rgba:)) ?? trailFallback)  // switches use the glide color
+		.background(TapMarkers(isOn: debugLogging))  // red dots: taps the app got (debug)
+		.overlay(alignment: .top) {
+			if debugLogging { TapCounter().padding(.top, 4) }
+		}
+	}
+	
+	/// Saves app-side edits for the keyboard and posts the change.
+	private func savingAppSettings(_ content: some View) -> some View {
+		content
 		.onChange(of: theme) { theme.save(); SharedSettings.postChange() }
 		.onChange(of: customWords) { SharedSettings.customWords = customWords; SharedSettings.postChange() }
 		.onChange(of: skinTone) { SharedSettings.skinTone = skinTone; SharedSettings.postChange() }
+		.onChange(of: dictionaryLanguage) { SharedSettings.dictionaryLanguage = dictionaryLanguage; SharedSettings.postChange() }
+		.onChange(of: doubleSpacePeriod) { SharedSettings.doubleSpacePeriod = doubleSpacePeriod; SharedSettings.postChange() }
+		.onChange(of: script) { SharedSettings.formatScript = script == Self.bundledScript ? nil : script }
+		.onChange(of: debugLogging) { SharedSettings.debugLogging = debugLogging; SharedSettings.postChange() }
+	}
+	
+	/// Toggles the keyboard can change too, kept in step both ways.
+	private func savingKeyboardSettings(_ content: some View) -> some View {
+		content
 		// Skip saving when the value came from the keyboard: it already has it.
 		.onChange(of: autoPair) {
 			guard autoPair != SharedSettings.autoPair else { return }
 			SharedSettings.autoPair = autoPair; SharedSettings.postChange()
 		}
-		.onChange(of: debugLogging) { SharedSettings.debugLogging = debugLogging; SharedSettings.postChange() }
 		.onChange(of: devRow) {
 			guard devRow != SharedSettings.devRow else { return }
 			SharedSettings.devRow = devRow
@@ -118,9 +113,57 @@ struct ContentView: View {
 			sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 			devRow = SharedSettings.devRow
 		}
-		.onChange(of: doubleSpacePeriod) { SharedSettings.doubleSpacePeriod = doubleSpacePeriod; SharedSettings.postChange() }
-		.onChange(of: script) { SharedSettings.formatScript = script == Self.bundledScript ? nil : script }
 	}
+	
+	private var mainForm: some View {
+		Form {
+			setupSection
+			tryItSection
+			themeSection
+			Section("Typing") {
+				VStack(alignment: .leading) {
+					Text("Key size: \(Int(keySize.wrappedValue * 100))%")
+					Slider(value: keySize, in: 0.9...1.1, step: 0.02)
+					Text("The keyboard's height stays the same, so bigger keys make the suggestion bar slimmer.")
+						.font(.footnote).foregroundStyle(.secondary)
+				}
+				Toggle("\".\" shortcut (double-tap space)", isOn: $doubleSpacePeriod)
+				Toggle("Developer mode (code keys and completions)", isOn: $devRow)
+				Toggle("Auto-close brackets and quotes", isOn: $autoPair)
+				Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)
+			}
+			wordsSection
+			emojiSection
+			Section {
+				Toggle("Debug logging", isOn: $debugLogging)
+				if debugLogging {
+					NavigationLink("View log") { DebugLogView() }
+				}
+			} footer: {
+				Text("Saves the last 2 minutes of key presses, including what you type, for troubleshooting. Turning it off deletes the log.")
+			}
+			Section {
+				Picker("English", selection: $dictionaryLanguage) {
+					ForEach(Self.englishVariants, id: \.code) { Text($0.name).tag($0.code) }
+				}
+			} header: {
+				Text("Dictionary")
+			} footer: {
+				Text("Spelling used for autocorrect and suggestions.")
+			}
+			Section {
+				Text("Glide typing word list: hermitdave/FrequencyWords (OpenSubtitles 2018), CC-BY-SA 4.0. Next-word pairs: Peter Norvig, norvig.com/ngrams.")
+					.font(.footnote)
+					.foregroundStyle(.secondary)
+			}
+		}
+	}
+	
+	private static let englishVariants: [(code: String, name: String)] = [
+		("en_AU", "Australia"), ("en_CA", "Canada"), ("en_IN", "India"), ("en_NZ", "New Zealand"),
+		("en_PH", "Philippines"), ("en_SG", "Singapore"), ("en_ZA", "South Africa"),
+		("en_GB", "United Kingdom"), ("en_US", "United States"),
+	]
 	
 	private var tryItSection: some View {
 		Section("Try it") {
