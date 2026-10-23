@@ -10,33 +10,71 @@ import UIKit
 
 /// The emoji in emoji.txt (made by make-emoji-list.swift from Unicode's emoji-test.txt).
 enum EmojiCatalog {
+	struct Emoji {
+		/// Without a skin tone; `tonable` ones take the chosen tone.
+		let text: String
+		let tonable: Bool
+		/// Unicode's short name, for search ("woman shrugging").
+		let name: String
+		
+		func toned(_ tone: Int) -> String { tonable ? EmojiWords.toned(text, tone) : text }
+	}
+	
 	struct Category {
 		let name: String
 		/// SF Symbol for the category button.
 		let symbol: String
-		/// Emoji without a skin tone; `tonable` ones take the chosen tone.
-		let emoji: [(text: String, tonable: Bool)]
+		let emoji: [Emoji]
 	}
-
+	
 	private static let symbols = [
 		"Smileys & Emotion": "face.smiling", "People & Body": "hand.raised", "Animals & Nature": "pawprint",
 		"Food & Drink": "fork.knife", "Travel & Places": "car", "Activities": "basketball",
 		"Objects": "lightbulb", "Symbols": "heart", "Flags": "flag",
 	]
-
+	
 	static let categories: [Category] = {
 		guard let url = Bundle(for: EmojiPageView.self).url(forResource: "emoji", withExtension: "txt"),
 					let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
-		return text.split(separator: "\n").compactMap { line in
-			let parts = line.split(separator: "\t", maxSplits: 1)
-			guard parts.count == 2 else { return nil }
-			let name = String(parts[0])
-			let emoji = parts[1].split(separator: " ").map { item in
-				item.hasSuffix("~") ? (String(item.dropLast()), true) : (String(item), false)
-			}
-			return Category(name: name, symbol: symbols[name] ?? "circle", emoji: emoji)
+		var categories: [Category] = []
+		var name = ""
+		var emoji: [Emoji] = []
+		func close() {
+			if !emoji.isEmpty { categories.append(Category(name: name, symbol: symbols[name] ?? "circle", emoji: emoji)) }
 		}
+		for line in text.split(separator: "\n") {
+			if line.hasPrefix("# ") {
+				close()
+				name = String(line.dropFirst(2))
+				emoji = []
+				continue
+			}
+			let parts = line.split(separator: "\t", maxSplits: 1)
+			guard parts.count == 2 else { continue }
+			let tonable = parts[0].hasSuffix("~")
+			emoji.append(Emoji(text: String(tonable ? parts[0].dropLast() : parts[0]), tonable: tonable,
+												 name: parts[1].lowercased()))
+		}
+		close()
+		return categories
 	}()
+	
+	/// Emoji for a search: the suggestion words' emoji for the whole query first, then every
+	/// emoji whose name has a word starting with each query word ("sh wo" finds 🤷‍♀️).
+	static func search(_ query: String, tone: Int) -> [String] {
+		let words = query.lowercased().split(whereSeparator: \.isWhitespace)
+		guard !words.isEmpty else { return [] }
+		var results = EmojiWords.emoji(for: query.trimmingCharacters(in: .whitespaces), tone: tone)
+		for category in categories {
+			for emoji in category.emoji {
+				let nameWords = emoji.name.split { !$0.isLetter && !$0.isNumber }
+				guard words.allSatisfy({ word in nameWords.contains { $0.hasPrefix(word) } }) else { continue }
+				let text = emoji.toned(tone)
+				if !results.contains(text) { results.append(text) }
+			}
+		}
+		return results
+	}
 }
 
 final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
@@ -120,8 +158,7 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 
 	private func emoji(at indexPath: IndexPath) -> String {
 		if indexPath.section == 0 { return recents[indexPath.item] }
-		let item = EmojiCatalog.categories[indexPath.section - 1].emoji[indexPath.item]
-		return item.tonable ? EmojiWords.toned(item.text, skinTone) : item.text
+		return EmojiCatalog.categories[indexPath.section - 1].emoji[indexPath.item].toned(skinTone)
 	}
 
 	// MARK: Grid

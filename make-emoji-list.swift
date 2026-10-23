@@ -7,7 +7,8 @@
 // Mac draws (the Mac and iPhone get new emoji in the same releases; judging each emoji alone
 // wrongly dropped old couple sequences), leaves out skin-tone variants, and
 // marks with "~" each emoji whose tones the keyboard can make with EmojiWords.toned.
-// One line per category: name, a tab, then the emoji separated by spaces.
+// A "# Category" line starts each category; then one emoji per line, a tab, and its name
+// (for search).
 
 import CoreText
 import Foundation
@@ -46,7 +47,7 @@ func version(_ line: Substring) -> Double {
 		.flatMap { Double($0.dropFirst()) } ?? 0
 }
 
-var groups: [(name: String, emoji: [(text: String, version: Double)])] = []
+var groups: [(name: String, emoji: [(text: String, version: Double, name: String)])] = []
 var qualified = Set<String>()
 for line in input.split(separator: "\n") {
 	if line.hasPrefix("# group: ") {
@@ -59,7 +60,10 @@ for line in input.split(separator: "\n") {
 	qualified.insert(String(emoji))
 	guard groups.last?.name != "Component",
 				!emoji.unicodeScalars.contains(where: tones.contains) else { continue }
-	groups[groups.count - 1].emoji.append((String(emoji), version(line[hash...])))
+	// The comment is "# 😀 E1.0 grinning face": the name follows the version.
+	let words = line[hash...].split(separator: " ")
+	let name = words.drop { !($0.hasPrefix("E") && Double($0.dropFirst()) != nil) }.dropFirst().joined(separator: " ")
+	groups[groups.count - 1].emoji.append((String(emoji), version(line[hash...]), name))
 }
 
 let all = groups.filter { $0.name != "Component" }.flatMap(\.emoji)
@@ -67,15 +71,15 @@ let newestDrawn = all.filter { drawsAsOneGlyph($0.text) }.map(\.version).max() ?
 var output = ""
 var dropped = 0
 for group in groups where group.name != "Component" {
-	let shown = group.emoji.filter { $0.version <= newestDrawn }.map(\.text)
+	let shown = group.emoji.filter { $0.version <= newestDrawn }
 	dropped += group.emoji.count - shown.count
-	let marked = shown.map { emoji in
+	output += "# " + group.name + "\n"
+	for (emoji, _, name) in shown {
 		let tonable = toned(emoji, tones[0]) != emoji && tones.allSatisfy { qualified.contains(toned(emoji, $0)) }
-		return tonable ? emoji + "~" : emoji
+		output += (tonable ? emoji + "~" : emoji) + "\t" + name + "\n"
 	}
-	output += group.name + "\t" + marked.joined(separator: " ") + "\n"
 }
 let destination = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 	.appendingPathComponent("Trans 🏳️‍⚧️ Keyboard/emoji.txt")
 try output.write(to: destination, atomically: true, encoding: .utf8)
-print("wrote \(output.split(separator: " ").count) emoji in \(groups.count - 1) groups, dropped \(dropped) newer than E\(newestDrawn)")
+print("wrote \(output.split(separator: "\n").count - (groups.count - 1)) emoji in \(groups.count - 1) groups, dropped \(dropped) newer than E\(newestDrawn)")

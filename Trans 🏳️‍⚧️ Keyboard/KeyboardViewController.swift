@@ -49,6 +49,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private let keyPopup = KeyPopupView()
 	private let glideTrail = GlideTrailView()
 	private let emojiPage = EmojiPageView()
+	/// The emoji search typed so far, while the letter keys type into it instead of the text.
+	private var emojiSearch: String?
 	private var keyViews: [KeyView] = []
 	private var keys: [KeySpec] = []
 	private var heightConstraint: NSLayoutConstraint?
@@ -253,6 +255,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
+		emojiSearch = nil
 		if hasFullAccess && !SharedSettings.keyboardHasFullAccess {
 			SharedSettings.keyboardHasFullAccess = true
 			SharedSettings.postKeyboardChange()
@@ -828,7 +831,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			let moved = hypot(point.x - start.x, point.y - start.y)
 			switch keys[active.key].action {
 			case .character(let character)
-				where layer == .letters && moved > Self.glideThreshold
+				where layer == .letters && emojiSearch == nil && moved > Self.glideThreshold
 				&& character.first.map { $0.isASCII && $0.isLetter } == true:
 				active.mode = .glide
 				active.task?.cancel()
@@ -991,6 +994,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private func perform(_ action: KeyAction) {
 		debugLog("key \(action)")
+		if emojiSearch != nil, typeIntoEmojiSearch(action) { return }
 		switch action {
 		case .character(let character):
 			history.begin(character.first.map { $0.isLetter || $0.isNumber } == true ? .letters : .other)
@@ -1200,6 +1204,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func deleteBackward() {
+		if emojiSearch != nil {
+			if emojiSearch?.isEmpty == false { emojiSearch?.removeLast() }
+			showSuggestions([])
+			return
+		}
 		history.begin(.backspace)
 		if let pick = lastPick, textDocumentProxy.documentContextBeforeInput?.hasSuffix(pick.word) == true {
 			// Backspace right after a glide or pick removes the whole word, like the stock keyboard.
@@ -1701,6 +1710,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func showSuggestions(_ words: [String], selected: String? = nil, emoji: [String] = []) {
 		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
 		barShowsPredictions = false
+		// The emoji page has a search field instead of suggestions; searching shows results.
+		if layer == .emoji { return showEmojiSearchField() }
+		if let emojiSearch { return showEmojiSearch(emojiSearch) }
 		if words.isEmpty && devRow {
 			showDevKeys()
 			return
@@ -1819,6 +1831,91 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				divider.heightAnchor.constraint(equalToConstant: 20),
 			])
 		}
+	}
+	
+	// MARK: Emoji search
+	
+	/// The emoji page's bar: a field that starts a search.
+	private func showEmojiSearchField() {
+		shownSuggestions = []
+		var configuration = UIButton.Configuration.plain()
+		configuration.title = "Search Emoji"
+		configuration.image = UIImage(systemName: "magnifyingglass")
+		configuration.imagePadding = 6
+		configuration.baseForegroundColor = (theme.label.map(UIColor.init(rgba:)) ?? .label).withAlphaComponent(0.6)
+		configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+		let button = UIButton(configuration: configuration)
+		button.addAction(UIAction { [weak self] _ in self?.startEmojiSearch() }, for: .touchUpInside)
+		suggestionBar.addArrangedSubview(button)
+	}
+	
+	/// While searching: ✕, the search text, and the first results to tap.
+	private func showEmojiSearch(_ query: String) {
+		let color = theme.label.map(UIColor.init(rgba:)) ?? .label
+		let results = EmojiCatalog.search(query, tone: skinTone)
+		shownSuggestions = results
+		func button(_ configure: (inout UIButton.Configuration) -> Void, action: @escaping () -> Void) -> UIButton {
+			var configuration = UIButton.Configuration.plain()
+			configuration.baseForegroundColor = color
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+			configure(&configuration)
+			let button = UIButton(configuration: configuration)
+			button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+			return button
+		}
+		let close = button({ $0.image = UIImage(systemName: "xmark.circle.fill") }) { [weak self] in self?.endEmojiSearch() }
+		close.tintColor = color.withAlphaComponent(0.5)
+		let field = button({ configuration in
+			configuration.title = query.isEmpty ? "Search Emoji" : query
+			configuration.titleLineBreakMode = .byTruncatingHead
+			configuration.baseForegroundColor = query.isEmpty ? color.withAlphaComponent(0.5) : color
+		}) {}
+		field.contentHorizontalAlignment = .leading
+		let found = UIStackView()
+		found.distribution = .fillEqually
+		for emoji in results.prefix(6) {
+			found.addArrangedSubview(button({ configuration in
+				configuration.title = emoji
+				configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+					var attributes = attributes
+					attributes.font = .systemFont(ofSize: 24)
+					return attributes
+				}
+			}) { [weak self] in self?.typeEmoji(emoji) })
+		}
+		// Empty slots keep the results' width when there are fewer.
+		while found.arrangedSubviews.count < 6 { found.addArrangedSubview(placeholderSlot()) }
+		let row = UIStackView(arrangedSubviews: [close, field, found])
+		row.spacing = 4
+		close.widthAnchor.constraint(equalToConstant: 32).isActive = true
+		field.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.3).isActive = true
+		suggestionBar.addArrangedSubview(row)
+	}
+	
+	/// The letter keys now type the search, with results in the bar.
+	private func startEmojiSearch() {
+		emojiSearch = ""
+		shift = .off
+		switchLayer(.letters)
+		showSuggestions([])
+	}
+	
+	private func endEmojiSearch() {
+		emojiSearch = nil
+		switchLayer(.emoji)
+		showSuggestions([])
+	}
+	
+	/// Keys that edit the search rather than the text. Returns false for the rest (shift, 123).
+	private func typeIntoEmojiSearch(_ action: KeyAction) -> Bool {
+		switch action {
+		case .character(let character): emojiSearch?.append(character.lowercased())
+		case .space: emojiSearch?.append(" ")
+		case .returnKey, .nextKeyboard: endEmojiSearch(); return true
+		default: return false
+		}
+		showSuggestions([])
+		return true
 	}
 	
 	/// Developer keys in the bar, when there is nothing to suggest.
