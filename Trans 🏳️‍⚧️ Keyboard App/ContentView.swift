@@ -1,5 +1,6 @@
 import SwiftUI
 import Playgrounds
+import UniformTypeIdentifiers
 
 @main struct MyApp: App {
 	init() {
@@ -317,6 +318,10 @@ struct ContentView: View {
 			HStack {
 				Button("Apply", action: applyLearnedJSON).disabled(!learnedDirty)
 				Spacer()
+				ShareLink(item: LearnedFile(json: learnedJSON), preview: SharePreview("Learned data.json")) {
+					Label("Share", systemImage: "square.and.arrow.up")
+				}
+				Spacer()
 				Button("Reload from keyboard") { loadLearnedJSON() }
 			}
 			.buttonStyle(.borderless)
@@ -390,6 +395,8 @@ struct ContentView: View {
 		guard !word.isEmpty, !customWords.contains(word) else { return }
 		customWords.append(word)
 		newWord = ""
+		// Saved now, not in onChange, so the JSON field shows the new word.
+		SharedSettings.customWords = customWords
 		if !learnedDirty { loadLearnedJSON() }
 	}
 	
@@ -522,6 +529,19 @@ enum TestReturnKey: String, CaseIterable {
 		case .search: .search
 		case .next: .next
 		case .continue: .continue
+		}
+	}
+}
+
+/// The learned-data JSON as a file to share or save.
+struct LearnedFile: Transferable {
+	let json: String
+	
+	static var transferRepresentation: some TransferRepresentation {
+		FileRepresentation(exportedContentType: .json) { file in
+			let url = FileManager.default.temporaryDirectory.appendingPathComponent("Learned data.json")
+			try Data(file.json.utf8).write(to: url)
+			return SentTransferredFile(url)
 		}
 	}
 }

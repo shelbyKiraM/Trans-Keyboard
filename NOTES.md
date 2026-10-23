@@ -113,6 +113,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Settings live in App Group defaults; the app posts a Darwin notification and the keyboard's `reloadSettings` re-reads everything live (including learned data).
 - Key colors: glass or flat style, letter/special key colors and borders, glide trail color, accent color (default #9370DB) for the picked option in held-key popups.
 - Emoji section (below Add a word, above JSON): skin tone picker, 6 tones of 🤷‍♀️. `EmojiWords.swift` also built into app target.
+- JSON field Share button exports `Learned data.json` (`LearnedFile` Transferable). Add a word saves first, then reloads JSON.
 - Toggles: developer mode, auto-close, side panels in portrait, debug logging.
 - Learned data: one JSON editor (`LearnedData.json` property: pretty, sorted, no slash escaping) with customWords, learnedWords, learnedPairs, missedWords, keyAim. Applies when the field loses focus or with an Apply button pinned to the top while the editor is on screen and dirty. "Reload from keyboard" re-reads it. The old custom-words list is hidden; "Add a word" stays.
 - KeyAim picture: Canvas with gray key outlines and accent-colored learned targets.
