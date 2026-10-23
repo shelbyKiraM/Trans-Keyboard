@@ -48,6 +48,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private let alternatesView = AlternatesView()
 	private let keyPopup = KeyPopupView()
 	private let glideTrail = GlideTrailView()
+	private let emojiPage = EmojiPageView()
 	private var keyViews: [KeyView] = []
 	private var keys: [KeySpec] = []
 	private var heightConstraint: NSLayoutConstraint?
@@ -151,6 +152,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			self?.handle(phase, touches, event)
 		}
 		glassContainer.contentView.addSubview(touchSurface)
+		// Above the touch surface, which it lets through outside its grid and category strip.
+		emojiPage.isHidden = true
+		emojiPage.onPick = { [weak self] emoji in self?.typeEmoji(emoji) }
+		glassContainer.contentView.addSubview(emojiPage)
 		alternatesView.isHidden = true
 		glideTrail.frame = view.bounds
 		glideTrail.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -305,6 +310,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		sidePanels = wantsSidePanels
 		skinTone = SharedSettings.skinTone
+		emojiPage.skinTone = skinTone
 		debugLogging = SharedSettings.debugLogging
 		// Also live, so edits in the app's Learned data field aren't overwritten by old copies.
 		learnedPairs = SharedSettings.learnedPairs
@@ -388,6 +394,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// The surface also covers the bar: bar taps are handled here like key taps
 		// (see handleBarTouch), not by the buttons themselves.
 		touchSurface.frame = view.bounds
+		emojiPage.frame = view.bounds
+		let emojiOffset = keysTop - KeyboardLayout.keysTop
+		emojiPage.gridFrame = viewRect(KeyboardLayout.emojiGridFrame.offsetBy(dx: 0, dy: emojiOffset))
+		emojiPage.categoryFrame = viewRect(KeyboardLayout.emojiCategoryFrame.offsetBy(dx: 0, dy: emojiOffset))
 		let radius = 9 * min(scale.x, scale.y) * 3
 		for (index, key) in keys.enumerated() {
 			keyViews[index].frame = viewRect(key.frame)
@@ -501,8 +511,27 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		for (index, keyView) in keyViews.enumerated() {
 			keyView.isHidden = index >= keys.count
 		}
+		let showsEmoji = layer == .emoji
+		if showsEmoji && emojiPage.isHidden {
+			emojiPage.skinTone = skinTone
+			emojiPage.recents = SharedSettings.recentEmoji
+			emojiPage.showStart()
+		}
+		emojiPage.isHidden = !showsEmoji
 		applyAppearance()
 		view.setNeedsLayout()
+	}
+	
+	/// Types an emoji from the emoji page and puts it first in recents.
+	private func typeEmoji(_ emoji: String) {
+		debugLog("emoji page \(emoji)")
+		history.begin(.other)
+		history.insert(emoji)
+		lastPick = nil
+		pendingCorrection = nil
+		let recents = Array(([emoji] + SharedSettings.recentEmoji.filter { $0 != emoji }).prefix(40))
+		if hasFullAccess { SharedSettings.recentEmoji = recents }
+		showPredictions()
 	}
 	
 	private func applyAppearance() {
@@ -510,6 +539,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		overrideUserInterfaceStyle = dark ? .dark : .unspecified
 		
 		let labelColor = theme.label.map(UIColor.init(rgba:)) ?? .label
+		emojiPage.labelColor = labelColor
 		for (index, key) in keys.enumerated() {
 			let tint = (key.isSpecial ? theme.specialKey : theme.letterKey).map(UIColor.init(rgba:))
 			keyViews[index].configure(style: theme.glass, tint: tint,
@@ -1047,7 +1077,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .tool(let tool):
 			run(tool)
 		case .nextKeyboard:
-			advanceToNextInputMode()
+			switchLayer(.emoji)
 			return
 		case .backspace, .globe:
 			return

@@ -13,6 +13,8 @@ enum KeyboardLayer {
 	case letters, numbers, symbols, tools
 	/// Phone-style digit pad, opened for number fields (iOS keeps its own keyboard for number pads).
 	case numpad
+	/// Our own emoji grid (keyboards can't open the Emoji keyboard); only ABC and ⌫ are keys.
+	case emoji
 }
 
 /// What the focused field is for. URL and email fields get a few keys of their own.
@@ -41,7 +43,7 @@ enum KeyAction: Equatable {
 	case space
 	case returnKey
 	case globe
-	/// Switches to the next keyboard in the list, usually Emoji.
+	/// Opens the emoji page.
 	case nextKeyboard
 	case layer(KeyboardLayer)
 	case tool(Tool)
@@ -84,6 +86,12 @@ enum KeyboardLayout {
 	
 	private static let rowTops: [CGFloat] = [153, 321, 489, 657]
 	private static let keyHeight: CGFloat = 134
+	
+	/// The emoji page's grid over the top three rows, and its category buttons between ABC
+	/// and ⌫, before the `top` offset.
+	static let emojiGridFrame = CGRect(x: 0, y: rowTops[0], width: designSize.width,
+																		 height: rowTops[2] + keyHeight - rowTops[0])
+	static let emojiCategoryFrame = CGRect(x: 228, y: rowTops[3], width: 904, height: keyHeight)
 	private static let keyWidth: CGFloat = 112
 	private static let sideKeyWidth: CGFloat = 150
 	
@@ -130,9 +138,12 @@ enum KeyboardLayout {
 	private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind,
 															 toolsKey: Bool) -> [KeySpec] {
 		if layer == .numpad { return numpadKeys }
+		if layer == .emoji {
+			return [key(.layer(.letters), x: 20, width: 190, row: 3), key(.backspace, x: 1150, width: sideKeyWidth, row: 3)]
+		}
 		var keys: [KeySpec] = []
 		switch layer {
-		case .numpad:
+		case .numpad, .emoji:
 			break
 		case .letters:
 			keys += row("qwertyuiop", x: 19, row: 0)

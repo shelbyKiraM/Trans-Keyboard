@@ -85,6 +85,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "sidePanelsInPortrait") }
 	}
 	
+	/// Emoji typed from the keyboard's emoji page, most recent first. Written with Full Access.
+	static var recentEmoji: [String] {
+		get { defaults?.stringArray(forKey: "recentEmoji") ?? [] }
+		set { defaults?.set(newValue, forKey: "recentEmoji") }
+	}
+	
 	/// Skin tone for suggested people and hand emoji: 0 none (yellow), 1 lightest … 5 darkest.
 	static var skinTone: Int {
 		get { defaults?.integer(forKey: "skinTone") ?? 0 }
