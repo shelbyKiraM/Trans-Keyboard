@@ -1557,7 +1557,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Inserts a text replacement's phrase. With auto-close on, openers it ends with get their
 	/// closers after the cursor: "document.querySelector('" → "document.querySelector('|')".
+	/// A phrase starting with punctuation ("xv" → "‽!‽!!") attaches to the word before it,
+	/// dropping the space between, as typed punctuation does after a pick.
 	private func insertPhrase(_ phrase: String) {
+		let before = textDocumentProxy.documentContextBeforeInput ?? ""
+		if phrase.first?.isPunctuation == true, before.last == " ",
+			 before.dropLast().last.map({ !$0.isWhitespace }) == true {
+			history.deleteBackward()
+		}
 		history.insert(phrase)
 		guard autoPair else { return }
 		var closers = ""
