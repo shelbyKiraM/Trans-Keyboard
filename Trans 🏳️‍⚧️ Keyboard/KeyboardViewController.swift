@@ -704,6 +704,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Touches that began on the suggestion bar, and the bar button under each.
 	private var barTouches: [ObjectIdentifier: UIButton?] = [:]
+	/// Bar touches that started on the scrolling emoji results: the row and the last x.
+	private var barDrags: [ObjectIdentifier: (row: EmojiResultsRow, lastX: CGFloat, moved: CGFloat)] = [:]
 	
 	/// Bar taps go through the touch surface like key taps (experiment: the bar's own buttons
 	/// sometimes got no touches). A touch that starts on the bar presses the button under it
@@ -714,16 +716,28 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			guard point.y < suggestionBar.frame.maxY else { return false }
 			let button = barButton(at: point)
 			barTouches[id] = button
+			var ancestor = button?.superview
+			while let view = ancestor, !(view is EmojiResultsRow) { ancestor = view.superview }
+			if let row = ancestor as? EmojiResultsRow { barDrags[id] = (row, point.x, 0) }
 			debugLog("bar down \(button?.configuration?.title ?? "-")")
 			return true
 		}
 		guard let button = barTouches[id] else { return false }
+		// Sliding along the emoji results scrolls them; a slide is not a tap.
+		let x = touch.location(in: view).x
+		if var drag = barDrags[id] {
+			drag.row.scroll(by: drag.lastX - x)
+			drag.moved += abs(x - drag.lastX)
+			drag.lastX = x
+			barDrags[id] = drag
+		}
 		switch phase {
 		case .ended:
 			barTouches[id] = nil
-			button?.sendActions(for: .touchUpInside)
+			if (barDrags.removeValue(forKey: id)?.moved ?? 0) < 10 { button?.sendActions(for: .touchUpInside) }
 		case .cancelled:
 			barTouches[id] = nil
+			barDrags[id] = nil
 		default:
 			break
 		}
@@ -733,6 +747,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func barButton(at point: CGPoint) -> UIButton? {
 		var found: UIButton?
 		func walk(_ candidate: UIView) {
+			// Scrolled-away results sit outside their clipping row: skip them.
+			if candidate.clipsToBounds, !candidate.convert(candidate.bounds, to: view).contains(point) { return }
 			if let button = candidate as? UIButton,
 				 button.convert(button.bounds, to: view).contains(point) { found = button }
 			candidate.subviews.forEach(walk)
@@ -1892,20 +1908,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.baseForegroundColor = query.isEmpty ? color.withAlphaComponent(0.5) : color
 		}) {}
 		field.contentHorizontalAlignment = .leading
-		let found = UIStackView()
-		found.distribution = .fillEqually
-		for emoji in results.prefix(6) {
-			found.addArrangedSubview(button({ configuration in
+		let found = EmojiResultsRow(buttons: results.prefix(60).map { emoji in
+			button({ configuration in
 				configuration.title = emoji
 				configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 					var attributes = attributes
 					attributes.font = .systemFont(ofSize: 24)
 					return attributes
 				}
-			}) { [weak self] in self?.typeEmoji(emoji) })
-		}
-		// Empty slots keep the results' width when there are fewer.
-		while found.arrangedSubviews.count < 6 { found.addArrangedSubview(placeholderSlot()) }
+			}) { [weak self] in self?.typeEmoji(emoji) }
+		})
 		let row = UIStackView(arrangedSubviews: [close, field, found])
 		row.spacing = 4
 		close.widthAnchor.constraint(equalToConstant: 32).isActive = true
@@ -2535,5 +2547,51 @@ extension StringProtocol {
 private extension UIColor {
 	convenience init(rgba: KeyboardTheme.RGBA) {
 		self.init(red: rgba.red, green: rgba.green, blue: rgba.blue, alpha: rgba.alpha)
+	}
+}
+
+/// Emoji search results in a sideways-scrolling row. The keyboard's touch surface drives it
+/// (see handleBarTouch), and the edges fade where more results are hidden.
+final class EmojiResultsRow: UIView {
+	private let scrollView = UIScrollView()
+	private let stack = UIStackView()
+	private let fade = CAGradientLayer()
+	private static let itemWidth: CGFloat = 40
+	
+	init(buttons: [UIButton]) {
+		super.init(frame: .zero)
+		clipsToBounds = true
+		scrollView.isScrollEnabled = false
+		scrollView.clipsToBounds = true
+		stack.distribution = .fillEqually
+		buttons.forEach(stack.addArrangedSubview)
+		scrollView.addSubview(stack)
+		addSubview(scrollView)
+		fade.startPoint = CGPoint(x: 0, y: 0.5)
+		fade.endPoint = CGPoint(x: 1, y: 0.5)
+		layer.mask = fade
+	}
+	
+	required init?(coder: NSCoder) { fatalError() }
+	
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		scrollView.frame = bounds
+		stack.frame = CGRect(x: 0, y: 0, width: CGFloat(stack.arrangedSubviews.count) * Self.itemWidth, height: bounds.height)
+		scrollView.contentSize = stack.frame.size
+		scroll(by: 0)
+	}
+	
+	func scroll(by dx: CGFloat) {
+		let maxX = max(0, scrollView.contentSize.width - bounds.width)
+		scrollView.contentOffset.x = min(max(0, scrollView.contentOffset.x + dx), maxX)
+		let left = scrollView.contentOffset.x > 0.5
+		let right = scrollView.contentOffset.x < maxX - 0.5
+		CATransaction.begin()
+		CATransaction.setDisableActions(true)
+		fade.frame = bounds
+		fade.colors = [left ? UIColor.clear : .black, UIColor.black, .black, right ? .clear : .black].map(\.cgColor)
+		fade.locations = [0, 0.15, 0.82, 1]
+		CATransaction.commit()
 	}
 }
