@@ -1,0 +1,143 @@
+# Project notes
+
+What keyboard does, how built, why things are as they are. Read table of contents first, jump only to needed section.
+
+## Contents
+
+| Section | Read it when you need |
+|---|---|
+| [1. Overview](#1-overview) | What project is, who for |
+| [2. Files](#2-files) | Which file owns what |
+| [3. Build, install, debug](#3-build-install-debug) | Commands, device ID, logs |
+| [4. Layout system](#4-layout-system) | Key frames, design space, layers, bottom row, side panels, numpad |
+| [5. Field types](#5-field-types) | URL/email/number fields, return key titles |
+| [6. Suggestion bar](#6-suggestion-bar) | Slots, bold pick, long words, dev bar, emoji |
+| [7. Typing logic](#7-typing-logic) | Glide, autocorrect, capitalization, learning, undo |
+| [8. Settings and the app](#8-settings-and-the-app) | App Group, live reload, colors, learned-data JSON |
+| [9. iOS quirks and fixes](#9-ios-quirks-and-fixes) | Dropped taps, height, layering, keyboards we never get |
+| [10. Style and preferences](#10-style-and-preferences) | Code style, Gboard-like behavior, commit rules |
+| [11. History](#11-history) | What added when |
+| [12. Open items](#12-open-items) | Known gaps |
+
+## 1. Overview
+
+- Custom iOS keyboard extension "Trans 🏳️‍⚧️" + container app ("Trans 🏳️‍⚧️ Keyboard") for setup/settings.
+- Personal project: only for Shelby's iPhone (iPhone 16 Pro Max, iOS 27.2). Not for release, so debug code stays (gated by app's Debug logging switch).
+- Liquid Glass keys (or Flat style), glide typing, Gboard-style suggestions, developer mode for code, tools page, landscape side panels.
+
+## 2. Files
+
+Keyboard extension, `Trans 🏳️‍⚧️ Keyboard/`:
+
+- `KeyboardLayout.swift`: every key frame. `KeySpec`, `KeyboardLayer` (letters, numbers, symbols, tools, numpad), `Tool`, `FieldKind`, `keys(for:showsGlobe:field:sidePanels:top:)`, `sidePanelKeys`, `numpadKeys`, `devKeys`, `domainEndings`, held-key alternates.
+- `KeyboardViewController.swift` (~2300 lines). MARK sections: Keys (~462), Touches (~640), Actions (~953), Vocabulary (~1278), Glide typing (~1597), Space-bar cursor (~1868), Views (~2009: suggestion bar, popups, `AlternatesView`, `SizingInputView`).
+- `SharedSettings.swift`: App Group defaults, `KeyboardTheme` (colors incl. accent), `LearnedData` (Codable JSON of learned state).
+- `GlideDecoder.swift`: glide path → word candidates.
+- `TouchModel.swift`: per-key tap aim (learned offsets).
+- `NextWordPredictor.swift` + `bigrams.txt`: next-word predictions.
+- `words.txt`: lexicon. `CodeWords.swift`: JS/DOM completions for developer mode.
+- `EmojiWords.swift`: word → emoji map for emoji suggestions.
+- `EditHistory.swift`: keyboard's own undo/redo.
+- `ScriptRunner.swift` + `format.js`: Format tool (JavaScriptCore runs user-editable script).
+
+Container app, `Trans 🏳️‍⚧️ Keyboard App/`:
+
+- `ContentView.swift`: all settings UI, Try it field, key colors, learned-data JSON editor, KeyAim picture.
+- `TapMarkers.swift`: debug tap dots + tap counter.
+
+Root: `CLAUDE.md` (hard tabs), `MyApp-Info.plist`, `MyApp.entitlements`, Xcode project.
+
+## 3. Build, install, debug
+
+- Bundle IDs reuse `com.testproject.UnwatchedUITests` (+ `.keyboard`). App Group `group.com.testproject.UnwatchedUITests`.
+- Always build Release (Debug too slow for glide):
+
+```
+xcodebuild -project "Trans 🏳️‍⚧️ Keyboard.xcodeproj" -scheme "Trans 🏳️‍⚧️ Keyboard App" -configuration Release -destination 'generic/platform=iOS' -derivedDataPath <dd> -allowProvisioningUpdates build
+xcrun devicectl device install app --device 00008140-000A501C3A38801C "<dd>/Build/Products/Release-iphoneos/Trans 🏳️‍⚧️ Keyboard App.app"
+```
+
+- Install relaunches app; Shelby tests in Try it field.
+- Debug log: written only while app's Debug logging switch on (off by default; turning off deletes log, keeps last 2 minutes). File: App Group `Library/debug.log`. Fetch:
+
+```
+xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-type appGroupDataContainer --domain-identifier group.com.testproject.UnwatchedUITests --source Library/debug.log --destination <file>
+```
+
+- Live syslog via pymobiledevice3 broken on iOS 27.2.
+
+## 4. Layout system
+
+- Design space ~1320 × 813 units; frames scale to real view. Helpers: `designMinX`, `designMaxX`, `viewRect()`, `designPoint()`, `viewPoint()`.
+- `top` offsets every row (key-size setting). Suggestion bar on every page so keys keep one height.
+- Bottom row (letters): 123 | emoji | (globe) | space | extras (`/` or `@`) | tools | `.` | return.
+  - Space ends at 763 − 130 × extras; tools key x 781 w 112; `.` at 911 w 112; return at 1041 w 260.
+  - `.` uses special-key color (`specialTint`). Held `.` offers `domainEndings` (.com default) on URL/email fields, else `dotAlternates` with `?` default.
+  - Side panels shown → tools key gone, space extends to 893 (panels hold every tool).
+- Tools page: tools key there returns to letters. Row 2: 7 keys pitch 137.4 (line start/end, dev keys, auto-pair, side panels, open app, dismiss).
+- Side panels (`sidePanelWidth` 300) at x < 0 and x > 1320 in design space. Shown when view wider than 600 pt (landscape) or "side panels in portrait" setting on.
+  - Left, 2 columns: undo/redo, cut/copy, paste/format, tab (special color)/side-panels toggle.
+  - Right, 3 columns: dev keys, auto-pair, open app / line start, up, line end / left, down, right; dismiss across row 3.
+- Numpad layer: Apple-style digits. Left column (x 20 w 190): + - , ABC. Digits 3 columns (x 228, pitch 294, w 276). Bottom: `.` 0 ⌫. Right column (x 1110): tools, space, tall return. Opens automatically for number fields we receive, not from 123 key (Shelby's choice).
+
+## 5. Field types
+
+- `FieldKind { text, url, email, social }` from `textDocumentProxy.keyboardType`; `updateFieldKind()` runs in viewWillAppear + textDidChange.
+- URL: `/` key, held `.` gives .com .org .net .cat .edu .io .dev .gay. Email: `@`, domain endings too. Social (Twitter type): `@`.
+- Number types received → numpad layer.
+- Return key shows capitalized title from `returnKeyType` ("Send", "Go", "Search", ...).
+- App's Try it field has Field type + Return key pickers covering every `UIKeyboardType` and return type; refocuses on change, autocapitalization off for URL, email, web search.
+
+## 6. Suggestion bar
+
+- Gboard style: three slots max 33% each, faint dividers, typed word left, picked word middle. Picked word bold, no capsule.
+- Tapping suggestion → next-word predictions (no space added, Gboard behavior).
+- Words over 14 chars: 13 pt, 2 lines, centered; zero-width space before `@` so emails wrap there.
+- Notices (toggle states etc.) show in bar; old toast gone.
+- Developer mode bar: `devKeys` = `` \t ( => { } [ ] < > : , ` | ~ ``. Turning dev mode off in an empty field brings word predictions back (`showStartPredictionsIfAtWordStart`).
+- Emoji: `EmojiWords.emoji(for:)` puts the word's emoji in the last slot (`withEmoji`); tapping it inserts it after the word ("love ❤️ "). No emoji once one already follows the word, and none in dev row or when a word was picked.
+- Text replacement phrases are suggested while typing their shortcut.
+
+## 7. Typing logic
+
+- Glide: `GlideDecoder` builds without waiting for the supplementary lexicon (iOS sometimes never returns it, e.g. Discord). Glided words attach to symbols without a space; a glide finishes the tapped word before it.
+- Autocorrect on space (off in developer mode); contractions; text replacements; contact names.
+- Capitalization: `capitalizedFirst` and `cased` handle sentence starts; `isWebAddress` keeps `http://` / `https://` and replacements like "sw" → `https://swo.re/` lowercase, and keeps caps lock off for URLs.
+- Learning: `learnedWords` (with a lowercased mirror `learnedWordsLowercased` for lookup), `learnedPairs`, `missedWords` (glide results the user corrected; ranked down a little, each real use removes one miss), `keyAim` (TouchModel offsets). Words with a capital after the first letter (addEventListener) keep their case.
+- Auto-close pairs (brackets, quotes) with step-over, empty-pair backspace, and wrapping a selection.
+- Undo/redo: `EditHistory` records the keyboard's own edits; history clears when text changes outside the keyboard.
+- Space-bar cursor: 2D drag with edge repeat; double-space period. Up/down guess line wrapping at ~40 characters.
+
+## 8. Settings and the app
+
+- Settings live in App Group defaults; the app posts a Darwin notification and the keyboard's `reloadSettings` re-reads everything live (including learned data).
+- Key colors: glass or flat style, letter/special key colors and borders, glide trail color, accent color (default #9370DB) for the picked option in held-key popups.
+- Toggles: developer mode, auto-close, side panels in portrait, debug logging.
+- Learned data: one JSON editor (`LearnedData.json` property: pretty, sorted, no slash escaping) with customWords, learnedWords, learnedPairs, missedWords, keyAim. Applies when the field loses focus or with an Apply button pinned to the top while the editor is on screen and dirty. "Reload from keyboard" re-reads it. The old custom-words list is hidden; "Add a word" stays.
+- KeyAim picture: Canvas with gray key outlines and accent-colored learned targets.
+
+## 9. iOS quirks and fixes
+
+- Dropped taps: iOS silently drops a still tap where the keyboard draws nothing. Fix: touch surface with a 1% black fill. Never make keyboard areas fully clear. A background color on the UIInputView root did not work.
+- Height: iOS keeps 224 pt until the view holds a subview laid out with Auto Layout constraints. `requestHeightAgain()` adds an invisible constrained "heightNudge" view in viewDidAppear (and 0.2 s later); 271 pt then sticks.
+- Layering (old keyboard visible through ours): fixed by `SizingInputView(frame: .zero, inputViewStyle: .keyboard)`, which gives the system backdrop.
+- iOS always uses Apple's keyboard for numberPad, decimalPad, phonePad and namePhonePad; third-party keyboards never appear there. Our numpad only shows for number-ish fields that still reach us.
+
+## 10. Style and preferences
+
+- Hard tabs in all source (`CLAUDE.md`). Match surrounding comment density and naming.
+- Default new behavior to Gboard where it differs from Apple. Shelby often sends Gboard recordings as reference; check for the G logo.
+- Commit to `master`, exclude `*xcuserdata*`, one commit per feature, messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+## 11. History
+
+- 2026-10-18: initial keyboard (glass keys, glide, suggestions, tools page, settings app); developer mode, auto-close, emoji suggestions, text replacement suggestions, undo/redo, line-wrap guessing, debug logging switch, height fix, dropped-tap fix.
+- 2026-10-20: target + folder renames; suggestion area restored.
+- 2026-10-21: suggestion bar every page; tools key, field-type keys, numpad; landscape side panels; suggestion bar polish; keyboard input view style; accent color; learned data as JSON; tools key hidden with side panels.
+- 2026-10-22: hard-tab indentation fix.
+
+## 12. Open items
+
+- Old lowercase learned entries (like "addeventlistener") must be deleted by hand in JSON.
+- Intermediate 2026-10-21 commits may not build alone; only final state built.
+- Next: emoji work.
