@@ -27,6 +27,7 @@ struct ContentView: View {
 	@State private var devRow = SharedSettings.devRow
 	@State private var autoPair = SharedSettings.autoPair
 	@State private var sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
+	@State private var skinTone = SharedSettings.skinTone
 	@State private var debugLogging = SharedSettings.debugLogging
 	@State private var script = SharedSettings.formatScript ?? ContentView.bundledScript
 	@State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
@@ -66,6 +67,7 @@ struct ContentView: View {
 					Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)
 				}
 				wordsSection
+				emojiSection
 				learnedDataSection
 				scriptSection
 				Section {
@@ -92,6 +94,7 @@ struct ContentView: View {
 		}
 		.onChange(of: theme) { theme.save(); SharedSettings.postChange() }
 		.onChange(of: customWords) { SharedSettings.customWords = customWords; SharedSettings.postChange() }
+		.onChange(of: skinTone) { SharedSettings.skinTone = skinTone; SharedSettings.postChange() }
 		// Skip saving when the value came from the keyboard: it already has it.
 		.onChange(of: autoPair) {
 			guard autoPair != SharedSettings.autoPair else { return }
@@ -388,6 +391,34 @@ struct ContentView: View {
 		customWords.append(word)
 		newWord = ""
 		if !learnedDirty { loadLearnedJSON() }
+	}
+	
+	private static let skinToneNames = ["No skin tone", "Light", "Medium-light", "Medium", "Medium-dark", "Dark"]
+	
+	/// The skin tone the keyboard gives suggested people and hand emoji.
+	private var emojiSection: some View {
+		let accent = Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent)
+		return Section {
+			HStack(spacing: 4) {
+				ForEach(0...5, id: \.self) { tone in
+					let shape = RoundedRectangle(cornerRadius: 10)
+					Button { skinTone = tone } label: {
+						Text(EmojiWords.toned("🤷‍♀️", tone))
+							.font(.system(size: 30))
+							.frame(maxWidth: .infinity, minHeight: 48)
+							.background(shape.fill(tone == skinTone ? accent.opacity(0.3) : .clear))
+							.overlay(shape.stroke(tone == skinTone ? accent : .clear, lineWidth: 2))
+					}
+					.buttonStyle(.plain)
+					.accessibilityLabel(Self.skinToneNames[tone])
+					.accessibilityAddTraits(tone == skinTone ? .isSelected : [])
+				}
+			}
+		} header: {
+			Text("Emoji")
+		} footer: {
+			Text("Skin tone for people and hands in emoji suggestions. Typing a word like idk suggests its emoji: tapping one replaces the word, or after a space adds it after the word.")
+		}
 	}
 	
 	// MARK: Format script

@@ -61,6 +61,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var autoPair = false
 	/// The side panels in portrait too (the tools page's panel key, or the app's switch).
 	private var sidePanelsInPortrait = false
+	private var skinTone = 0
 	/// The keyboard's own edits, for the undo and redo keys.
 	private lazy var history = EditHistory { [unowned self] in textDocumentProxy }
 	/// Where the finger was when an alternates popup opened; small moves keep the preselection.
@@ -303,6 +304,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		autoPair = SharedSettings.autoPair
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		sidePanels = wantsSidePanels
+		skinTone = SharedSettings.skinTone
 		debugLogging = SharedSettings.debugLogging
 		// Also live, so edits in the app's Learned data field aren't overwritten by old copies.
 		learnedPairs = SharedSettings.learnedPairs
@@ -1457,8 +1459,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let previous = sentenceStart ? nil : word ?? wordsBeforeCaret.last
 		let words = predictor.predict(after: previous, learned: learnedPairs)
 			.map { shift == .off ? $0 : $0.capitalizedFirst }
-		// No emoji once one follows the word already.
-		showSuggestions(before.last?.isLetter == true ? withEmoji(words, for: previous) : words)
+		// The previous word's emoji stay up after its space; none once one follows the word.
+		showSuggestions(words, emoji: before.last?.isLetter == true ? emoji(for: previous) : [])
 		barShowsPredictions = true
 	}
 	
@@ -1566,14 +1568,17 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		var unique: [String] = []
 		for candidate in others where candidate != word && !unique.contains(candidate) { unique.append(candidate) }
-		if !devRow, picked == nil, let emoji = EmojiWords.emoji(for: word) { unique = Array(unique.prefix(1)) + [emoji] }
-		showSuggestions(unique.isEmpty ? [] : [typed] + unique.prefix(2), selected: picked)
+		// The word's emoji (or its fix's) take the last slot.
+		var emoji = self.emoji(for: word)
+		if emoji.isEmpty { emoji = self.emoji(for: picked) }
+		if unique.isEmpty && emoji.isEmpty { return showSuggestions([]) }
+		showSuggestions([typed] + unique.prefix(emoji.isEmpty ? 2 : 1), selected: picked, emoji: emoji)
 	}
 	
-	/// Puts the word's emoji, if it has one, in the last of the three slots.
-	private func withEmoji(_ words: [String], for word: String?) -> [String] {
-		guard let word, let emoji = EmojiWords.emoji(for: word) else { return words }
-		return Array(words.prefix(2)) + [emoji]
+	/// Emoji for a word, in the chosen skin tone. None in code mode.
+	private func emoji(for word: String?) -> [String] {
+		guard !devRow, let word else { return [] }
+		return Array(EmojiWords.emoji(for: word, tone: skinTone).prefix(3))
 	}
 	
 	/// Spelling guesses for a misspelled word, completions otherwise. Custom words count as spelled right.
@@ -1653,16 +1658,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 	}
 	
-	/// Shows up to 3 words. A `selected` word goes in the middle on a glass capsule, like the
-	/// stock keyboard's current pick.
-	private func showSuggestions(_ words: [String], selected: String? = nil) {
+	/// Shows up to 3 words. A `selected` word goes in the middle in bold, like the stock
+	/// keyboard's current pick. `emoji` share the last slot, leaving two for words.
+	private func showSuggestions(_ words: [String], selected: String? = nil, emoji: [String] = []) {
 		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
 		barShowsPredictions = false
 		if words.isEmpty && devRow {
 			showDevKeys()
 			return
 		}
-		var ordered = Array(words.prefix(3))
+		var ordered = Array(words.prefix(emoji.isEmpty ? 3 : 2))
 		if !devRow && atSentenceStart {
 			// The first word of a sentence or paragraph is offered capitalized.
 			ordered = ordered.map { $0.capitalizedFirst }
@@ -1671,7 +1676,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			let pick = ordered.remove(at: index)
 			ordered.insert(pick, at: min(1, ordered.count))
 		}
-		shownSuggestions = ordered
+		shownSuggestions = ordered + emoji
 		let color = theme.label.map(UIColor.init(rgba:)) ?? .label
 		for word in ordered {
 			let isSelected = word.caseInsensitiveCompare(selected ?? "") == .orderedSame
@@ -1714,11 +1719,55 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			suggestionBar.addArrangedSubview(slot)
 		}
 		// Always three equal slots (a third of the width each); one word sits in the middle.
-		if ordered.count == 1 { suggestionBar.insertArrangedSubview(placeholderSlot(), at: 0) }
-		if (1...2).contains(ordered.count) { suggestionBar.addArrangedSubview(placeholderSlot()) }
-		
-		// Hairline dividers between words, hidden next to the pick and empty slots, like Apple's.
-		let slots = suggestionBar.arrangedSubviews
+		if emoji.isEmpty {
+			if ordered.count == 1 { suggestionBar.insertArrangedSubview(placeholderSlot(), at: 0) }
+			if (1...2).contains(ordered.count) { suggestionBar.addArrangedSubview(placeholderSlot()) }
+		} else {
+			while suggestionBar.arrangedSubviews.count < 2 { suggestionBar.addArrangedSubview(placeholderSlot()) }
+			suggestionBar.addArrangedSubview(emojiSlot(emoji, color: color))
+		}
+		addDividers(to: suggestionBar, color: color)
+	}
+	
+	/// Up to three emoji side by side in one slot, like the stock keyboard.
+	private func emojiSlot(_ emoji: [String], color: UIColor) -> UIView {
+		let row = UIStackView()
+		row.distribution = .fillEqually
+		row.spacing = suggestionBar.spacing
+		for character in emoji {
+			var configuration = UIButton.Configuration.plain()
+			configuration.title = character
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+				var attributes = attributes
+				attributes.font = .systemFont(ofSize: 24)
+				return attributes
+			}
+			let button = UIButton(configuration: configuration)
+			button.contentVerticalAlignment = .center
+			button.addAction(UIAction { [weak self] action in
+				self?.pulse(action.sender as? UIView)
+				self?.acceptEmoji(character)
+			}, for: .touchUpInside)
+			// Wrapped like a word slot, so the tap pulse and dividers work the same.
+			let cell = UIView()
+			button.translatesAutoresizingMaskIntoConstraints = false
+			cell.addSubview(button)
+			NSLayoutConstraint.activate([
+				button.leadingAnchor.constraint(equalTo: cell.leadingAnchor),
+				button.trailingAnchor.constraint(equalTo: cell.trailingAnchor),
+				button.topAnchor.constraint(equalTo: cell.topAnchor),
+				button.bottomAnchor.constraint(equalTo: cell.bottomAnchor),
+			])
+			row.addArrangedSubview(cell)
+		}
+		addDividers(to: row, color: color)
+		return row
+	}
+	
+	/// Hairline dividers between slots, hidden next to the pick and empty slots, like Apple's.
+	private func addDividers(to stack: UIStackView, color: UIColor) {
+		let slots = stack.arrangedSubviews
 		for index in slots.indices.dropFirst() where slots[index - 1].tag == 0 && slots[index].tag == 0 {
 			let divider = UIView()
 			divider.backgroundColor = color.withAlphaComponent(0.2)
@@ -1726,7 +1775,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			divider.translatesAutoresizingMaskIntoConstraints = false
 			slots[index].addSubview(divider)
 			NSLayoutConstraint.activate([
-				divider.centerXAnchor.constraint(equalTo: slots[index].leadingAnchor, constant: -suggestionBar.spacing / 2),
+				divider.centerXAnchor.constraint(equalTo: slots[index].leadingAnchor, constant: -stack.spacing / 2),
 				divider.centerYAnchor.constraint(equalTo: slots[index].centerYAnchor, constant: -2),
 				divider.widthAnchor.constraint(equalToConstant: 1 / max(traitCollection.displayScale, 1)),
 				divider.heightAnchor.constraint(equalToConstant: 20),
@@ -1794,6 +1843,25 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 	}
 	
+	/// While its word is at the caret, an emoji replaces it ("idk" → 🤷‍♀️). After the word's
+	/// space it goes in at the caret, so the word stays: "idk 🤷‍♀️ ".
+	private func acceptEmoji(_ emoji: String) {
+		let word = currentWord
+		debugLog("accept emoji current=\(word)")
+		pendingCorrection = nil
+		history.begin(.other)
+		if word.isEmpty {
+			if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) { history.insert(" ") }
+			history.insert(emoji + " ")
+		} else {
+			for _ in word { history.deleteBackward() }
+			history.insert(emoji)
+		}
+		lastPick = nil
+		updateAutoShift()
+		showPredictions()
+	}
+	
 	private func acceptSuggestion(_ tapped: String) {
 		debugLog("accept \(tapped) current=\(currentWord) predictions=\(barShowsPredictions) pick=\(lastPick?.word ?? "-")")
 		// “typed” keeps the word as typed and learns it, so it is not corrected again.
@@ -1802,16 +1870,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if word != tapped { learnWord(word) }
 		pendingCorrection = nil
 		history.begin(.other)
-		if EmojiWords.isEmoji(word) {
-			// An emoji goes after its word, which stays: "love ❤️ ".
-			if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
-				history.insert(" ")
-			}
-			history.insert(word + " ")
-			lastPick = nil
-			showPredictions()
-			return
-		}
 		if barShowsPredictions {
 			// A next-word prediction: add it as a new word, then predict the one after it.
 			if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {

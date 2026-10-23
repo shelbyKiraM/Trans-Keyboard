@@ -48,6 +48,7 @@
 		CE9199183085462300CADDF8 /* Exceptions for "Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Keyboard App" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				EmojiWords.swift,
 				format.js,
 				ScriptRunner.swift,
 				SharedSettings.swift,

@@ -85,6 +85,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "sidePanelsInPortrait") }
 	}
 	
+	/// Skin tone for suggested people and hand emoji: 0 none (yellow), 1 lightest … 5 darkest.
+	static var skinTone: Int {
+		get { defaults?.integer(forKey: "skinTone") ?? 0 }
+		set { defaults?.set(newValue, forKey: "skinTone") }
+	}
+	
 	/// Word pairs the keyboard learned from typing, "first next" → count, for next-word
 	/// suggestions. The keyboard writes it only with Full Access.
 	static var learnedPairs: [String: Int] {

@@ -2,40 +2,95 @@
 //  EmojiWords.swift
 //  Trans 🏳️‍⚧️ Keyboard
 //
-//  Common words and the emoji suggested for them, like Gboard's emoji suggestions.
+//  Common words and the emoji suggested for them, up to three each like the stock keyboard.
+//  People emoji are written without a skin tone; `emoji(for:tone:)` adds the chosen one.
 //
 
 enum EmojiWords {
-	private static let map: [String: String] = [
-		"love": "❤️", "heart": "❤️", "loved": "🥰", "lovely": "🥰", "cute": "🥺", "aww": "🥺",
-		"happy": "😊", "smile": "😊", "glad": "😊", "lol": "😂", "haha": "😂", "lmao": "😂", "funny": "😂",
-		"sad": "😢", "cry": "😭", "crying": "😭", "sorry": "😔", "angry": "😠", "mad": "😠", "ugh": "😩",
-		"tired": "😴", "sleep": "😴", "sleepy": "😴", "bed": "🛏️", "wow": "😮", "omg": "😱", "scared": "😱",
-		"cool": "😎", "think": "🤔", "thinking": "🤔", "hmm": "🤔", "shrug": "🤷", "idk": "🤷",
-		"yes": "👍", "ok": "👍", "okay": "👍", "good": "👍", "no": "👎", "thanks": "🙏", "thank": "🙏",
-		"please": "🙏", "pray": "🙏", "hi": "👋", "hello": "👋", "hey": "👋", "bye": "👋",
-		"clap": "👏", "congrats": "🎉", "party": "🎉", "birthday": "🎂", "cake": "🎂", "gift": "🎁",
-		"fire": "🔥", "lit": "🔥", "hot": "🔥", "cold": "🥶", "sun": "☀️", "sunny": "☀️", "rain": "🌧️",
-		"snow": "❄️", "star": "⭐", "sparkle": "✨", "magic": "✨", "rainbow": "🌈", "flower": "🌸",
-		"trans": "🏳️‍⚧️", "gay": "🏳️‍🌈", "pride": "🏳️‍🌈", "queer": "🏳️‍🌈",
-		"cat": "🐱", "cats": "🐱", "kitty": "🐱", "dog": "🐶", "dogs": "🐶", "puppy": "🐶", "bunny": "🐰",
-		"fox": "🦊", "bear": "🐻", "frog": "🐸", "bird": "🐦", "fish": "🐟", "bug": "🐛",
-		"food": "🍔", "hungry": "🍔", "pizza": "🍕", "burger": "🍔", "taco": "🌮", "coffee": "☕", "tea": "🍵",
-		"beer": "🍺", "wine": "🍷", "drink": "🥤", "apple": "🍎", "cookie": "🍪", "ice": "🧊",
-		"music": "🎵", "song": "🎵", "game": "🎮", "games": "🎮", "book": "📖", "read": "📖",
-		"phone": "📱", "call": "📞", "computer": "💻", "code": "💻", "money": "💰", "car": "🚗",
-		"home": "🏠", "house": "🏠", "work": "💼", "school": "🏫", "time": "⏰", "late": "⏰",
-		"kiss": "😘", "hug": "🫂", "hugs": "🫂", "eyes": "👀", "look": "👀", "brain": "🧠", "muscle": "💪",
-		"strong": "💪", "skull": "💀", "dead": "💀", "dying": "💀", "ghost": "👻", "robot": "🤖",
-		"check": "✅", "done": "✅", "wait": "⏳", "rocket": "🚀", "ship": "🚀", "world": "🌍", "moon": "🌙",
+	private static let map: [String: [String]] = [
+		// Feelings
+		"love": ["❤️", "🥰", "😍"], "loved": ["🥰", "❤️"], "lovely": ["🥰", "😍"], "heart": ["❤️", "💕", "💖"],
+		"cute": ["🥺", "🥰"], "aww": ["🥺", "🥹"], "adorable": ["🥺", "🥰"],
+		"happy": ["😊", "😄", "🥳"], "smile": ["😊", "😄"], "glad": ["😊"], "yay": ["🥳", "🎉"],
+		"lol": ["😂", "🤣", "😆"], "haha": ["😂", "🤣"], "lmao": ["😂", "🤣", "💀"], "funny": ["😂", "🤣"],
+		"sad": ["😢", "😔", "😞"], "cry": ["😭", "😢"], "crying": ["😭", "😢"], "sorry": ["😔", "🙏"],
+		"angry": ["😠", "😡", "🤬"], "mad": ["😠", "😡"], "ugh": ["😩", "😤", "🙄"], "annoyed": ["😤", "🙄"],
+		"tired": ["😴", "🥱", "😩"], "sleep": ["😴", "💤", "🛌"], "sleepy": ["😴", "🥱"], "bed": ["🛏️", "🛌"],
+		"wow": ["😮", "🤩", "😯"], "omg": ["😱", "😮", "🤯"], "scared": ["😱", "😨"], "shocked": ["😱", "🤯"],
+		"cool": ["😎", "🆒"], "think": ["🤔", "💭"], "thinking": ["🤔", "💭"], "hmm": ["🤔", "🧐"],
+		"idk": ["🤷‍♀️", "🤷", "🤷‍♂️"], "shrug": ["🤷‍♀️", "🤷", "🤷‍♂️"], "whatever": ["🤷‍♀️", "🙄"],
+		"facepalm": ["🤦‍♀️", "🤦", "🤦‍♂️"], "eyeroll": ["🙄"], "nervous": ["😬", "😅"],
+		"awkward": ["😬", "😅"], "oops": ["😅", "🙈"], "blush": ["😊", "☺️"], "shy": ["👉👈", "🥺"],
+		"sick": ["🤒", "🤢", "🤧"], "hot": ["🥵", "🔥"], "cold": ["🥶", "❄️"], "crazy": ["🤪", "😵‍💫"],
+		"bored": ["😐", "🥱"], "excited": ["🤩", "🥳"], "proud": ["🥹", "💪"], "please": ["🙏", "🥺"],
+		// Gestures and people
+		"yes": ["👍", "✅"], "ok": ["👌", "👍", "🆗"], "okay": ["👌", "👍"], "good": ["👍", "👌"],
+		"no": ["👎", "🙅‍♀️", "❌"], "nope": ["🙅‍♀️", "👎"], "thanks": ["🙏", "🥰"], "thank": ["🙏"], "ty": ["🙏"],
+		"pray": ["🙏"], "hi": ["👋", "😊"], "hello": ["👋", "😊"], "hey": ["👋"], "bye": ["👋", "😘"],
+		"wave": ["👋"], "clap": ["👏"], "yass": ["💅", "👏"], "slay": ["💅", "✨", "👑"], "queen": ["👑", "💅"],
+		"strong": ["💪"], "muscle": ["💪"], "gym": ["💪", "🏋️‍♀️"], "run": ["🏃‍♀️", "🏃"], "running": ["🏃‍♀️", "🏃"],
+		"dance": ["💃", "🕺"], "dancing": ["💃", "🕺"], "party": ["🎉", "🥳", "💃"], "hug": ["🫂", "🤗"],
+		"hugs": ["🫂", "🤗"], "kiss": ["😘", "💋"], "kisses": ["😘", "💋"], "point": ["👉", "👆"],
+		"cross": ["🤞"], "luck": ["🤞", "🍀"], "peace": ["✌️", "☮️"], "fist": ["👊", "✊"], "deal": ["🤝"],
+		"girl": ["👧", "👩"], "woman": ["👩"], "boy": ["👦", "👨"], "man": ["👨"], "baby": ["👶", "🍼"],
+		"eyes": ["👀"], "look": ["👀"], "see": ["👀"], "brain": ["🧠"], "skull": ["💀"], "dead": ["💀", "☠️"],
+		"dying": ["💀", "😭"], "ghost": ["👻"], "robot": ["🤖"], "alien": ["👽"], "clown": ["🤡"],
+		"nails": ["💅"], "lipstick": ["💄"],
+		// Pride
+		"trans": ["🏳️‍⚧️", "⚧️"], "transgender": ["🏳️‍⚧️", "⚧️"], "gay": ["🏳️‍🌈", "🌈"], "pride": ["🏳️‍🌈", "🏳️‍⚧️"],
+		"queer": ["🏳️‍🌈", "🌈"], "lesbian": ["👩‍❤️‍👩", "🏳️‍🌈"], "rainbow": ["🌈"],
+		// Celebrations
+		"congrats": ["🎉", "🥳", "👏"], "congratulations": ["🎉", "🥳"], "birthday": ["🎂", "🎉", "🥳"],
+		"cake": ["🎂", "🍰"], "gift": ["🎁"], "present": ["🎁"], "christmas": ["🎄", "🎅"], "halloween": ["🎃", "👻"],
+		// Nature and weather
+		"fire": ["🔥"], "lit": ["🔥"], "sun": ["☀️", "🌞"], "sunny": ["☀️", "😎"], "rain": ["🌧️", "☔"],
+		"snow": ["❄️", "☃️"], "star": ["⭐", "🌟"], "stars": ["✨", "⭐"], "sparkle": ["✨"], "magic": ["✨", "🪄"],
+		"flower": ["🌸", "🌷", "🌹"], "flowers": ["💐", "🌸"], "rose": ["🌹"], "tree": ["🌳", "🌲"],
+		"world": ["🌍", "🌎"], "moon": ["🌙", "🌕"], "night": ["🌙", "🌃"], "ocean": ["🌊"], "beach": ["🏖️", "🌊"],
+		// Animals
+		"cat": ["🐱", "🐈"], "cats": ["🐱", "🐈"], "kitty": ["🐱"], "dog": ["🐶", "🐕"], "dogs": ["🐶", "🐕"],
+		"puppy": ["🐶"], "bunny": ["🐰"], "fox": ["🦊"], "bear": ["🐻"], "frog": ["🐸"], "bird": ["🐦"],
+		"fish": ["🐟", "🐠"], "bug": ["🐛", "🐞"], "snake": ["🐍"], "horse": ["🐴"], "unicorn": ["🦄"],
+		"dragon": ["🐉", "🐲"], "butterfly": ["🦋"], "bee": ["🐝"], "shark": ["🦈"], "penguin": ["🐧"],
+		// Food and drink
+		"food": ["🍔", "🍕", "🍝"], "hungry": ["🍔", "🤤"], "yum": ["😋", "🤤"], "pizza": ["🍕"], "burger": ["🍔"],
+		"taco": ["🌮"], "tacos": ["🌮"], "sushi": ["🍣"], "pasta": ["🍝"], "fries": ["🍟"], "coffee": ["☕"],
+		"tea": ["🍵", "🫖"], "beer": ["🍺", "🍻"], "wine": ["🍷"], "drink": ["🥤", "🍹"], "drinks": ["🍹", "🍻"],
+		"apple": ["🍎"], "cookie": ["🍪"], "cookies": ["🍪"], "ice": ["🧊"], "candy": ["🍬", "🍭"],
+		"chocolate": ["🍫"], "donut": ["🍩"], "popcorn": ["🍿"],
+		// Things and places
+		"music": ["🎵", "🎶", "🎧"], "song": ["🎵", "🎶"], "game": ["🎮"], "games": ["🎮"], "book": ["📖", "📚"],
+		"books": ["📚"], "read": ["📖"], "movie": ["🎬", "🍿"], "phone": ["📱"], "call": ["📞", "📱"],
+		"computer": ["💻"], "code": ["💻", "👩‍💻"], "money": ["💰", "💸", "🤑"], "car": ["🚗"], "plane": ["✈️"],
+		"travel": ["✈️", "🧳"], "home": ["🏠", "🏡"], "house": ["🏠"], "work": ["💼", "👩‍💻"], "school": ["🏫", "📚"],
+		"time": ["⏰", "🕐"], "late": ["⏰", "🏃‍♀️"], "wait": ["⏳"], "soon": ["🔜"], "check": ["✅"],
+		"done": ["✅", "🎉"], "rocket": ["🚀"], "ship": ["🚀", "🚢"], "idea": ["💡"], "secret": ["🤫"],
+		"shh": ["🤫"], "warning": ["⚠️"], "stop": ["🛑", "✋"], "question": ["❓"], "help": ["🆘", "🙏"],
+		"crown": ["👑"], "diamond": ["💎"], "camera": ["📷"], "photo": ["📸"], "mail": ["📧", "✉️"],
+		"art": ["🎨"], "paint": ["🎨"], "shopping": ["🛍️"], "hundred": ["💯"], "perfect": ["💯", "👌"],
 	]
-	
-	/// The emoji for `word` (any case), if it has one.
-	static func emoji(for word: String) -> String? {
-		map[word.lowercased()]
+
+	/// The emoji for `word` (any case), most fitting first, with `tone` (1 lightest … 5 darkest,
+	/// 0 none) applied to every person or hand that takes one.
+	static func emoji(for word: String, tone: Int) -> [String] {
+		(map[word.lowercased()] ?? []).map { toned($0, tone) }
 	}
-	
-	static func isEmoji(_ text: String) -> Bool {
-		map.values.contains(text)
+
+	/// The five skin-tone modifiers, U+1F3FB…U+1F3FF.
+	static func toned(_ emoji: String, _ tone: Int) -> String {
+		guard (1...5).contains(tone), let modifier = Unicode.Scalar(0x1F3FA + tone) else { return emoji }
+		var scalars = String.UnicodeScalarView()
+		var skipVariation = false
+		for scalar in emoji.unicodeScalars {
+			// A tone replaces the variation selector that asks for emoji style (✌️ → ✌🏽).
+			if skipVariation && scalar == "\u{FE0F}" { skipVariation = false; continue }
+			skipVariation = false
+			scalars.append(scalar)
+			if scalar.properties.isEmojiModifierBase {
+				scalars.append(modifier)
+				skipVariation = true
+			}
+		}
+		return String(scalars)
 	}
 }

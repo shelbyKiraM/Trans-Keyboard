@@ -95,7 +95,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Words over 14 chars: 13 pt, 2 lines, centered; zero-width space before `@` so emails wrap there.
 - Notices (toggle states etc.) show in bar; old toast gone.
 - Developer mode bar: `devKeys` = `` \t ( => { } [ ] < > : , ` | ~ ``. Turning dev mode off in an empty field brings word predictions back (`showStartPredictionsIfAtWordStart`).
-- Emoji: `EmojiWords.emoji(for:)` puts the word's emoji in the last slot (`withEmoji`); tapping it inserts it after the word ("love ❤️ "). No emoji once one already follows the word, and none in dev row or when a word was picked.
+- Emoji: `EmojiWords` maps word → up to 3 emoji (woman, person, man order for gendered). `emoji(for:)` adds skin tone (`SharedSettings.skinTone`, 0 none … 5 dark) via `toned` to every modifier-base scalar. Emoji share last slot (`emojiSlot`), words get 2. While word at caret: tap replaces word, no space. After word's space: emoji stay, tap inserts at caret + space (`acceptEmoji`). None in dev mode or once emoji follows word.
 - Text replacement phrases are suggested while typing their shortcut.
 
 ## 7. Typing logic
@@ -112,6 +112,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 
 - Settings live in App Group defaults; the app posts a Darwin notification and the keyboard's `reloadSettings` re-reads everything live (including learned data).
 - Key colors: glass or flat style, letter/special key colors and borders, glide trail color, accent color (default #9370DB) for the picked option in held-key popups.
+- Emoji section (below Add a word, above JSON): skin tone picker, 6 tones of 🤷‍♀️. `EmojiWords.swift` also built into app target.
 - Toggles: developer mode, auto-close, side panels in portrait, debug logging.
 - Learned data: one JSON editor (`LearnedData.json` property: pretty, sorted, no slash escaping) with customWords, learnedWords, learnedPairs, missedWords, keyAim. Applies when the field loses focus or with an Apply button pinned to the top while the editor is on screen and dirty. "Reload from keyboard" re-reads it. The old custom-words list is hidden; "Add a word" stays.
 - KeyAim picture: Canvas with gray key outlines and accent-colored learned targets.
