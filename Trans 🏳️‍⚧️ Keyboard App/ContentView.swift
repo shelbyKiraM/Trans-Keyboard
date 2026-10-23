@@ -35,15 +35,17 @@ struct ContentView: View {
 	@State private var script = SharedSettings.formatScript ?? ContentView.bundledScript
 	@State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
 	@State private var testText = ""
-	@State private var learnedJSON = ""
+	/// Each part of the learned data as JSON text, one field each.
+	@State private var learnedTexts: [LearnedData.Part: String] = [:]
 	@State private var learnedError: String?
-	/// The JSON differs from what's saved; applied on leaving the field or with Apply.
+	/// The fields differ from what's saved; applied on leaving a field or with Apply.
 	@State private var learnedDirty = false
-	/// The JSON as last loaded or applied, so typing doesn't re-encode everything per key.
-	@State private var savedLearnedJSON = ""
-	@State private var learnedEditorVisible = false
+	/// The fields as last loaded or applied, so typing doesn't re-encode everything per key.
+	@State private var savedLearnedTexts: [LearnedData.Part: String] = [:]
+	/// Fields on screen; the Apply bar shows while any is.
+	@State private var visibleLearnedParts: Set<LearnedData.Part> = []
 	@State private var keyAim = SharedSettings.keyAim
-	@FocusState private var learnedFocused: Bool
+	@FocusState private var learnedFocus: LearnedData.Part?
 	@FocusState private var testFieldFocused: Bool
 	@State private var testKeyboardType = UIKeyboardType.default
 	@State private var testReturnKey = TestReturnKey.return
@@ -343,7 +345,7 @@ struct ContentView: View {
 	
 	// MARK: Words
 	
-	/// All learned data as JSON. Edits apply when the field loses focus, or with Apply.
+	/// All learned data as JSON, a field per part. Edits apply when a field loses focus, or with Apply.
 	private var learnedDataSection: some View {
 		Section {
 			VStack(alignment: .leading, spacing: 6) {
@@ -351,20 +353,27 @@ struct ContentView: View {
 					.font(.footnote).foregroundStyle(.secondary)
 				KeyAimPicture(aim: keyAim, accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
 			}
-			TextEditor(text: $learnedJSON)
-				.font(.system(.footnote, design: .monospaced))
-				.autocorrectionDisabled()
-				.textInputAutocapitalization(.never)
-				.frame(minHeight: 200, maxHeight: 400)
-				.focused($learnedFocused)
-				.onScrollVisibilityChange { learnedEditorVisible = $0 }
+			ForEach(LearnedData.Part.allCases, id: \.self) { part in
+				VStack(alignment: .leading, spacing: 4) {
+					Text(part.rawValue).font(.caption.monospaced()).foregroundStyle(.secondary)
+					TextEditor(text: learnedText(part))
+						.font(.system(.footnote, design: .monospaced))
+						.autocorrectionDisabled()
+						.textInputAutocapitalization(.never)
+						.frame(minHeight: 80, maxHeight: 260)
+						.focused($learnedFocus, equals: part)
+						.onScrollVisibilityChange { visible in
+							if visible { visibleLearnedParts.insert(part) } else { visibleLearnedParts.remove(part) }
+						}
+				}
+			}
 			if let learnedError {
 				Text(learnedError).font(.footnote).foregroundStyle(.red)
 			}
 			HStack {
 				Button("Apply", action: applyLearnedJSON).disabled(!learnedDirty)
 				Spacer()
-				ShareLink(item: LearnedFile(json: learnedJSON), preview: SharePreview("Learned data.json")) {
+				ShareLink(item: LearnedFile(parts: learnedTexts), preview: SharePreview("Learned data.json")) {
 					Label("Share", systemImage: "square.and.arrow.up")
 				}
 				Spacer()
@@ -374,16 +383,29 @@ struct ContentView: View {
 		} header: {
 			Text("Learned data (JSON)")
 		} footer: {
-			Text("customWords: words you added. learnedWords: words you type, with use counts (3+ makes a word glide-able). learnedPairs: word pairs for next-word suggestions. missedWords: glide results you corrected, ranked down a little. keyAim: how far each letter's tap target moved, in key-layout pixels.")
+			Text("customWords: words you added. learnedWords: words you type, with use counts; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim: how far each letter's tap target moved, in key-layout pixels. recentEmoji: the emoji page's recents. Share exports all of it as one file; pasting such a file into any field fills them all.")
 		}
-		.onAppear { if learnedJSON.isEmpty { loadLearnedJSON() } }
-		.onChange(of: learnedJSON) { learnedDirty = learnedJSON != savedLearnedJSON }
-		.onChange(of: learnedFocused) { if !learnedFocused && learnedDirty { applyLearnedJSON() } }
+		.onAppear { if learnedTexts.isEmpty { loadLearnedJSON() } }
+		.onChange(of: learnedTexts) { learnedDirty = learnedTexts != savedLearnedTexts }
+		.onChange(of: learnedFocus) { old, _ in if old != nil && learnedDirty { applyLearnedJSON() } }
 	}
 	
-	/// Stays at the top of the screen while the JSON field is on screen with unapplied edits.
+	/// A part's text. A whole shared file pasted into any field is spread over all of them.
+	private func learnedText(_ part: LearnedData.Part) -> Binding<String> {
+		Binding {
+			learnedTexts[part] ?? ""
+		} set: { text in
+			if text.contains("\"learnedWords\""), let data = try? LearnedData(json: text) {
+				learnedTexts = data.parts
+			} else {
+				learnedTexts[part] = text
+			}
+		}
+	}
+	
+	/// Stays at the top of the screen while a learned-data field is on screen with unapplied edits.
 	@ViewBuilder private var learnedApplyBar: some View {
-		if learnedDirty && learnedEditorVisible {
+		if learnedDirty && !visibleLearnedParts.isEmpty {
 			HStack {
 				Text(learnedError ?? "Learned data edited").font(.footnote)
 					.foregroundStyle(learnedError == nil ? Color.secondary : Color.red)
@@ -398,11 +420,11 @@ struct ContentView: View {
 	
 	private func applyLearnedJSON() {
 		do {
-			let data = try LearnedData(json: learnedJSON)
+			let data = try LearnedData(parts: learnedTexts)
 			data.save()
 			learnedError = nil
 			learnedDirty = false
-			savedLearnedJSON = learnedJSON
+			savedLearnedTexts = learnedTexts
 			keyAim = data.keyAim
 			if customWords != data.customWords { customWords = data.customWords }
 			SharedSettings.postChange()
@@ -413,8 +435,8 @@ struct ContentView: View {
 	
 	private func loadLearnedJSON() {
 		let data = LearnedData.load()
-		learnedJSON = data.json
-		savedLearnedJSON = learnedJSON
+		learnedTexts = data.parts
+		savedLearnedTexts = learnedTexts
 		keyAim = data.keyAim
 		learnedError = nil
 		learnedDirty = false
@@ -467,10 +489,15 @@ struct ContentView: View {
 					.accessibilityAddTraits(tone == skinTone ? .isSelected : [])
 				}
 			}
+			Button("Clear recent emoji", role: .destructive) {
+				SharedSettings.recentEmoji = []
+				SharedSettings.postChange()
+				if !learnedDirty { loadLearnedJSON() }
+			}
 		} header: {
 			Text("Emoji")
 		} footer: {
-			Text("Skin tone for people and hands in emoji suggestions. Typing a word like idk suggests its emoji: tapping one replaces the word, or after a space adds it after the word.")
+			Text("Skin tone for people and hands in emoji suggestions. Typing a word like idk suggests its emoji: tapping one replaces the word, or after a space adds it after the word. The emoji page keeps your last 40 emoji as recents.")
 		}
 	}
 	
@@ -581,12 +608,12 @@ enum TestReturnKey: String, CaseIterable {
 
 /// The learned-data JSON as a file to share or save.
 struct LearnedFile: Transferable {
-	let json: String
+	let parts: [LearnedData.Part: String]
 	
 	static var transferRepresentation: some TransferRepresentation {
 		FileRepresentation(exportedContentType: .json) { file in
 			let url = FileManager.default.temporaryDirectory.appendingPathComponent("Learned data.json")
-			try Data(file.json.utf8).write(to: url)
+			try Data(LearnedData(parts: file.parts).json.utf8).write(to: url)
 			return SentTransferredFile(url)
 		}
 	}

@@ -118,7 +118,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Emoji section (below Add a word, above JSON): skin tone picker, 6 tones of 🤷‍♀️. `EmojiWords.swift` also built into app target.
 - JSON field Share button exports `Learned data.json` (`LearnedFile` Transferable). Add a word saves first, then reloads JSON.
 - Toggles: developer mode, auto-close, side panels in portrait, debug logging.
-- Learned data: one JSON editor (`LearnedData.json` property: pretty, sorted, no slash escaping) with customWords, learnedWords, learnedPairs, missedWords, keyAim. Applies when the field loses focus or with an Apply button pinned to the top while the editor is on screen and dirty. "Reload from keyboard" re-reads it. The old custom-words list is hidden; "Add a word" stays.
+- Learned data: one editor per `LearnedData.Part` (customWords, learnedWords, learnedPairs, missedWords, keyAim offsets, recentEmoji), one entry per line, no indent (`parts`, `init(parts:)`). Apply on focus loss or Apply bar. Share exports one combined JSON; pasting that file into any field fills all. learnedWords counts: only 3+ threshold matters (glide-able, not misspelled). learnedPairs counts rank next words. Emoji section has Clear recent emoji.
 - App tabs: Keyboard (main settings, Dictionary picker at bottom) and Advanced (learned-data JSON, format script).
 - KeyAim picture: Canvas with gray key outlines and accent-colored learned targets.
 

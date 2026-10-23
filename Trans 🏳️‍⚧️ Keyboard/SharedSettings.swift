@@ -215,11 +215,17 @@ nonisolated struct LearnedData: Codable {
 	var learnedPairs: [String: Int]
 	var missedWords: [String: Int]
 	var keyAim: KeyAim
+	var recentEmoji: [String]
+	
+	/// The fields, each edited on its own in the app.
+	enum Part: String, CaseIterable, Hashable {
+		case customWords, learnedWords, learnedPairs, missedWords, keyAim, recentEmoji
+	}
 	
 	static func load() -> LearnedData {
 		LearnedData(customWords: SharedSettings.customWords, learnedWords: SharedSettings.learnedWords,
 								learnedPairs: SharedSettings.learnedPairs, missedWords: SharedSettings.missedWords,
-								keyAim: SharedSettings.keyAim)
+								keyAim: SharedSettings.keyAim, recentEmoji: SharedSettings.recentEmoji)
 	}
 	
 	func save() {
@@ -228,6 +234,7 @@ nonisolated struct LearnedData: Codable {
 		SharedSettings.learnedPairs = learnedPairs
 		SharedSettings.missedWords = missedWords
 		SharedSettings.keyAim = keyAim
+		SharedSettings.recentEmoji = recentEmoji
 	}
 	
 	var json: String {
@@ -236,13 +243,70 @@ nonisolated struct LearnedData: Codable {
 		return (try? encoder.encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
 	}
 	
+	/// Each part's JSON with one entry per line and no indentation. keyAim shows its offsets.
+	var parts: [Part: String] {
+		guard let data = try? JSONEncoder().encode(self),
+					let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+		var parts: [Part: String] = [:]
+		for part in Part.allCases {
+			let value = part == .keyAim ? (object[part.rawValue] as? [String: Any])?["offsets"] : object[part.rawValue]
+			parts[part] = Self.lines(value ?? [:])
+		}
+		return parts
+	}
+	
+	private static func lines(_ value: Any) -> String {
+		func compact(_ value: Any) -> String {
+			(try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]))
+				.flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+		}
+		if let dictionary = value as? [String: Any] {
+			guard !dictionary.isEmpty else { return "{}" }
+			return "{\n" + dictionary.keys.sorted().map { compact($0) + ": " + compact(dictionary[$0]!) }
+				.joined(separator: ",\n") + "\n}"
+		}
+		if let array = value as? [Any] {
+			guard !array.isEmpty else { return "[]" }
+			return "[\n" + array.map(compact).joined(separator: ",\n") + "\n]"
+		}
+		return compact(value)
+	}
+	
+	struct PartError: LocalizedError {
+		let part: Part
+		var errorDescription: String? { "\(part.rawValue) isn't valid JSON" }
+	}
+	
+	/// From the app's separate fields. Throws naming the first field that doesn't parse.
+	init(parts: [Part: String]) throws {
+		var object: [String: Any] = [:]
+		for part in Part.allCases {
+			guard let value = try? JSONSerialization.jsonObject(with: Data((parts[part] ?? "").utf8), options: .fragmentsAllowed)
+							else { throw PartError(part: part) }
+			object[part.rawValue] = part == .keyAim ? ["offsets": value] : value
+		}
+		try self.init(json: String(decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self))
+	}
+	
 	init(customWords: [String], learnedWords: [String: Int], learnedPairs: [String: Int],
-			 missedWords: [String: Int], keyAim: KeyAim) {
+			 missedWords: [String: Int], keyAim: KeyAim, recentEmoji: [String]) {
 		self.customWords = customWords
 		self.learnedWords = learnedWords
 		self.learnedPairs = learnedPairs
 		self.missedWords = missedWords
 		self.keyAim = keyAim
+		self.recentEmoji = recentEmoji
+	}
+	
+	/// Files shared before recentEmoji existed still load.
+	init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		customWords = try container.decode([String].self, forKey: .customWords)
+		learnedWords = try container.decode([String: Int].self, forKey: .learnedWords)
+		learnedPairs = try container.decode([String: Int].self, forKey: .learnedPairs)
+		missedWords = try container.decode([String: Int].self, forKey: .missedWords)
+		keyAim = try container.decode(KeyAim.self, forKey: .keyAim)
+		recentEmoji = try container.decodeIfPresent([String].self, forKey: .recentEmoji) ?? []
 	}
 	
 	/// Throws with a readable reason when the text isn't valid.
