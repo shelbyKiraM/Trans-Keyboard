@@ -67,6 +67,19 @@ struct ContentView: View {
 					Form {
 						learnedDataSection
 						scriptSection
+						Section {
+							Toggle("Debug logging", isOn: $debugLogging)
+							if debugLogging {
+								NavigationLink("View log") { DebugLogView() }
+							}
+						} footer: {
+							Text("Saves the last 2 minutes of key presses, including what you type, for troubleshooting. Turning it off deletes the log.")
+						}
+						Section {
+							Text("Glide typing word list: hermitdave/FrequencyWords (OpenSubtitles 2018), CC-BY-SA 4.0. Next-word pairs: Peter Norvig, norvig.com/ngrams.")
+								.font(.footnote)
+								.foregroundStyle(.secondary)
+						}
 					}
 					.safeAreaInset(edge: .top, spacing: 0) { learnedApplyBar }
 					.navigationTitle("Advanced")
@@ -124,6 +137,7 @@ struct ContentView: View {
 			// Setup is done once the keyboard has run with Full Access.
 			if !keyboardHasFullAccess { setupSection }
 			tryItSection
+			wordsSection
 			themeSection
 			Section("Typing") {
 				VStack(alignment: .leading) {
@@ -137,16 +151,7 @@ struct ContentView: View {
 				Toggle("Auto-close brackets and quotes", isOn: $autoPair)
 				Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)
 			}
-			wordsSection
 			emojiSection
-			Section {
-				Toggle("Debug logging", isOn: $debugLogging)
-				if debugLogging {
-					NavigationLink("View log") { DebugLogView() }
-				}
-			} footer: {
-				Text("Saves the last 2 minutes of key presses, including what you type, for troubleshooting. Turning it off deletes the log.")
-			}
 			Section {
 				Picker("English", selection: $dictionaryLanguage) {
 					ForEach(Self.englishVariants, id: \.code) { Text($0.name).tag($0.code) }
@@ -155,11 +160,6 @@ struct ContentView: View {
 				Text("Dictionary")
 			} footer: {
 				Text("Spelling used for autocorrect and suggestions.")
-			}
-			Section {
-				Text("Glide typing word list: hermitdave/FrequencyWords (OpenSubtitles 2018), CC-BY-SA 4.0. Next-word pairs: Peter Norvig, norvig.com/ngrams.")
-					.font(.footnote)
-					.foregroundStyle(.secondary)
 			}
 		}
 	}
@@ -249,7 +249,9 @@ struct ContentView: View {
 			colorRow("Accent (held key's picked option)", \.accent, fallback: Color(rgba: KeyboardTheme.defaultAccent))
 			if theme.glass == .flat {
 				colorRow("Letter key borders", \.border, fallback: .white.opacity(0.35))
+				if theme.border != nil { borderWidthRow("Letter border width", \.borderWidth) }
 				colorRow("Special key borders", \.specialBorder, fallback: .white.opacity(0.35))
+				if theme.specialBorder != nil { borderWidthRow("Special border width", \.specialBorderWidth) }
 			}
 			VStack(alignment: .leading) {
 				Text("Glide trail width: \(Int(trailWidth.wrappedValue)) pt")
@@ -287,6 +289,15 @@ struct ContentView: View {
 		return Color(white: special ? 0.27 : 0.42)
 	}
 	
+	private func borderWidthRow(_ title: String, _ keyPath: WritableKeyPath<KeyboardTheme, Double?>) -> some View {
+		let width = Binding(get: { theme[keyPath: keyPath] ?? KeyboardTheme.defaultBorderWidth },
+												set: { theme[keyPath: keyPath] = $0 })
+		return VStack(alignment: .leading) {
+			Text("\(title): \(width.wrappedValue.formatted(.number.precision(.fractionLength(0...1)))) pt")
+			Slider(value: width, in: 0.5...4, step: 0.5)
+		}
+	}
+	
 	private var trailWidth: Binding<Double> {
 		Binding(get: { theme.trailWidth ?? KeyboardTheme.defaultTrailWidth },
 						set: { theme.trailWidth = $0 })
@@ -308,7 +319,8 @@ struct ContentView: View {
 										 in: .rect(cornerRadius: 9))
 				.overlay {
 					if theme.glass == .flat, let border = special ? theme.specialBorder : theme.border {
-						RoundedRectangle(cornerRadius: 9).strokeBorder(Color(rgba: border), lineWidth: 1)
+						RoundedRectangle(cornerRadius: 9).strokeBorder(Color(rgba: border),
+							lineWidth: (special ? theme.specialBorderWidth : theme.borderWidth) ?? KeyboardTheme.defaultBorderWidth)
 					}
 				}
 			}

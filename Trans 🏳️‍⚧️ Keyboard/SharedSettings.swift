@@ -175,6 +175,9 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	var border: RGBA?
 	/// Special-key outline in the flat style. `nil` draws none.
 	var specialBorder: RGBA?
+	/// Outline thickness in points, per border. `nil` uses `defaultBorderWidth`.
+	var borderWidth: Double?
+	var specialBorderWidth: Double?
 	/// Glide trail thickness in points. Optional so themes saved before it existed still decode.
 	var trailWidth: Double?
 	
@@ -182,6 +185,7 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	var accent: RGBA?
 	
 	static let defaultTrailWidth = 7.0
+	static let defaultBorderWidth = 1.0
 	/// Medium purple, #9370DB.
 	static let defaultAccent = RGBA(red: 0x93 / 255, green: 0x70 / 255, blue: 0xDB / 255, alpha: 1)
 	

@@ -556,7 +556,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			let tint = (key.isSpecial ? theme.specialKey : theme.letterKey).map(UIColor.init(rgba:))
 			keyViews[index].configure(style: theme.glass, tint: tint,
 																flatColor: flatColor(special: key.isSpecial), labelColor: labelColor,
-																border: (key.isSpecial ? theme.specialBorder : theme.border).map(UIColor.init(rgba:)))
+																border: (key.isSpecial ? theme.specialBorder : theme.border).map(UIColor.init(rgba:)),
+																borderWidth: (key.isSpecial ? theme.specialBorderWidth : theme.borderWidth) ?? KeyboardTheme.defaultBorderWidth)
 			setContent(of: keyViews[index], for: key.action)
 			keyViews[index].setHint(layer == .letters ? key.hint : nil)
 		}
@@ -2332,13 +2333,13 @@ final class KeyView: UIVisualEffectView {
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 	
 	func configure(style: KeyboardTheme.GlassStyle, tint: UIColor?, flatColor: UIColor, labelColor: UIColor,
-								 border: UIColor?) {
+								 border: UIColor?, borderWidth: Double) {
 		effect = Self.effect(style, tint: tint)
 		fill.isHidden = style != .flat
 		fill.backgroundColor = flatColor
 		// Borders are a flat-style option; the fill only shows in flat, so it carries them.
 		fill.layer.borderColor = border?.cgColor
-		fill.layer.borderWidth = border == nil ? 0 : 1
+		fill.layer.borderWidth = border == nil ? 0 : borderWidth
 		label.textColor = labelColor
 		icon.tintColor = labelColor
 		hintLabel.textColor = labelColor
