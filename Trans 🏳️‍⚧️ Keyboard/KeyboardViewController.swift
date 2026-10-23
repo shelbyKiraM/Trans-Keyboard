@@ -2578,6 +2578,10 @@ final class EmojiResultsRow: UIView {
 		clipsToBounds = true
 		scrollView.isScrollEnabled = false
 		scrollView.clipsToBounds = true
+		// iOS's soft edge blur covered the whole short row; our own fade shows what's hidden.
+		for effect in [scrollView.topEdgeEffect, scrollView.bottomEdgeEffect, scrollView.leftEdgeEffect, scrollView.rightEdgeEffect] {
+			effect.isHidden = true
+		}
 		stack.distribution = .fillEqually
 		buttons.forEach(stack.addArrangedSubview)
 		scrollView.addSubview(stack)
