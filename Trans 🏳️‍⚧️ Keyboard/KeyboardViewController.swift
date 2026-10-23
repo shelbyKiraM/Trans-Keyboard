@@ -2315,6 +2315,9 @@ final class KeyView: UIVisualEffectView {
 		highlight.backgroundColor = UIColor.label.withAlphaComponent(0.18)
 		highlight.alpha = 0
 		label.textAlignment = .center
+		// Narrow keys (the side panels in portrait) shrink their text and icons to fit, centered.
+		label.adjustsFontSizeToFitWidth = true
+		label.minimumScaleFactor = 0.4
 		icon.contentMode = .center
 		for subview in [fill, highlight, label, icon] {
 			subview.frame = contentView.bounds
@@ -2343,6 +2346,15 @@ final class KeyView: UIVisualEffectView {
 		label.textColor = labelColor
 		icon.tintColor = labelColor
 		hintLabel.textColor = labelColor
+	}
+	
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		let inner = contentView.bounds.insetBy(dx: 3, dy: 3)
+		label.frame = inner
+		icon.frame = inner
+		let fits = (icon.image?.size).map { $0.width <= inner.width && $0.height <= inner.height } ?? true
+		icon.contentMode = fits ? .center : .scaleAspectFit
 	}
 	
 	/// Small top-right character, e.g. the digit a held top-row letter types.
