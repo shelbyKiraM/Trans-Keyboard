@@ -53,6 +53,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var emojiSearch: String?
 	/// The word just glided into the search; backspace removes it whole, like a glided word.
 	private var emojiSearchGlide: String?
+	/// How far the results for a search are scrolled, kept when the bar redraws after a pick.
+	private var emojiResultsScroll: (query: String, offset: CGFloat) = ("", 0)
 	private var keyViews: [KeyView] = []
 	private var keys: [KeySpec] = []
 	private var heightConstraint: NSLayoutConstraint?
@@ -1932,6 +1934,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				}
 			}) { [weak self] in self?.typeEmoji(emoji) }
 		})
+		found.offset = emojiResultsScroll.query == query ? emojiResultsScroll.offset : 0
+		found.onScroll = { [weak self] in self?.emojiResultsScroll = (query, $0) }
 		let row = UIStackView(arrangedSubviews: [close, field, found])
 		row.spacing = 4
 		close.widthAnchor.constraint(equalToConstant: 32).isActive = true
@@ -2572,6 +2576,9 @@ final class EmojiResultsRow: UIView {
 	private let stack = UIStackView()
 	private let fade = CAGradientLayer()
 	private static let itemWidth: CGFloat = 40
+	/// The scroll position: set before layout to start there; reported as it changes.
+	var offset: CGFloat = 0
+	var onScroll: ((CGFloat) -> Void)?
 	
 	init(buttons: [UIButton]) {
 		super.init(frame: .zero)
@@ -2598,12 +2605,17 @@ final class EmojiResultsRow: UIView {
 		scrollView.frame = bounds
 		stack.frame = CGRect(x: 0, y: 0, width: CGFloat(stack.arrangedSubviews.count) * Self.itemWidth, height: bounds.height)
 		scrollView.contentSize = stack.frame.size
+		scrollView.contentOffset.x = offset
 		scroll(by: 0)
 	}
 	
 	func scroll(by dx: CGFloat) {
 		let maxX = max(0, scrollView.contentSize.width - bounds.width)
 		scrollView.contentOffset.x = min(max(0, scrollView.contentOffset.x + dx), maxX)
+		if scrollView.contentOffset.x != offset {
+			offset = scrollView.contentOffset.x
+			onScroll?(offset)
+		}
 		let left = scrollView.contentOffset.x > 0.5
 		let right = scrollView.contentOffset.x < maxX - 0.5
 		CATransaction.begin()
