@@ -29,6 +29,7 @@ struct ContentView: View {
 	@State private var autoPair = SharedSettings.autoPair
 	@State private var sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 	@State private var skinTone = SharedSettings.skinTone
+	@State private var keyboardHasFullAccess = SharedSettings.keyboardHasFullAccess
 	@State private var dictionaryLanguage = SharedSettings.dictionaryLanguage
 	@State private var debugLogging = SharedSettings.debugLogging
 	@State private var script = SharedSettings.formatScript ?? ContentView.bundledScript
@@ -112,12 +113,14 @@ struct ContentView: View {
 			autoPair = SharedSettings.autoPair
 			sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 			devRow = SharedSettings.devRow
+			keyboardHasFullAccess = SharedSettings.keyboardHasFullAccess
 		}
 	}
 	
 	private var mainForm: some View {
 		Form {
-			setupSection
+			// Setup is done once the keyboard has run with Full Access.
+			if !keyboardHasFullAccess { setupSection }
 			tryItSection
 			themeSection
 			Section("Typing") {

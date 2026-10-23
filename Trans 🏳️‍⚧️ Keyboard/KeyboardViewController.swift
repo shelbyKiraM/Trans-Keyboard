@@ -253,6 +253,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
+		if hasFullAccess && !SharedSettings.keyboardHasFullAccess {
+			SharedSettings.keyboardHasFullAccess = true
+			SharedSettings.postKeyboardChange()
+		}
 		reloadSettings()
 		updateFieldKind()
 		updateAutoShift()

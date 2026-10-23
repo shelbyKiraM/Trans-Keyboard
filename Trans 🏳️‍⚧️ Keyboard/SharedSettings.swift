@@ -85,6 +85,13 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "sidePanelsInPortrait") }
 	}
 	
+	/// Set by the keyboard once it runs with Full Access (only then can it write here), so the
+	/// app can hide its setup steps. It stays set if Full Access is later turned off.
+	static var keyboardHasFullAccess: Bool {
+		get { defaults?.bool(forKey: "keyboardHasFullAccess") ?? false }
+		set { defaults?.set(newValue, forKey: "keyboardHasFullAccess") }
+	}
+	
 	/// Spelling dictionary for autocorrect and suggestions, a UITextChecker language code.
 	static var dictionaryLanguage: String {
 		get { defaults?.string(forKey: "dictionaryLanguage") ?? "en_AU" }
