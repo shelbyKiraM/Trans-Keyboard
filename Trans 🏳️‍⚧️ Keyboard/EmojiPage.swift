@@ -92,6 +92,8 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 	private let layout = UICollectionViewFlowLayout()
 	private lazy var grid = UICollectionView(frame: .zero, collectionViewLayout: layout)
 	private let categoryBar = UIStackView()
+	/// Hairline between the search field and the grid, like the keyboard's top and bottom lines.
+	private let separator = UIView()
 	private var currentSection = 1
 
 	override init(frame: CGRect) {
@@ -105,7 +107,14 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 		// Never fully clear: iOS drops still taps where a keyboard draws nothing.
 		grid.backgroundColor = UIColor.black.withAlphaComponent(0.01)
 		grid.register(EmojiCell.self, forCellWithReuseIdentifier: "emoji")
+		// No soft edge fades: the top one dimmed the first row of emoji.
+		for effect in [grid.topEdgeEffect, grid.bottomEdgeEffect, grid.leftEdgeEffect, grid.rightEdgeEffect] {
+			effect.isHidden = true
+		}
 		addSubview(grid)
+		separator.backgroundColor = UIColor.label.withAlphaComponent(0.22)
+		separator.isUserInteractionEnabled = false
+		addSubview(separator)
 		categoryBar.distribution = .fillEqually
 		categoryBar.backgroundColor = UIColor.black.withAlphaComponent(0.01)
 		let symbols = ["clock"] + EmojiCatalog.categories.map(\.symbol)
@@ -131,6 +140,8 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 		let sizeChanged = grid.frame.size != gridFrame.size
 		grid.frame = gridFrame
 		categoryBar.frame = categoryFrame
+		let pixel = 1 / max(traitCollection.displayScale, 1)
+		separator.frame = CGRect(x: bounds.width * 0.1, y: gridFrame.minY - pixel, width: bounds.width * 0.8, height: pixel)
 		if sizeChanged { layout.invalidateLayout() }
 	}
 

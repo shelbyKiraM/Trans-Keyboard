@@ -831,7 +831,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			let moved = hypot(point.x - start.x, point.y - start.y)
 			switch keys[active.key].action {
 			case .character(let character)
-				where layer == .letters && emojiSearch == nil && moved > Self.glideThreshold
+				where layer == .letters && moved > Self.glideThreshold
 				&& character.first.map { $0.isASCII && $0.isLetter } == true:
 				active.mode = .glide
 				active.task?.cancel()
@@ -1288,8 +1288,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func switchLayer(_ target: KeyboardLayer) {
+		let previous = layer
 		layer = target
 		rebuildKeys()
+		if target == .emoji || previous == .emoji {
+			// The emoji page's bar is its search field; leaving it brings suggestions back.
+			showSuggestions([])
+			if target != .emoji { showStartPredictionsIfAtWordStart() }
+			return
+		}
 		// Keyboards cannot open Settings, so the tools page says where the switch is.
 		if target == .tools && !hasFullAccess {
 			showNotice("Allow Full Access: ⚙︎ › Open Settings › Keyboards")
@@ -1668,6 +1675,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		debugLog("commit start")
 		defer { debugLog("commit end") }
 		guard let best = words.first else { return }
+		if let query = emojiSearch {
+			// Glided words go into the emoji search, a space apart.
+			let separator = query.isEmpty || query.hasSuffix(" ") ? "" : " "
+			emojiSearch = query + separator + best.lowercased()
+			showSuggestions([])
+			return
+		}
 		history.begin(.other)
 		// A glide ends the tapped word before it like space does: "i" → "I", "im" → "I'm".
 		if lastPick == nil, !currentWord.isEmpty { applyTextReplacement() }
