@@ -1,6 +1,6 @@
 //
 //  KeyboardLayout.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Key geometry measured from the stock keyboard (IMG_7491.PNG, 1320 × 2868 px).
 //  All frames are in "design space": the 1320 × 813 px keyboard area at 3×,

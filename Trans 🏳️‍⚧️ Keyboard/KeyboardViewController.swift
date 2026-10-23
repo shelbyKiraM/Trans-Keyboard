@@ -1,6 +1,6 @@
 //
 //  KeyboardViewController.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Created by Shelby Marvell on 2026-10-18.
 //

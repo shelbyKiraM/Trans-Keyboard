@@ -1,6 +1,6 @@
 //
 //  EditHistory.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Undo and redo for the keyboard's own edits. Keyboards can't reach the app's undo, and they
 //  only see part of the text around the caret, so each edit (insert, delete, caret move) is

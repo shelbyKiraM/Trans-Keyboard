@@ -1,6 +1,6 @@
 //
 //  EmojiWords.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Common words and the emoji suggested for them, like Gboard's emoji suggestions.
 //

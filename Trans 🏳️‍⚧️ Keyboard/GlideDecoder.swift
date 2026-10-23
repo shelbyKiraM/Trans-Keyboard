@@ -1,6 +1,6 @@
 //
 //  GlideDecoder.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Turns a glide (swipe) path over the letter keys into ranked words.
 //  Each candidate word is drawn as a polyline through its key centers and

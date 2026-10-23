@@ -1,6 +1,6 @@
 //
 //  CodeWords.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Common JavaScript / DOM names offered in developer mode, so long identifiers like
 //  `document.querySelector(` take a few letters or one glide. Calls end in "(".

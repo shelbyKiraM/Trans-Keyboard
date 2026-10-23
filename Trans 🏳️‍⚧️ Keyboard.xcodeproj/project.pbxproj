@@ -16,7 +16,7 @@
 			containerPortal = 000000000000000000000000 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = CE91990A3085462300CADDF8;
-			remoteInfo = "Custom Trans 🏳️‍⚧️ Keyboard";
+			remoteInfo = "Trans 🏳️‍⚧️ Keyboard";
 		};
 /* End PBXContainerItemProxy section */
 
@@ -144,7 +144,7 @@
 				CE91990C3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */,
 			);
 			name = "Trans 🏳️‍⚧️ Keyboard";
-			productName = "Custom Trans 🏳️‍⚧️ Keyboard";
+			productName = "Trans 🏳️‍⚧️ Keyboard";
 			productReference = CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};

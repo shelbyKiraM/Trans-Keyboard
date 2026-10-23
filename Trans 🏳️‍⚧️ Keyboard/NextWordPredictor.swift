@@ -1,6 +1,6 @@
 //
 //  NextWordPredictor.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Suggests the next word from word pairs: pairs the user typed (learned, ranked first)
 //  and a bundled list of common English pairs.

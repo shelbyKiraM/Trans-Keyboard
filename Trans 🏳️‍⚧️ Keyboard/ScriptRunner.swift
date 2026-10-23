@@ -1,6 +1,6 @@
 //
 //  ScriptRunner.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Runs the user's format script with JavaScriptCore. The script body sees the
 //  input as `$text` and returns the new text, like a Shortcuts "Run JavaScript" action.

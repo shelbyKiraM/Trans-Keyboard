@@ -1,6 +1,6 @@
 //
 //  TouchModel.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Decides which letter key a tap meant, like Gboard: keys keep their size on screen,
 //  but each key's target follows where the user actually taps it, and a tap between

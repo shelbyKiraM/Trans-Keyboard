@@ -1,6 +1,6 @@
 //
 //  SharedSettings.swift
-//  Custom Trans 🏳️‍⚧️ Keyboard
+//  Trans 🏳️‍⚧️ Keyboard
 //
 //  Shared by the container app and the keyboard extension. The app writes
 //  settings into the App Group defaults; the keyboard reads them when it appears.
