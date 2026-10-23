@@ -211,7 +211,7 @@ enum KeyboardLayout {
 		"l": ["ł"],
 		"g": ["ğ"],
 		"0": ["°"],
-		"-": ["–", "—", "•"],
+		"-": ["–", "—", "·"],  // middle dot; the #+= page has the bigger bullet •
 		"$": ["€", "£", "¥", "₩", "¢", "₽", "₹"],
 		"&": ["§"],
 		"\"": ["“", "”", "„", "«", "»"],
@@ -270,7 +270,11 @@ enum KeyboardLayout {
 			var spec = key(.character(String(character)), x: x + CGFloat(index) * pitch, width: width, row: row)
 			spec.alternates = heldAlternates[character] ?? []
 			spec.hint = digitHints[character]
-			if spec.hint != nil { spec.defaultAlternate = 0 }
+			if !character.isLetter && !spec.alternates.isEmpty {
+				// Symbols offer themselves first and start on it, like the stock keyboard.
+				spec.alternates.insert(String(character), at: 0)
+			}
+			if spec.hint != nil || !character.isLetter && !spec.alternates.isEmpty { spec.defaultAlternate = 0 }
 			return spec
 		}
 	}
