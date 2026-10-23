@@ -135,7 +135,6 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 	func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
 		let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "emoji", for: indexPath) as! EmojiCell
 		cell.label.text = emoji(at: indexPath)
-		cell.label.font = .systemFont(ofSize: floor(itemSide * 0.72))
 		return cell
 	}
 
@@ -186,5 +185,8 @@ private final class EmojiCell: UICollectionViewCell {
 	override func layoutSubviews() {
 		super.layoutSubviews()
 		contentView.layer.cornerRadius = 8
+		// Sized from the cell itself: cells made before the grid's final layout kept a stale size.
+		let size = floor(min(bounds.width, bounds.height) * 0.72)
+		if label.font.pointSize != size { label.font = .systemFont(ofSize: max(1, size)) }
 	}
 }
