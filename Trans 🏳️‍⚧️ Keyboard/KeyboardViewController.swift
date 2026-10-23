@@ -1563,26 +1563,29 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Replaces a text-replacement shortcut right before the caret with its phrase.
 	/// Called before a space, return or punctuation is inserted, like the stock keyboard.
-	private func applyTextReplacement() {
+	/// Returns what replaced the word, if anything: the host's text can lag behind for a moment.
+	@discardableResult
+	private func applyTextReplacement() -> String? {
 		let word = currentWord
 		debugLog("replace word=\(word) before=\((textDocumentProxy.documentContextBeforeInput ?? "").suffix(12))")
 		if word == "i", !devRow || iIsProse {
 			// The pronoun is always capitalized, like the stock keyboard.
 			history.deleteBackward()
 			history.insert("I")
-			return
+			return "I"
 		}
 		if !devRow, let fixed = contraction(for: word), !contractionKeysThatAreWords.contains(word.lowercased()) {
 			// "im" → "I'm" on space, but real words like "ill" or "cant" stay as typed.
 			for _ in word { history.deleteBackward() }
 			history.insert(fixed)
-			return
+			return fixed
 		}
 		guard !word.isEmpty,
 					let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(word) == .orderedSame })
-						else { return }
+						else { return nil }
 		for _ in word { history.deleteBackward() }
 		insertPhrase(match.phrase)
+		return match.phrase
 	}
 	
 	/// Inserts a text replacement's phrase. With auto-close on, openers it ends with get their
@@ -1708,8 +1711,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		history.begin(.other)
 		// A glide ends the tapped word before it like space does: "i" → "I", "im" → "I'm".
-		if lastPick == nil, !currentWord.isEmpty { applyTextReplacement() }
-		if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
+		var replaced: String?
+		if lastPick == nil, !currentWord.isEmpty { replaced = applyTextReplacement() }
+		// Judge the space by what was just typed: right after a replacement the host may still
+		// report the old text ("xv" when "‽!‽!!" is in).
+		if needsSpace(after: replaced?.last ?? textDocumentProxy.documentContextBeforeInput?.last) {
 			history.insert(" ")
 			// That space can start a sentence ("odd?" + glide): capitalize like the space key.
 			// Only from off, so a shift the user pressed stays.
