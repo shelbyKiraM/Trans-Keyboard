@@ -244,6 +244,8 @@ struct ContentView: View {
 			keyPreview
 			colorRow("Letter keys", \.letterKey, fallback: .white.opacity(0.2))
 			colorRow("Special keys", \.specialKey, fallback: .white.opacity(0.2))
+			colorRow("Tool keys (follow letter keys when off)", \.toolKey,
+							 fallback: theme.letterKey.map(Color.init(rgba:)) ?? .white.opacity(0.2))
 			colorRow("Labels", \.label, fallback: .primary)
 			colorRow("Glide trail", \.trail, fallback: trailFallback)
 			colorRow("Accent (held key's picked option)", \.accent, fallback: Color(rgba: KeyboardTheme.defaultAccent))
@@ -252,6 +254,9 @@ struct ContentView: View {
 				if theme.border != nil { borderWidthRow("Letter border width", \.borderWidth) }
 				colorRow("Special key borders", \.specialBorder, fallback: .white.opacity(0.35))
 				if theme.specialBorder != nil { borderWidthRow("Special border width", \.specialBorderWidth) }
+				colorRow("Tool key borders (follow letter keys when off)", \.toolBorder,
+								 fallback: theme.border.map(Color.init(rgba:)) ?? .white.opacity(0.35))
+				if theme.toolBorder != nil { borderWidthRow("Tool border width", \.toolBorderWidth) }
 			}
 			VStack(alignment: .leading) {
 				Text("Glide trail width: \(Int(trailWidth.wrappedValue)) pt")
@@ -282,11 +287,11 @@ struct ContentView: View {
 	}
 	
 	/// Mirrors the keyboard's flat key color.
-	private func flatPreviewColor(special: Bool) -> Color {
-		if let tint = special ? theme.specialKey : theme.letterKey {
+	private func flatPreviewColor(_ kind: KeyboardTheme.KeyKind) -> Color {
+		if let tint = theme.keyColor(kind) {
 			return Color(rgba: tint)
 		}
-		return Color(white: special ? 0.27 : 0.42)
+		return Color(white: kind == .special ? 0.27 : 0.42)
 	}
 	
 	private func borderWidthRow(_ title: String, _ keyPath: WritableKeyPath<KeyboardTheme, Double?>) -> some View {
@@ -303,24 +308,25 @@ struct ContentView: View {
 						set: { theme.trailWidth = $0 })
 	}
 	
+	private static let previewKeys: [(key: String, kind: KeyboardTheme.KeyKind)] = [
+		("shift", .special), ("Q", .letter), ("W", .letter), ("E", .letter), ("delete.left", .special),
+		("doc.on.clipboard", .tool),
+	]
+	
 	private var keyPreview: some View {
 		HStack(spacing: 6) {
-			ForEach(["shift", "Q", "W", "E", "delete.left"], id: \.self) { key in
-				let special = key.count > 1
+			ForEach(Self.previewKeys, id: \.key) { key, kind in
 				Group {
-					if special { Image(systemName: key) } else { Text(key) }
+					if kind == .letter { Text(key) } else { Image(systemName: key) }
 				}
 				.font(.title3)
 				.foregroundStyle(theme.label.map(Color.init(rgba:)) ?? .primary)
-				.frame(width: special ? 50 : 37, height: 45)
-				.background(theme.glass == .flat ? flatPreviewColor(special: special) : .clear,
-										in: .rect(cornerRadius: 9))
-				.glassEffect(theme.glass == .flat ? .identity : glass(tint: special ? theme.specialKey : theme.letterKey),
-										 in: .rect(cornerRadius: 9))
+				.frame(width: kind == .letter ? 37 : 46, height: 45)
+				.background(theme.glass == .flat ? flatPreviewColor(kind) : .clear, in: .rect(cornerRadius: 9))
+				.glassEffect(theme.glass == .flat ? .identity : glass(tint: theme.keyColor(kind)), in: .rect(cornerRadius: 9))
 				.overlay {
-					if theme.glass == .flat, let border = special ? theme.specialBorder : theme.border {
-						RoundedRectangle(cornerRadius: 9).strokeBorder(Color(rgba: border),
-							lineWidth: (special ? theme.specialBorderWidth : theme.borderWidth) ?? KeyboardTheme.defaultBorderWidth)
+					if theme.glass == .flat, let border = theme.border(kind) {
+						RoundedRectangle(cornerRadius: 9).strokeBorder(Color(rgba: border), lineWidth: theme.borderWidth(kind))
 					}
 				}
 			}

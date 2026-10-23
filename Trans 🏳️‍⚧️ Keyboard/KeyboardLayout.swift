@@ -62,11 +62,12 @@ struct KeySpec {
 	var defaultAlternate: Int?
 	
 	/// Special keys get the special tint. Space matches the letter keys, like the stock keyboard.
-	var isSpecial: Bool {
-		if specialTint { return true }
+	var kind: KeyboardTheme.KeyKind {
+		if specialTint { return .special }
 		switch action {
-		case .character, .space: return false
-		default: return true
+		case .character, .space: return .letter
+		case .tool: return .tool
+		default: return .special
 		}
 	}
 }

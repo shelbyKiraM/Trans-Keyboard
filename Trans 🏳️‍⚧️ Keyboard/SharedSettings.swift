@@ -178,6 +178,38 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	/// Outline thickness in points, per border. `nil` uses `defaultBorderWidth`.
 	var borderWidth: Double?
 	var specialBorderWidth: Double?
+	/// Tool keys (arrows, copy, paste…). `nil` fields follow the letter keys.
+	var toolKey: RGBA?
+	var toolBorder: RGBA?
+	var toolBorderWidth: Double?
+	
+	/// Which of the three key looks a key uses.
+	enum KeyKind { case letter, special, tool }
+	
+	func keyColor(_ kind: KeyKind) -> RGBA? {
+		switch kind {
+		case .letter: letterKey
+		case .special: specialKey
+		case .tool: toolKey ?? letterKey
+		}
+	}
+	
+	func border(_ kind: KeyKind) -> RGBA? {
+		switch kind {
+		case .letter: border
+		case .special: specialBorder
+		case .tool: toolBorder ?? border
+		}
+	}
+	
+	func borderWidth(_ kind: KeyKind) -> Double {
+		let width = switch kind {
+		case .letter: borderWidth
+		case .special: specialBorderWidth
+		case .tool: toolBorderWidth ?? borderWidth
+		}
+		return width ?? Self.defaultBorderWidth
+	}
 	/// Glide trail thickness in points. Optional so themes saved before it existed still decode.
 	var trailWidth: Double?
 	

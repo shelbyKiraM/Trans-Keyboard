@@ -553,11 +553,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let labelColor = theme.label.map(UIColor.init(rgba:)) ?? .label
 		emojiPage.labelColor = labelColor
 		for (index, key) in keys.enumerated() {
-			let tint = (key.isSpecial ? theme.specialKey : theme.letterKey).map(UIColor.init(rgba:))
-			keyViews[index].configure(style: theme.glass, tint: tint,
-																flatColor: flatColor(special: key.isSpecial), labelColor: labelColor,
-																border: (key.isSpecial ? theme.specialBorder : theme.border).map(UIColor.init(rgba:)),
-																borderWidth: (key.isSpecial ? theme.specialBorderWidth : theme.borderWidth) ?? KeyboardTheme.defaultBorderWidth)
+			keyViews[index].configure(style: theme.glass, tint: theme.keyColor(key.kind).map(UIColor.init(rgba:)),
+																flatColor: flatColor(key.kind), labelColor: labelColor,
+																border: theme.border(key.kind).map(UIColor.init(rgba:)),
+																borderWidth: theme.borderWidth(key.kind))
 			setContent(of: keyViews[index], for: key.action)
 			keyViews[index].setHint(layer == .letters ? key.hint : nil)
 		}
@@ -567,7 +566,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		}
 		keyPopup.configure(style: theme.glass, tint: theme.letterKey.map(UIColor.init(rgba:)),
-											 flatColor: flatColor(special: false), labelColor: labelColor)
+											 flatColor: flatColor(.letter), labelColor: labelColor)
 		glideTrail.color = theme.trail.map(UIColor.init(rgba:))
 		?? theme.specialKey.map { UIColor(rgba: KeyboardTheme.RGBA(red: $0.red, green: $0.green, blue: $0.blue, alpha: 1)) }
 		?? view.tintColor
@@ -577,10 +576,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Solid key color for the flat style: the user's tint at full opacity, or classic gray/white.
 	/// Solid key color for the flat style: the user's color (its own opacity from the picker),
 	/// or classic gray/white.
-	private func flatColor(special: Bool) -> UIColor {
-		if let tint = special ? theme.specialKey : theme.letterKey {
+	private func flatColor(_ kind: KeyboardTheme.KeyKind) -> UIColor {
+		if let tint = theme.keyColor(kind) {
 			return UIColor(rgba: tint)
 		}
+		let special = kind == .special
 		return UIColor { traits in
 			let dark = traits.userInterfaceStyle == .dark
 			return UIColor(white: special ? (dark ? 0.27 : 0.68) : (dark ? 0.42 : 1), alpha: 1)

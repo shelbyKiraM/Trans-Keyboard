@@ -119,7 +119,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - JSON field Share button exports `Learned data.json` (`LearnedFile` Transferable). Add a word saves first, then reloads JSON.
 - Toggles: developer mode, auto-close, side panels in portrait, debug logging.
 - Learned data: one editor per `LearnedData.Part` (customWords, learnedWords, learnedPairs, missedWords, keyAim offsets, recentEmoji), one entry per line, no indent (`parts`, `init(parts:)`). Apply on focus loss or Apply bar. Share exports one combined JSON; pasting that file into any field fills all. learnedWords counts: only 3+ threshold matters (glide-able, not misspelled). learnedPairs counts rank next words. Emoji section has Clear recent emoji.
-- App tabs: Keyboard (setup, try it, custom words, key colors incl. per-border width sliders, typing, emoji, Dictionary picker last) and Advanced (learned data, format script, debug logging, credits).
+- App tabs: Keyboard (setup, try it, custom words, key colors (letter, special, tool kinds via `KeyboardTheme.KeyKind`; tool falls back to letter; per-border width sliders), typing, emoji, Dictionary picker last) and Advanced (learned data, format script, debug logging, credits).
 - KeyAim picture: Canvas with gray key outlines and accent-colored learned targets.
 
 ## 9. iOS quirks and fixes
