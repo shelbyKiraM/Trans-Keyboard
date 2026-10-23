@@ -310,6 +310,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		sidePanels = wantsSidePanels
 		skinTone = SharedSettings.skinTone
+		dictionaryLanguage = SharedSettings.dictionaryLanguage
 		emojiPage.skinTone = skinTone
 		debugLogging = SharedSettings.debugLogging
 		// Also live, so edits in the app's Learned data field aren't overwritten by old copies.
@@ -1370,11 +1371,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 	}
 	
+	/// The English picked in the app (Australian by default).
+	private var dictionaryLanguage = "en_AU"
+	
 	private var checkerLanguage: String {
-		// UITextChecker raises (and kills the keyboard) for codes it lacks, and it uses
-		// "en_US" where textInputMode says "en-US".
-		let requested = (textInputMode?.primaryLanguage ?? "en_US").replacingOccurrences(of: "-", with: "_")
-		return UITextChecker.availableLanguages.contains(requested) ? requested : "en_US"
+		// UITextChecker raises (and kills the keyboard) for codes it lacks.
+		let available = UITextChecker.availableLanguages
+		return available.contains(dictionaryLanguage) ? dictionaryLanguage
+		: available.contains("en_US") ? "en_US" : available.first { $0.hasPrefix("en") } ?? "en"
 	}
 	
 	private func isMisspelled(_ word: String) -> Bool {

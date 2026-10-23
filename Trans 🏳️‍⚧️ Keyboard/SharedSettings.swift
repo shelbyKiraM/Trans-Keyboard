@@ -85,6 +85,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "sidePanelsInPortrait") }
 	}
 	
+	/// Spelling dictionary for autocorrect and suggestions, a UITextChecker language code.
+	static var dictionaryLanguage: String {
+		get { defaults?.string(forKey: "dictionaryLanguage") ?? "en_AU" }
+		set { defaults?.set(newValue, forKey: "dictionaryLanguage") }
+	}
+	
 	/// Emoji typed from the keyboard's emoji page, most recent first. Written with Full Access.
 	static var recentEmoji: [String] {
 		get { defaults?.stringArray(forKey: "recentEmoji") ?? [] }
