@@ -70,6 +70,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 
 - Design space ~1320 × 813 units; frames scale to real view. Helpers: `designMinX`, `designMaxX`, `viewRect()`, `designPoint()`, `viewPoint()`.
 - `top` offsets every row (key-size setting). Suggestion bar on every page so keys keep one height.
+- Four rows fill key area to bottom edge (813): tops 153, 322.5, 492, 661.5, key height 151.5, so rows sit 18 apart like columns. App `KeyAimPicture` mirrors this.
 - Bottom row (letters): 123 | emoji | (globe) | space | extras (`/` or `@`) | tools | `.` | return.
   - Space ends at 763 − 130 × extras; tools key x 781 w 112; `.` at 911 w 112; return at 1041 w 260.
   - `.` uses special-key color (`specialTint`). Held `.` offers `domainEndings` (.com default) on URL/email fields, else `dotAlternates` with `?` default.

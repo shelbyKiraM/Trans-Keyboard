@@ -644,9 +644,9 @@ struct KeyAimPicture: View {
 	
 	// Same geometry as KeyboardLayout's letter rows (design px).
 	private static let rows: [(letters: String, x: Double, y: Double)] = [
-		("qwertyuiop", 19, 0), ("asdfghjkl", 84, 168), ("zxcvbnm", 214, 336),
+		("qwertyuiop", 19, 0), ("asdfghjkl", 84, 169.5), ("zxcvbnm", 214, 339),
 	]
-	private static let size = CGSize(width: 1320, height: 470)
+	private static let size = CGSize(width: 1320, height: 490.5)
 	
 	var body: some View {
 		Canvas { context, canvas in
@@ -654,7 +654,7 @@ struct KeyAimPicture: View {
 			for row in Self.rows {
 				for (index, letter) in row.letters.enumerated() {
 					let key = CGRect(x: (row.x + Double(index) * 130) * scale, y: row.y * scale,
-													 width: 112 * scale, height: 134 * scale)
+													 width: 112 * scale, height: 151.5 * scale)
 					context.stroke(Path(roundedRect: key, cornerRadius: 6), with: .color(.gray.opacity(0.6)))
 					let offset = aim.offset(for: String(letter))
 					let target = key.offsetBy(dx: offset.x * scale, dy: offset.y * scale)

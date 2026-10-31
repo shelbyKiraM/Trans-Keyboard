@@ -85,8 +85,9 @@ enum KeyboardLayout {
 	/// Developer keys shown in the suggestion bar when the developer row is on.
 	static let devKeys = ["\t", "(", "=>", "{", "}", "[", "]", "<", ">", ":", ",", "`", "|", "~"]
 	
-	private static let rowTops: [CGFloat] = [153, 321, 489, 657]
-	private static let keyHeight: CGFloat = 134
+	/// Four rows filling the key area down to its bottom edge, 18 px apart like the columns.
+	private static let rowTops: [CGFloat] = [153, 322.5, 492, 661.5]
+	private static let keyHeight: CGFloat = 151.5
 	
 	/// The emoji page's grid over the top three rows, and its category buttons between ABC
 	/// and ⌫, before the `top` offset.
