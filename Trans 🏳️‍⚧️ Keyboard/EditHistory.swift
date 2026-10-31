@@ -72,6 +72,49 @@ final class EditHistory {
 		if let deleted { record(.delete(deleted)) }
 	}
 	
+	/// Deletes the character after the caret (or the selection), like fn-delete on a Mac.
+	func deleteForward() {
+		let proxy = proxy()
+		if let selection = proxy.selectedText, !selection.isEmpty { return deleteBackward() }
+		if let next = proxy.documentContextAfterInput?.first.map(String.init) {
+			proxy.adjustTextPosition(byCharacterOffset: next.utf16.count)
+			record(.move(next.utf16.count))
+			proxy.deleteBackward()
+			record(.delete(next))
+			return
+		}
+		// Apps often give only the current paragraph, so at its end the line break is hidden.
+		// Step over it and delete it, once the context shows the step crossed something
+		// (at the document's end it doesn't, and nothing is deleted).
+		let context = Self.context(proxy)
+		proxy.adjustTextPosition(byCharacterOffset: 1)
+		Self.whenContextChanges(from: context, proxy: self.proxy) { [self] in
+			let proxy = self.proxy()
+			// A Windows line break is "\r\n": step over its second half too.
+			var step = 1
+			if proxy.documentContextBeforeInput?.last == "\r" { proxy.adjustTextPosition(byCharacterOffset: 1); step = 2 }
+			record(.move(step))
+			proxy.deleteBackward()
+			record(.delete(step == 2 ? "\r\n" : "\n"))
+		}
+	}
+	
+	static func context(_ proxy: UITextDocumentProxy) -> String {
+		(proxy.documentContextBeforeInput ?? "") + "\u{0}" + (proxy.documentContextAfterInput ?? "")
+	}
+	
+	/// Runs `action` once the app reports text around the caret different from `old`, which
+	/// some apps do only a moment after a caret move. Gives up after about 0.4 s (the move
+	/// went nowhere, e.g. at the document's end).
+	static func whenContextChanges(from old: String, proxy: @escaping () -> UITextDocumentProxy,
+																 tries: Int = 20, action: @escaping () -> Void) {
+		if context(proxy()) != old { return action() }
+		guard tries > 0 else { return }
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+			whenContextChanges(from: old, proxy: proxy, tries: tries - 1, action: action)
+		}
+	}
+	
 	func move(by offset: Int) {
 		proxy().adjustTextPosition(byCharacterOffset: offset)
 		record(.move(offset))

@@ -634,6 +634,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			case .down: keyView.show(symbol: "arrow.down")
 			case .lineStart: keyView.show(symbol: "arrow.left.to.line")
 			case .lineEnd: keyView.show(symbol: "arrow.right.to.line")
+			case .deleteForward: keyView.show(symbol: "delete.right")
 			case .copy: keyView.show(text: "⧉", size: 24)
 			case .cut: keyView.show(text: "✂\u{FE0E}", size: 24)
 			case .paste: keyView.show(text: "⎘", size: 26)
@@ -804,7 +805,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updatePopup(for: index)
 		let action = keys[index].action
 		switch action {
-		case .backspace, .tool(.left), .tool(.right), .tool(.up), .tool(.down):
+		case .backspace, .tool(.left), .tool(.right), .tool(.up), .tool(.down), .tool(.deleteForward):
 			// Repeats while held.
 			let step = { [weak self] in
 				if action == .backspace { self?.deleteBackward() } else { self?.perform(action) }
@@ -926,7 +927,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					updateAutoShift()
 					if lastPick == nil { showSuggestionsAfterDelete() }
 				}
-			case .globe, .layer, .tool(.left), .tool(.right), .tool(.up), .tool(.down):
+			case .globe, .layer, .tool(.left), .tool(.right), .tool(.up), .tool(.down), .tool(.deleteForward):
 				break
 			default:
 				perform(action)
@@ -1145,6 +1146,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .lineEnd:
 			let after = proxy.documentContextAfterInput ?? ""
 			proxy.adjustTextPosition(byCharacterOffset: after.prefix { $0 != "\n" }.utf16.count)
+		case .deleteForward:
+			history.begin(.other)
+			history.deleteForward()
 		case .copy, .cut:
 			guard hasFullAccess else { return showNotice("Turn on Allow Full Access to copy") }
 			guard let selection = proxy.selectedText, !selection.isEmpty else { return showNotice("Select text first") }
@@ -2262,7 +2266,19 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				textDocumentProxy.adjustTextPosition(byCharacterOffset: units(line[caret..<target]))
 				return
 			}
-			guard after.count > tail.count else { return }  // no line below
+			guard after.count > tail.count else {
+				// Apps often give only the current paragraph, hiding the line break: step past it,
+				// then along the next line once the app shows it (nothing below: the step goes nowhere).
+				let context = EditHistory.context(textDocumentProxy)
+				textDocumentProxy.adjustTextPosition(byCharacterOffset: units(line[caret...]) + 1)
+				EditHistory.whenContextChanges(from: context, proxy: { [unowned self] in textDocumentProxy }) { [weak self] in
+					guard let self else { return }
+					let next = Array((textDocumentProxy.documentContextAfterInput ?? "").prefix { $0 != "\n" })
+					let target = position(in: next, row: 0, starts: Self.wrapStarts(next))
+					if target > 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: units(next[..<target])) }
+				}
+				return
+			}
 			// First screen line of the next line.
 			let next = Array(after.dropFirst(tail.count + 1).prefix { $0 != "\n" })
 			let target = position(in: next, row: 0, starts: Self.wrapStarts(next))

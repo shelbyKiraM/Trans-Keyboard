@@ -32,7 +32,7 @@ enum FieldKind {
 }
 
 enum Tool: Equatable {
-	case left, right, up, down, lineStart, lineEnd
+	case left, right, up, down, lineStart, lineEnd, deleteForward
 	case copy, cut, paste, format, undo, redo, openApp, dismiss, devKeys, autoPair, sidePanels
 }
 
@@ -163,12 +163,13 @@ enum KeyboardLayout {
 			keys.append(key(.layer(.tools), x: 20, width: sideKeyWidth, row: 2))
 			keys += row(".,?!'", x: 188, row: 2, width: 174, pitch: 192)  // fills #+= … ⌫
 		case .tools:
-			let wide: CGFloat = 307, widePitch: CGFloat = 325
-			for (index, tool) in [Tool.left, .up, .down, .right].enumerated() {
+			// Arrows, then forward delete (fn-delete) at the right.
+			let wide: CGFloat = 242, widePitch: CGFloat = 260
+			for (index, tool) in [Tool.left, .up, .down, .right, .deleteForward].enumerated() {
 				keys.append(key(.tool(tool), x: 19 + CGFloat(index) * widePitch, width: wide, row: 0))
 			}
-			// Six keys over the same span as the four arrows above.
-			let editPitch = (3 * widePitch + wide + 18) / 6
+			// Six keys over the same span as the five keys above.
+			let editPitch = (4 * widePitch + wide + 18) / 6
 			for (index, tool) in [Tool.copy, .cut, .paste, .format, .undo, .redo].enumerated() {
 				keys.append(key(.tool(tool), x: 19 + CGFloat(index) * editPitch, width: editPitch - 18, row: 1))
 			}
