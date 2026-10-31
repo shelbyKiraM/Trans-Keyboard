@@ -104,6 +104,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 ## 7. Typing logic
 
 - Glide: `GlideDecoder` builds without waiting for the supplementary lexicon (iOS sometimes never returns it, e.g. Discord). Glided words attach to symbols without a space; a glide finishes the tapped word before it.
+- Glide options show the glided word's emoji too. `wordBars` keeps the bar of recent glided, picked and autocorrected words (autocorrect offers “typed” back). Backspace or a caret move to the end of one shows that bar again. Return and a new field clear it.
 - Autocorrect on space (off in developer mode); contractions; text replacements; contact names.
 - Dictionary: `UITextChecker` language from `SharedSettings.dictionaryLanguage` (default `en_AU`, app picker), falls back to en_US. Info.plist PrimaryLanguage `en-AU`.
 - Capitalization: `capitalizedFirst` and `cased` handle sentence starts; `isWebAddress` keeps `http://` / `https://` and replacements like "sw" → `https://swo.re/` lowercase, and keeps caps lock off for URLs.

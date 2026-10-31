@@ -85,10 +85,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var decoderExtraWords: [String]?
 	private var lastPick: Pick?
 	private var shownSuggestions: [String] = []
+	/// The words in the bar, without its emoji.
+	private var shownWords: [String] = []
 	/// Fix for a misspelled word being typed; space swaps it in (autocorrect).
 	private var pendingCorrection: (typed: String, fix: String)?
 	/// True while the bar shows next-word predictions rather than corrections or glide options.
 	private var barShowsPredictions = false
+	/// What the bar offered for recent glided, picked or autocorrected words, most recent last.
+	/// Backspacing (or moving the caret) to the end of one shows its bar again. A new line or
+	/// field clears it.
+	private var wordBars: [(word: String, options: [String])] = []
 	
 	private var predictor: NextWordPredictor?
 	private var prefixModel: PrefixModel?
@@ -260,6 +266,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
 		emojiSearch = nil
+		wordBars = []  // a new field
 		if hasFullAccess && !SharedSettings.keyboardHasFullAccess {
 			SharedSettings.keyboardHasFullAccess = true
 			SharedSettings.postKeyboardChange()
@@ -456,7 +463,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let next = textDocumentProxy.documentContextAfterInput?.first
 		guard next.map({ !($0.isLetter || $0.isNumber) }) ?? true, !currentWord.isEmpty else { return }
 		lastPick = nil
-		showTypingSuggestions()
+		if !showRememberedBar() { showTypingSuggestions() }
 	}
 	
 	override func textDidChange(_ textInput: UITextInput?) {
@@ -470,6 +477,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			lastPick = nil
 			pendingCorrection = nil
 			rejectedGlide = nil
+			wordBars = []
 		}
 		updateAutoShift()
 		showStartPredictionsIfAtWordStart()
@@ -1077,6 +1085,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			if let correction, currentWord == correction.typed {
 				for _ in correction.typed { history.deleteBackward() }
 				history.insert(correction.fix)
+				// Backspacing back to the fix offers the word as typed again.
+				rememberBar(correction.fix, options: ["\u{201C}\(correction.typed)\u{201D}", correction.fix])
 			}
 			let finished = currentWord
 			if !finished.isEmpty && !justPicked {
@@ -1094,6 +1104,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .returnKey:
 			if !justPicked { applyTextReplacement() }
 			history.insert("\n")
+			wordBars = []
 			showPredictions()
 		case .shift:
 			let now = Date()
@@ -1264,7 +1275,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// The word being typed gets its suggestions; with none left (the word or the whole field
 	/// deleted), the bar offers the next word, or first words at a sentence start.
 	private func showSuggestionsAfterDelete() {
-		if currentWord.isEmpty { showPredictions() } else { showTypingSuggestions() }
+		if currentWord.isEmpty { showPredictions() } else if !showRememberedBar() { showTypingSuggestions() }
+	}
+	
+	private func rememberBar(_ word: String, options: [String]) {
+		guard options.count > 1 else { return }
+		wordBars.removeAll { $0.word == word }
+		wordBars.append((word, options))
+		if wordBars.count > 20 { wordBars.removeFirst() }
+	}
+	
+	/// Shows the bar a glided, picked or autocorrected word had, when that word ends at the
+	/// caret. Tapping another option swaps the word. False when the word has none.
+	private func showRememberedBar() -> Bool {
+		let word = currentWord
+		guard !word.isEmpty, let bar = wordBars.last(where: { $0.word == word }) else { return false }
+		pendingCorrection = nil
+		showSuggestions(bar.options, selected: word, emoji: emoji(for: word))
+		return true
 	}
 	
 	private static let pairs = ["(": ")", "[": "]", "{": "}", "\"": "\"", "`": "`", "'": "'"]
@@ -1752,7 +1780,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		options = Array(options.prefix(3))
 		lastPick = Pick(word: word, options: options)
-		showSuggestions(options, selected: word)
+		rememberBar(word, options: options)
+		showSuggestions(options, selected: word, emoji: emoji(for: word))
 		updateAutoShift()
 	}
 	
@@ -1786,6 +1815,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			ordered.insert(pick, at: min(1, ordered.count))
 		}
 		shownSuggestions = ordered + emoji
+		shownWords = ordered
 		let color = barTextColor
 		for word in ordered {
 			let isSelected = word.caseInsensitiveCompare(selected ?? "") == .orderedSame
@@ -2100,6 +2130,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			history.move(by: -1)
 		}
 		if let glide = lastPick, !glide.options.isEmpty { learnCorrection(from: glide.word, to: replacement) }
+		rememberBar(replacement, options: shownWords.map { $0 == tapped ? replacement : $0 })
 		
 		if devRow, replacement.last.map({ $0.isLetter || $0.isNumber }) == true {
 			// Code mode has no next words: keep the options up with the new pick highlighted,
