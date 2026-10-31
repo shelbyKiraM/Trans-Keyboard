@@ -175,16 +175,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		keyPopup.isHidden = true
 		view.addSubview(keyPopup)
 		
-		// Faint line where the system strip below begins; dragging there moves the cursor in 2D.
-		let edgeLine = UIView()
-		// Short, centered, one pixel: as quiet as the dividers between Apple's suggestions.
-		let pixel = 1 / max(traitCollection.displayScale, 1)
-		edgeLine.backgroundColor = UIColor.label.withAlphaComponent(0.22)
-		edgeLine.isUserInteractionEnabled = false
-		edgeLine.frame = CGRect(x: (view.bounds.width - 120) / 2, y: view.bounds.height - pixel, width: 120, height: pixel)
-		edgeLine.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin]
-		view.addSubview(edgeLine)
 		// Hairline along the top: taps above it land in the app, not the suggestion bar.
+		let pixel = 1 / max(traitCollection.displayScale, 1)
 		let topLine = UIView()
 		topLine.backgroundColor = UIColor.label.withAlphaComponent(0.22)
 		topLine.isUserInteractionEnabled = false
