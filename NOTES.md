@@ -74,6 +74,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Bottom row (letters): 123 | emoji | (globe) | space | extras (`/` or `@`) | tools | `.` | return.
   - Space ends at 763 − 130 × extras; tools key x 781 w 112; `.` at 911 w 112; return at 1041 w 260.
   - `.` uses special-key color (`specialTint`). Held `.` offers `domainEndings` (.com default) on URL/email fields, else `dotAlternates` with `?` default.
+  - Hold popup (`AlternatesView`) sits on system material, so its labels use `.label`, not the theme's key label color. A light haptic tick fires on each new cell the finger reaches.
   - Side panels shown → tools key gone, space extends to 893 (panels hold every tool).
 - Tools page: tools key there returns to letters. Row 0: ← ↑ ↓ → and forward delete (fn-delete, `EditHistory.deleteForward`, repeats when held), pitch 260. Row 2: 7 keys pitch 137.4 (line start/end, dev keys, auto-pair, side panels, open app, dismiss).
 - Side panels (`sidePanelWidth` 300) at x < 0 and x > 1320 in design space. Shown when view wider than 600 pt (landscape) or "side panels in portrait" setting on.

@@ -1012,8 +1012,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		active.mode = .alternates
 		activeTouches[id] = active
 		alternatesView.show(options, frames: frames, toView: viewRect,
-												accent: UIColor(rgba: theme.accent ?? KeyboardTheme.defaultAccent),
-												labelColor: theme.label.map(UIColor.init(rgba:)) ?? .label)
+												accent: UIColor(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
 		alternatesOrigin = active.path.last ?? .zero
 		if let defaultIndex {
 			// Gboard style: the default is picked unless the finger moves.
@@ -2556,9 +2555,10 @@ final class AlternatesView: UIVisualEffectView {
 	private var labels: [UILabel] = []
 	private var designFrames: [CGRect] = []
 	private var options: [String] = []
-	private var labelColor: UIColor = .label
 	private var accent: UIColor = .tintColor
-	private(set) var selected: String?
+	private var selectedIndex: Int?
+	private let haptic = UIImpactFeedbackGenerator(style: .light)
+	var selected: String? { selectedIndex.map { options[$0] } }
 	
 	init() {
 		super.init(effect: UIBlurEffect(style: .systemChromeMaterial))
@@ -2569,12 +2569,12 @@ final class AlternatesView: UIVisualEffectView {
 	
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 	
-	/// `frames` are in design space; `toView` converts them to points.
-	func show(_ options: [String], frames: [CGRect], toView: (CGRect) -> CGRect,
-						accent: UIColor, labelColor: UIColor) {
+	/// `frames` are in design space; `toView` converts them to points. Labels use the system
+	/// label color, not the theme's key label color: they sit on the material, not on a key.
+	func show(_ options: [String], frames: [CGRect], toView: (CGRect) -> CGRect, accent: UIColor) {
 		self.options = options
 		self.accent = accent
-		self.labelColor = labelColor
+		selectedIndex = nil
 		designFrames = frames
 		labels.forEach { $0.removeFromSuperview() }
 		let bounds = frames.reduce(frames[0]) { $0.union($1) }
@@ -2584,7 +2584,7 @@ final class AlternatesView: UIVisualEffectView {
 			label.text = option
 			label.textAlignment = .center
 			label.font = .systemFont(ofSize: 22)
-			label.textColor = labelColor
+			label.textColor = .label
 			let cellFrame = toView(cell)
 			label.frame = cellFrame.offsetBy(dx: -frame.minX, dy: -frame.minY).insetBy(dx: 3, dy: 3)
 			label.adjustsFontSizeToFitWidth = true
@@ -2605,12 +2605,14 @@ final class AlternatesView: UIVisualEffectView {
 		select(index: index)
 	}
 	
+	/// A tick for each new cell the finger reaches; the opening already gave one.
 	func select(index: Int) {
-		guard options.indices.contains(index) else { return }
-		selected = options[index]
+		guard options.indices.contains(index), index != selectedIndex else { return }
+		if selectedIndex != nil { haptic.impactOccurred() }
+		selectedIndex = index
 		for (i, label) in labels.enumerated() {
 			label.backgroundColor = i == index ? accent : .clear
-			label.textColor = i == index ? .white : labelColor
+			label.textColor = i == index ? .white : .label
 		}
 	}
 }
