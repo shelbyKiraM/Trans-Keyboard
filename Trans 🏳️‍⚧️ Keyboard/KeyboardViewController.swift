@@ -551,7 +551,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		overrideUserInterfaceStyle = dark ? .dark : .unspecified
 		
 		let labelColor = theme.label.map(UIColor.init(rgba:)) ?? .label
-		emojiPage.labelColor = labelColor
+		emojiPage.labelColor = barTextColor
 		for (index, key) in keys.enumerated() {
 			keyViews[index].configure(style: theme.glass, tint: theme.keyColor(key.kind).map(UIColor.init(rgba:)),
 																flatColor: flatColor(key.kind), labelColor: labelColor,
@@ -562,7 +562,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		for slot in suggestionBar.arrangedSubviews {
 			for case let button as UIButton in slot.subviews {
-				button.configuration?.baseForegroundColor = labelColor
+				button.configuration?.baseForegroundColor = barTextColor
 			}
 		}
 		keyPopup.configure(style: theme.glass, tint: theme.letterKey.map(UIColor.init(rgba:)),
@@ -667,6 +667,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		default: nil
 		}
 	}
+	
+	/// Text drawn on the keyboard's backdrop rather than on keys (suggestions, emoji page bar):
+	/// the system label color, so it stays readable in light mode whatever the key label color.
+	private var barTextColor: UIColor { .label }
 	
 	/// A toggle key's icon: full label color when on, faded when off. (Not the glide color:
 	/// keys can be that color too, which hid the icon.)
@@ -1094,7 +1098,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .shift:
 			let now = Date()
 			switch shift {
-			case .off: shift = .on
+			// A quick second tap after an auto-shift (field or sentence start) turned it off locks it.
+			case .off: shift = now.timeIntervalSince(lastShiftTap) < 0.3 ? .locked : .on
 			case .on: shift = now.timeIntervalSince(lastShiftTap) < 0.3 ? .locked : .off
 			case .locked: shift = .off
 			}
@@ -1781,7 +1786,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			ordered.insert(pick, at: min(1, ordered.count))
 		}
 		shownSuggestions = ordered + emoji
-		let color = theme.label.map(UIColor.init(rgba:)) ?? .label
+		let color = barTextColor
 		for word in ordered {
 			let isSelected = word.caseInsensitiveCompare(selected ?? "") == .orderedSame
 			var configuration = UIButton.Configuration.plain()
@@ -1896,7 +1901,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		configuration.title = "Search Emoji"
 		configuration.image = UIImage(systemName: "magnifyingglass")
 		configuration.imagePadding = 6
-		configuration.baseForegroundColor = (theme.label.map(UIColor.init(rgba:)) ?? .label).withAlphaComponent(0.6)
+		configuration.baseForegroundColor = barTextColor.withAlphaComponent(0.6)
 		configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
 		let button = UIButton(configuration: configuration)
 		button.addAction(UIAction { [weak self] _ in self?.startEmojiSearch() }, for: .touchUpInside)
@@ -1905,7 +1910,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// While searching: ✕, the search text, and the first results to tap.
 	private func showEmojiSearch(_ query: String) {
-		let color = theme.label.map(UIColor.init(rgba:)) ?? .label
+		let color = barTextColor
 		let results = EmojiCatalog.search(query, tone: skinTone)
 		shownSuggestions = results
 		func button(_ configure: (inout UIButton.Configuration) -> Void, action: @escaping () -> Void) -> UIButton {
@@ -1974,7 +1979,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Developer keys in the bar, when there is nothing to suggest.
 	private func showDevKeys() {
 		shownSuggestions = []
-		let color = theme.label.map(UIColor.init(rgba:)) ?? .label
+		let color = barTextColor
 		let row = UIStackView()
 		row.distribution = .fillEqually
 		for key in KeyboardLayout.devKeys {
