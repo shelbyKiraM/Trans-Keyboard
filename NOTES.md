@@ -113,6 +113,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Learning: `learnedWords` (with a lowercased mirror `learnedWordsLowercased` for lookup), `learnedPairs`, `missedWords` (glide results the user corrected; ranked down a little, each real use removes one miss), `keyAim` (TouchModel offsets). Words with a capital after the first letter (addEventListener) keep their case.
 - Auto-close pairs (brackets, quotes) with step-over, empty-pair backspace, and wrapping a selection.
 - Undo/redo: `EditHistory` records the keyboard's own edits; history clears when text changes outside the keyboard.
+- A tap in the text away from a glided or picked word clears `lastPick` (`selectionDidChange`), and no auto space goes after whitespace, so typing there gets no extra space.
 - Space-bar cursor: 2D drag with edge repeat; double-space period. Up/down guess line wrapping at ~40 characters.
 
 ## 8. Settings and the app

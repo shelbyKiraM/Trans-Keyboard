@@ -455,6 +455,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	override func selectionDidChange(_ textInput: UITextInput?) {
 		super.selectionDidChange(textInput)
 		debugLog("selectionDidChange")
+		// The caret left the glided or picked word (a tap in the text): typing on starts fresh.
+		if let pick = lastPick, textDocumentProxy.documentContextBeforeInput?.hasSuffix(pick.word) != true {
+			lastPick = nil
+		}
 		showSuggestionsForWordAtCaret()
 	}
 	
@@ -1087,7 +1091,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .character(let character):
 			if ".,?!;:".contains(character), !justPicked { applyTextReplacement() }
 			// After a glide or picked suggestion, a new word gets its space; punctuation attaches.
-			if justPicked, pickEndsWord, character.first.map({ $0.isLetter || $0.isNumber }) == true {
+			if justPicked, pickEndsWord, character.first.map({ $0.isLetter || $0.isNumber }) == true,
+				 textDocumentProxy.documentContextBeforeInput?.last?.isWhitespace != true {
 				history.insert(" ")
 			}
 			if !(autoPair && insertPaired(character)) {
