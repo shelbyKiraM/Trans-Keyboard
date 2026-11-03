@@ -115,6 +115,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Auto-close pairs (brackets, quotes) with step-over, empty-pair backspace, and wrapping a selection.
 - Undo/redo: `EditHistory` records the keyboard's own edits; history clears when text changes outside the keyboard.
 - A tap in the text away from a glided or picked word clears `lastPick` (`selectionDidChange`), and no auto space goes after whitespace, so typing there gets no extra space.
+- Key aim (`KeyAim`): per key [x, y, width scale, height scale]. Offsets clamp at 28 × 30 design px; past that the spread (scale 0.7–1.6) grows instead, and `resolveTap` divides by it (plus a log term so wide keys don't win by size). App's KeyAim picture draws the scale.
 - Space-bar cursor: 2D drag with edge repeat; double-space period. Up/down guess line wrapping at ~40 characters.
 
 ## 8. Settings and the app

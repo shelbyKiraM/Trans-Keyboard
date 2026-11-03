@@ -358,21 +358,41 @@ nonisolated struct LearnedData: Codable {
 }
 
 nonisolated struct KeyAim: Codable {
+	/// Per key: [x, y] offset of the tap target from the key's center (design px), then
+	/// [width, height] scale of its tap spread (1 is the default spread). Older entries have
+	/// only the offset.
 	var offsets: [String: [Double]] = [:]
 	
 	private static let rate = 0.05
-	private static let maxShift = (x: 40.0, y: 45.0)
+	/// Spread learns slower: it needs many taps to settle.
+	private static let spreadRate = 0.03
+	/// A quarter of a key either way at most; past that a key grows instead of moving.
+	private static let maxShift = (x: 28.0, y: 30.0)
+	private static let scaleRange = 0.7...1.6
 	
 	func offset(for key: String) -> CGPoint {
-		guard let value = offsets[key], value.count == 2 else { return .zero }
-		return CGPoint(x: value[0], y: value[1])
+		guard let value = offsets[key], value.count >= 2 else { return .zero }
+		return CGPoint(x: min(max(value[0], -Self.maxShift.x), Self.maxShift.x),
+									 y: min(max(value[1], -Self.maxShift.y), Self.maxShift.y))
 	}
 	
-	/// Moves the key's target a little toward this tap (exponential moving average).
-	mutating func learn(_ key: String, tapOffset: CGPoint) {
+	func scale(for key: String) -> CGSize {
+		guard let value = offsets[key], value.count == 4 else { return CGSize(width: 1, height: 1) }
+		return CGSize(width: value[2], height: value[3])
+	}
+	
+	/// Moves the key's target a little toward this tap and learns how widely taps on it spread
+	/// (exponential moving averages). `spread` is the tap model's default spread in design px.
+	mutating func learn(_ key: String, tapOffset: CGPoint, spread: CGSize) {
 		let old = offset(for: key)
+		let oldScale = scale(for: key)
 		let x = old.x + (tapOffset.x - old.x) * Self.rate
 		let y = old.y + (tapOffset.y - old.y) * Self.rate
-		offsets[key] = [min(max(x, -Self.maxShift.x), Self.maxShift.x), min(max(y, -Self.maxShift.y), Self.maxShift.y)]
+		// A normal spread's mean distance from its center is 0.8 of its sigma.
+		let width = oldScale.width + (abs(tapOffset.x - old.x) / spread.width / 0.8 - oldScale.width) * Self.spreadRate
+		let height = oldScale.height + (abs(tapOffset.y - old.y) / spread.height / 0.8 - oldScale.height) * Self.spreadRate
+		offsets[key] = [min(max(x, -Self.maxShift.x), Self.maxShift.x), min(max(y, -Self.maxShift.y), Self.maxShift.y),
+										min(max(width, Self.scaleRange.lowerBound), Self.scaleRange.upperBound),
+										min(max(height, Self.scaleRange.lowerBound), Self.scaleRange.upperBound)]
 	}
 }

@@ -690,7 +690,10 @@ struct KeyAimPicture: View {
 													 width: 112 * scale, height: 151.5 * scale)
 					context.stroke(Path(roundedRect: key, cornerRadius: 6), with: .color(.gray.opacity(0.6)))
 					let offset = aim.offset(for: String(letter))
+					// Sized by the learned spread: a key tapped loosely draws bigger.
+					let spread = aim.scale(for: String(letter))
 					let target = key.offsetBy(dx: offset.x * scale, dy: offset.y * scale)
+						.insetBy(dx: key.width * (1 - spread.width) / 2, dy: key.height * (1 - spread.height) / 2)
 					context.fill(Path(roundedRect: target, cornerRadius: 6), with: .color(accent.opacity(0.35)))
 					context.stroke(Path(roundedRect: target, cornerRadius: 6), with: .color(accent))
 					context.draw(Text(String(letter)).font(.caption), at: CGPoint(x: target.midX, y: target.midY))

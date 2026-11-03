@@ -1588,13 +1588,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		for (index, key) in keys.enumerated() {
 			guard case .character(let character) = key.action, let letter = character.first, letter.isLetter else { continue }
 			let aim = keyAim.offset(for: character)
-			let dx = (point.x - key.frame.midX - aim.x) / Self.tapSigma.width
-			let dy = (point.y - key.frame.midY - aim.y) / Self.tapSigma.height
+			// A key tapped loosely gets a wider target rather than a moved one.
+			let scale = keyAim.scale(for: character)
+			let dx = (point.x - key.frame.midX - aim.x) / (Self.tapSigma.width * scale.width)
+			let dy = (point.y - key.frame.midY - aim.y) / (Self.tapSigma.height * scale.height)
 			let distance = Double(dx * dx + dy * dy)
 			guard distance < 9 else { continue }
 			// Unknown words keep working: an unlikely letter costs at most ln(100).
 			let likelihood = probabilities.isEmpty ? 1 : max(probabilities[letter] ?? 0, 0.01)
-			let score = distance / 2 - Self.letterWeight * log(likelihood)
+			// The log term keeps a wide target from winning taps just for being wide.
+			let score = distance / 2 + Double(log(scale.width * scale.height)) - Self.letterWeight * log(likelihood)
 			if score < bestScore { bestScore = score; best = index }
 		}
 		return best
@@ -1604,7 +1607,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func learnAim(_ index: Int, tap point: CGPoint) {
 		guard hasFullAccess, layer == .letters, case .character(let character) = keys[index].action else { return }
 		let frame = keys[index].frame
-		keyAim.learn(character, tapOffset: CGPoint(x: point.x - frame.midX, y: point.y - frame.midY))
+		keyAim.learn(character, tapOffset: CGPoint(x: point.x - frame.midX, y: point.y - frame.midY), spread: Self.tapSigma)
 		aimChangesSinceSave += 1
 		if aimChangesSinceSave >= 20 {
 			aimChangesSinceSave = 0
