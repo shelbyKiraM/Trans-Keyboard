@@ -298,49 +298,73 @@ nonisolated struct LearnedData: Codable {
 		return (try? encoder.encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
 	}
 	
-	/// Each part's JSON with one entry per line and no indentation. keyAim shows its offsets.
+	/// Each part as text to edit: a word per line, or a word and its count per line. keyAim
+	/// stays JSON, one key per line, showing its offsets.
 	var parts: [Part: String] {
-		guard let data = try? JSONEncoder().encode(self),
-					let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
-		var parts: [Part: String] = [:]
-		for part in Part.allCases {
-			let value = part == .keyAim ? (object[part.rawValue] as? [String: Any])?["offsets"] : object[part.rawValue]
-			parts[part] = Self.lines(value ?? [:])
-		}
-		return parts
+		[
+			.customWords: customWords.joined(separator: "\n"),
+			.learnedWords: Self.lines(learnedWords),
+			.learnedPairs: Self.lines(learnedPairs),
+			.missedWords: Self.lines(missedWords),
+			.keyAim: Self.json(keyAim.offsets),
+			.recentEmoji: recentEmoji.joined(separator: "\n"),
+		]
 	}
 	
-	private static func lines(_ value: Any) -> String {
+	private static func lines(_ counts: [String: Int]) -> String {
+		counts.keys.sorted().map { "\($0) \(counts[$0]!)" }.joined(separator: "\n")
+	}
+	
+	private static func json(_ offsets: [String: [Double]]) -> String {
 		func compact(_ value: Any) -> String {
-			(try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]))
+			(try? JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes, .fragmentsAllowed]))
 				.flatMap { String(data: $0, encoding: .utf8) } ?? "null"
 		}
-		if let dictionary = value as? [String: Any] {
-			guard !dictionary.isEmpty else { return "{}" }
-			return "{\n" + dictionary.keys.sorted().map { compact($0) + ": " + compact(dictionary[$0]!) }
-				.joined(separator: ",\n") + "\n}"
-		}
-		if let array = value as? [Any] {
-			guard !array.isEmpty else { return "[]" }
-			return "[\n" + array.map(compact).joined(separator: ",\n") + "\n]"
-		}
-		return compact(value)
+		guard !offsets.isEmpty else { return "{}" }
+		return "{\n" + offsets.keys.sorted().map { compact($0) + ": " + compact(offsets[$0]!) }
+			.joined(separator: ",\n") + "\n}"
 	}
 	
 	struct PartError: LocalizedError {
 		let part: Part
-		var errorDescription: String? { "\(part.rawValue) isn't valid JSON" }
+		let line: String?
+		var errorDescription: String? {
+			if let line { return "\(part.rawValue): \"\(line)\" needs a word, a space and a count" }
+			return "\(part.rawValue) isn't valid JSON"
+		}
 	}
 	
-	/// From the app's separate fields. Throws naming the first field that doesn't parse.
+	/// From the app's separate fields. Throws naming the first field that doesn't parse. A field
+	/// that starts with [ or { is read as JSON, as older versions showed it.
 	init(parts: [Part: String]) throws {
-		var object: [String: Any] = [:]
-		for part in Part.allCases {
-			guard let value = try? JSONSerialization.jsonObject(with: Data((parts[part] ?? "").utf8), options: .fragmentsAllowed)
-							else { throw PartError(part: part) }
-			object[part.rawValue] = part == .keyAim ? ["offsets": value] : value
+		func entries(_ part: Part) -> [String] {
+			(parts[part] ?? "").split(whereSeparator: \.isNewline)
+				.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
 		}
-		try self.init(json: String(decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self))
+		func jsonValue<T: Decodable>(_ part: Part, _ type: T.Type) throws -> T? {
+			let text = (parts[part] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+			guard text.hasPrefix("[") || text.hasPrefix("{") else { return nil }
+			do { return try JSONDecoder().decode(T.self, from: Data(text.utf8)) } catch { throw PartError(part: part, line: nil) }
+		}
+		func words(_ part: Part) throws -> [String] {
+			try jsonValue(part, [String].self) ?? entries(part)
+		}
+		func counts(_ part: Part) throws -> [String: Int] {
+			if let value = try jsonValue(part, [String: Int].self) { return value }
+			var counts: [String: Int] = [:]
+			for line in entries(part) {
+				// The count is after the last space: pairs have a space of their own.
+				guard let space = line.lastIndex(of: " "), let count = Int(line[line.index(after: space)...]) else {
+					throw PartError(part: part, line: line)
+				}
+				counts[line[..<space].trimmingCharacters(in: .whitespaces)] = count
+			}
+			return counts
+		}
+		guard let offsets = try jsonValue(.keyAim, [String: [Double]].self) else { throw PartError(part: .keyAim, line: nil) }
+		self.init(customWords: try words(.customWords), learnedWords: try counts(.learnedWords),
+							learnedPairs: try counts(.learnedPairs), missedWords: try counts(.missedWords),
+							keyAim: KeyAim(offsets: offsets), recentEmoji: try words(.recentEmoji))
 	}
 	
 	init(customWords: [String], learnedWords: [String: Int], learnedPairs: [String: Int],

@@ -39,7 +39,7 @@ struct ContentView: View {
 	@Environment(\.scenePhase) private var scenePhase
 	@State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
 	@State private var testText = ""
-	/// Each part of the learned data as JSON text, one field each.
+	/// Each part of the learned data as text, one field each.
 	@State private var learnedTexts: [LearnedData.Part: String] = [:]
 	@State private var learnedError: String?
 	/// The fields differ from what's saved; applied on leaving a field or with Apply.
@@ -402,7 +402,7 @@ struct ContentView: View {
 	
 	// MARK: Words
 	
-	/// All learned data as JSON, a field per part. Edits apply when a field loses focus, or with Apply.
+	/// All learned data, a field per part. Edits apply when a field loses focus, or with Apply.
 	private var learnedDataSection: some View {
 		Section {
 			VStack(alignment: .leading, spacing: 6) {
@@ -446,9 +446,9 @@ struct ContentView: View {
 				if let text = try? String(contentsOf: url, encoding: .utf8) { applyBackup(text) }
 			}
 		} header: {
-			Text("Learned data (JSON)")
+			Text("Learned data")
 		} footer: {
-			Text("customWords: words you added. learnedWords: words you type, with use counts; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim: how far each letter's tap target moved, in key-layout pixels. recentEmoji: the emoji page's recents. Share exports all of it as one file; pasting such a file into any field fills them all.")
+			Text("One entry per line. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim (JSON): each letter's tap target, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). recentEmoji: the emoji page's recents. Share exports everything, settings and the format script (as transformScript) too, as one file. Import, or pasting such a file into any field, restores all of it.")
 		}
 		.onAppear { if learnedTexts.isEmpty { loadLearnedJSON() } }
 		.onChange(of: learnedTexts) { learnedDirty = learnedTexts != savedLearnedTexts }
