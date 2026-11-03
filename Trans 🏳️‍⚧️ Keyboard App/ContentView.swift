@@ -35,6 +35,7 @@ struct ContentView: View {
 	/// The script file's text, for the test field.
 	@State private var script = ScriptFile.sync()
 	@State private var pickingScript = false
+	@State private var importingBackup = false
 	@Environment(\.scenePhase) private var scenePhase
 	@State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
 	@State private var testText = ""
@@ -429,13 +430,21 @@ struct ContentView: View {
 			HStack {
 				Button("Apply", action: applyLearnedJSON).disabled(!learnedDirty)
 				Spacer()
-				ShareLink(item: LearnedFile(parts: learnedTexts), preview: SharePreview("Learned data.json")) {
+				ShareLink(item: BackupFile(parts: learnedTexts), preview: SharePreview("Trans Keyboard.json")) {
 					Label("Share", systemImage: "square.and.arrow.up")
 				}
 				Spacer()
-				Button("Reload from keyboard") { loadLearnedJSON() }
+				Button("Import") { importingBackup = true }
+				Spacer()
+				Button("Reload") { loadLearnedJSON() }
 			}
 			.buttonStyle(.borderless)
+			.fileImporter(isPresented: $importingBackup, allowedContentTypes: [.json, .javaScript, .plainText]) { result in
+				guard case .success(let url) = result else { return }
+				let scoped = url.startAccessingSecurityScopedResource()
+				defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+				if let text = try? String(contentsOf: url, encoding: .utf8) { applyBackup(text) }
+			}
 		} header: {
 			Text("Learned data (JSON)")
 		} footer: {
@@ -451,7 +460,9 @@ struct ContentView: View {
 		Binding {
 			learnedTexts[part] ?? ""
 		} set: { text in
-			if text.contains("\"learnedWords\""), let data = try? LearnedData(json: text) {
+			if SettingsBackup.isBackup(text) {
+				applyBackup(text)
+			} else if text.contains("\"learnedWords\""), let data = try? LearnedData(json: text) {
 				learnedTexts = data.parts
 			} else {
 				learnedTexts[part] = text
@@ -487,6 +498,26 @@ struct ContentView: View {
 		} catch {
 			learnedError = "Not applied: \(error.localizedDescription)"
 		}
+	}
+	
+	/// Restores a whole backup: settings, learned data and the script, then shows them.
+	private func applyBackup(_ text: String) {
+		do {
+			try SettingsBackup.apply(text)
+		} catch {
+			learnedError = "Not imported: \(error.localizedDescription)"
+			return
+		}
+		theme = KeyboardTheme.load()
+		customWords = SharedSettings.customWords
+		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
+		devRow = SharedSettings.devRow
+		autoPair = SharedSettings.autoPair
+		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
+		skinTone = SharedSettings.skinTone
+		dictionaryLanguage = SharedSettings.dictionaryLanguage
+		script = ScriptFile.sync()
+		loadLearnedJSON()
 	}
 	
 	private func loadLearnedJSON() {
@@ -667,19 +698,6 @@ enum TestReturnKey: String, CaseIterable {
 		case .search: .search
 		case .next: .next
 		case .continue: .continue
-		}
-	}
-}
-
-/// The learned-data JSON as a file to share or save.
-struct LearnedFile: Transferable {
-	let parts: [LearnedData.Part: String]
-	
-	static var transferRepresentation: some TransferRepresentation {
-		FileRepresentation(exportedContentType: .json) { file in
-			let url = FileManager.default.temporaryDirectory.appendingPathComponent("Learned data.json")
-			try Data(LearnedData(parts: file.parts).json.utf8).write(to: url)
-			return SentTransferredFile(url)
 		}
 	}
 }

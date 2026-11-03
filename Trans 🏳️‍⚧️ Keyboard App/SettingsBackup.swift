@@ -2,10 +2,14 @@
 //  SettingsBackup.swift
 //  Trans 🏳️‍⚧️ Keyboard App
 //
-//  The format script's file in Files.
+//  The format script's file in Files, and one backup document with every setting, the
+//  learned data and the script.
 //
 
 import Foundation
+import JavaScriptCore
+import SwiftUI
+import UniformTypeIdentifiers
 
 /// The format script's file: the app's Documents/format.js (On My iPhone › Trans 🏳️‍⚧️ Keyboard
 /// in Files), or a file the user picked, in iCloud Drive for example.
@@ -101,5 +105,132 @@ enum ScriptFile {
 		let scoped = url.startAccessingSecurityScopedResource()
 		defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 		return body(url)
+	}
+}
+
+/// Settings from the app's switches and pickers, for the backup.
+nonisolated struct AppSettings: Codable {
+	var theme = KeyboardTheme()
+	var doubleSpacePeriod = true
+	var autoPair = true
+	var devRow = false
+	var sidePanelsInPortrait = false
+	var skinTone = 0
+	var dictionaryLanguage = "en_AU"
+
+	init() {}
+
+	static func load() -> AppSettings {
+		var settings = AppSettings()
+		settings.theme = KeyboardTheme.load()
+		settings.doubleSpacePeriod = SharedSettings.doubleSpacePeriod
+		settings.autoPair = SharedSettings.autoPair
+		settings.devRow = SharedSettings.devRow
+		settings.sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
+		settings.skinTone = SharedSettings.skinTone
+		settings.dictionaryLanguage = SharedSettings.dictionaryLanguage
+		return settings
+	}
+
+	func save() {
+		theme.save()
+		SharedSettings.doubleSpacePeriod = doubleSpacePeriod
+		SharedSettings.autoPair = autoPair
+		SharedSettings.devRow = devRow
+		SharedSettings.sidePanelsInPortrait = sidePanelsInPortrait
+		SharedSettings.skinTone = skinTone
+		SharedSettings.dictionaryLanguage = dictionaryLanguage
+	}
+
+	/// A backup missing a setting keeps the one in use.
+	init(from decoder: Decoder) throws {
+		self = Self.load()
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		theme = try container.decodeIfPresent(KeyboardTheme.self, forKey: .theme) ?? theme
+		doubleSpacePeriod = try container.decodeIfPresent(Bool.self, forKey: .doubleSpacePeriod) ?? doubleSpacePeriod
+		autoPair = try container.decodeIfPresent(Bool.self, forKey: .autoPair) ?? autoPair
+		devRow = try container.decodeIfPresent(Bool.self, forKey: .devRow) ?? devRow
+		sidePanelsInPortrait = try container.decodeIfPresent(Bool.self, forKey: .sidePanelsInPortrait) ?? sidePanelsInPortrait
+		skinTone = try container.decodeIfPresent(Int.self, forKey: .skinTone) ?? skinTone
+		dictionaryLanguage = try container.decodeIfPresent(String.self, forKey: .dictionaryLanguage) ?? dictionaryLanguage
+	}
+}
+
+/// Everything in one document: `settings`, the learned data parts, and the format script as
+/// `transformScript: ()=>{ … }`, so the script reads as code rather than an escaped string.
+/// That makes it JavaScript rather than strict JSON; imports are read with JavaScriptCore.
+enum SettingsBackup {
+	struct Failure: LocalizedError {
+		let errorDescription: String?
+	}
+
+	static func text(learned: LearnedData, settings: AppSettings = .load(), script: String) -> String {
+		let encoder = JSONEncoder()
+		guard let learnedData = try? encoder.encode(learned), let settingsData = try? encoder.encode(settings),
+					var object = try? JSONSerialization.jsonObject(with: learnedData) as? [String: Any] else { return "{}" }
+		object["settings"] = try? JSONSerialization.jsonObject(with: settingsData)
+		let json = (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]))
+			.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+		// Into the closing brace: the script as an arrow function's body, unindented.
+		return String(json.dropLast(2)) + ",\n  \"transformScript\": ()=>{\n" + script + "\n}\n}\n"
+	}
+
+	/// Whether pasted text is a whole backup rather than one learned-data part.
+	static func isBackup(_ text: String) -> Bool {
+		text.contains("transformScript") || text.contains("\"settings\"")
+	}
+
+	/// Saves whatever the backup has: settings, learned data, script. Throws when it doesn't read.
+	static func apply(_ text: String) throws {
+		guard let context = JSContext() else { throw Failure(errorDescription: "JavaScriptCore unavailable") }
+		var error: String?
+		context.exceptionHandler = { _, exception in error = exception?.toString() }
+		context.setObject(text, forKeyedSubscript: "__text" as NSString)
+		let result = context.evaluateScript("""
+			(function() {
+				const backup = eval('(' + __text + '\\n)');
+				const script = backup.transformScript;
+				delete backup.transformScript;
+				return JSON.stringify({ data: backup, script: typeof script === 'function' ? script.toString() : script ?? null });
+			})()
+			""")
+		if let error { throw Failure(errorDescription: error) }
+		guard let json = result?.toString(),
+					let parsed = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+					let data = parsed["data"] as? [String: Any] else { throw Failure(errorDescription: "Not a settings backup") }
+		if let settings = data["settings"] {
+			let settingsData = try JSONSerialization.data(withJSONObject: settings)
+			try JSONDecoder().decode(AppSettings.self, from: settingsData).save()
+		}
+		if data["learnedWords"] != nil {
+			let learnedData = try JSONSerialization.data(withJSONObject: data)
+			try LearnedData(json: String(decoding: learnedData, as: UTF8.self)).save()
+		}
+		if let script = parsed["script"] as? String { ScriptFile.write(body(of: script)) }
+		SharedSettings.postChange()
+	}
+
+	/// "()=>{\n…\n}" → "…". Plain strings stay as they are.
+	private static func body(of script: String) -> String {
+		guard script.range(of: #"^\s*(\([^)]*\)\s*=>|function\s*\w*\s*\([^)]*\))\s*\{"#, options: .regularExpression) != nil,
+					let open = script.firstIndex(of: "{"), let close = script.lastIndex(of: "}") else { return script }
+		var body = script[script.index(after: open)..<close]
+		if body.hasPrefix("\n") { body = body.dropFirst() }
+		if body.hasSuffix("\n") { body = body.dropLast() }
+		return String(body)
+	}
+}
+
+/// The backup as a file to share or save.
+struct BackupFile: Transferable {
+	let parts: [LearnedData.Part: String]
+
+	static var transferRepresentation: some TransferRepresentation {
+		FileRepresentation(exportedContentType: .json) { file in
+			let url = FileManager.default.temporaryDirectory.appendingPathComponent("Trans Keyboard.json")
+			let text = SettingsBackup.text(learned: try LearnedData(parts: file.parts), script: ScriptFile.sync())
+			try Data(text.utf8).write(to: url)
+			return SentTransferredFile(url)
+		}
 	}
 }
