@@ -1116,7 +1116,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				return
 			}
 			// A word picked or confirmed from the bar stays as it is: no replacement.
-			if !justPicked { applyTextReplacement() }
+			if !justPicked { applyTextReplacement(symbols: true) }
 			if let correction, currentWord == correction.typed {
 				for _ in correction.typed { history.deleteBackward() }
 				history.insert(correction.fix)
@@ -1137,7 +1137,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			if layer != .letters { switchLayer(.letters) }
 			showPredictions()
 		case .returnKey:
-			if !justPicked { applyTextReplacement() }
+			if !justPicked { applyTextReplacement(symbols: true) }
 			history.insert("\n")
 			wordBars = []
 			showPredictions()
@@ -1639,10 +1639,20 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Replaces a text-replacement shortcut right before the caret with its phrase.
 	/// Called before a space, return or punctuation is inserted, like the stock keyboard.
 	/// Returns what replaced the word, if anything: the host's text can lag behind for a moment.
+	/// `symbols` also replaces a shortcut with symbols in it ("->"), back to the last space: on
+	/// space, return and glides, not on punctuation that may be part of the shortcut. Never in
+	/// developer mode, where such shortcuts are only suggested.
 	@discardableResult
-	private func applyTextReplacement() -> String? {
+	private func applyTextReplacement(symbols: Bool = false) -> String? {
 		let word = currentWord
 		debugLog("replace word=\(word) before=\((textDocumentProxy.documentContextBeforeInput ?? "").suffix(12))")
+		let token = currentToken
+		if symbols, !devRow, token != word,
+			 let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(token) == .orderedSame }) {
+			for _ in token { history.deleteBackward() }
+			insertPhrase(match.phrase)
+			return match.phrase
+		}
 		if word == "i", !devRow || iIsProse {
 			// The pronoun is always capitalized, like the stock keyboard.
 			history.deleteBackward()
@@ -1701,40 +1711,81 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		return String(before.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "'" }.reversed())
 	}
 	
+	/// Letters, digits and symbols back to the last space: how a shortcut like "->" is typed.
+	private var currentToken: String {
+		let before = textDocumentProxy.documentContextBeforeInput ?? ""
+		return String(before.reversed().prefix { !$0.isWhitespace }.reversed())
+	}
+	
+	/// Text replacement phrases in the bar, and the typed text each one replaces.
+	private var shownReplacements: [String: String] = [:]
+	
+	/// Text replacements for what is being typed: shortcuts starting with the word or the
+	/// token (symbols included), exact matches first, then shorter shortcuts.
+	private func replacementMatches() -> [(typed: String, phrase: String, exact: Bool)] {
+		let word = currentWord
+		var matches: [(typed: String, phrase: String, exact: Bool, length: Int)] = []
+		for typed in Set([word, currentToken]) where typed.count >= 2 {
+			for entry in textReplacements where entry.shortcut.lowercased().hasPrefix(typed.lowercased()) {
+				matches.append((typed, entry.phrase, entry.shortcut.count == typed.count, entry.shortcut.count))
+			}
+		}
+		matches.sort { ($0.exact ? 0 : 1, $0.length) < ($1.exact ? 0 : 1, $1.length) }
+		var seen: Set<String> = []
+		return matches.filter { seen.insert($0.phrase).inserted }.map { ($0.typed, $0.phrase, $0.exact) }
+	}
+	
 	/// Shows suggestions for the word being typed, always as “typed” | middle | other.
-	/// The middle is picked (glass) when space will apply it: a misspelling's fix, or the
-	/// phrase of a text replacement whose shortcut is the word.
+	/// The middle is picked (bold) when space will apply it: a misspelling's fix, or the
+	/// phrase of a text replacement whose shortcut is the word. Emoji phrases of other
+	/// matching shortcuts ("hu" → 🫂, "huf" → 🥵) all show in the emoji slot.
 	private func showTypingSuggestions() {
 		pendingCorrection = nil
+		shownReplacements = [:]
 		let word = currentWord
-		// No word at the caret (after punctuation or a symbol): offer the next word instead.
-		guard !word.isEmpty else { return showPredictions() }
-		let typed = "\u{201C}\(word)\u{201D}"
-		var others = typingSuggestions()
+		let replacements = lastPick == nil ? replacementMatches() : []
+		// No word or shortcut at the caret (after punctuation or a symbol): offer the next word instead.
+		guard !word.isEmpty || !replacements.isEmpty else { return showPredictions() }
+		var others = word.isEmpty ? [] : typingSuggestions()
 		var picked: String?
 		if devRow {
 			// Code mode: code words first, no autocorrect.
-			others = CodeWords.matching(word) + others
+			if !word.isEmpty { others = CodeWords.matching(word) + others }
 		} else if let fix = others.first, word.count >= 2, contraction(for: word) == nil, isMisspelled(word) {
 			pendingCorrection = (word, fix)
 			picked = fix
 		}
-		// A text replacement whose shortcut starts with the word offers its phrase.
-		if word.count >= 2, lastPick == nil,
-			 let match = textReplacements.first(where: { $0.shortcut.lowercased().hasPrefix(word.lowercased()) }) {
-			others.insert(match.phrase, at: 0)
-			if match.shortcut.caseInsensitiveCompare(word) == .orderedSame {
+		var phrases: [String] = []
+		var replacementEmoji: [String] = []
+		var replacementPicked = false
+		for match in replacements {
+			shownReplacements[match.phrase] = match.typed
+			// Space applies an exact shortcut: a symbol one only outside developer mode.
+			if !replacementPicked, match.exact, match.typed == word || !devRow {
+				replacementPicked = true
 				pendingCorrection = nil  // space applies the replacement itself
 				picked = match.phrase
+				phrases.insert(match.phrase, at: 0)
+			} else if match.phrase.isEmoji {
+				replacementEmoji.append(match.phrase)
+			} else {
+				phrases.append(match.phrase)
 			}
 		}
+		others = phrases + others
 		var unique: [String] = []
 		for candidate in others where candidate != word && !unique.contains(candidate) { unique.append(candidate) }
-		// The word's emoji (or its fix's) take the last slot.
-		var emoji = self.emoji(for: word)
-		if emoji.isEmpty { emoji = self.emoji(for: picked) }
+		// The shortcuts' emoji, then the word's (or its fix's), take the last slot.
+		var emoji = replacementEmoji
+		for candidate in self.emoji(for: word) + (word.isEmpty ? [] : self.emoji(for: picked))
+					where !emoji.contains(candidate) && candidate != picked {
+			emoji.append(candidate)
+		}
+		emoji = Array(emoji.prefix(3))
 		if unique.isEmpty && emoji.isEmpty { return showSuggestions([]) }
-		showSuggestions([typed] + unique.prefix(emoji.isEmpty ? 2 : 1), selected: picked, emoji: emoji)
+		// A typed symbol shortcut has no “typed” slot: there is no word to keep.
+		let typed = word.isEmpty ? [] : ["\u{201C}\(word)\u{201D}"]
+		showSuggestions(typed + unique.prefix((emoji.isEmpty ? 3 : 2) - typed.count), selected: picked, emoji: emoji)
 	}
 	
 	/// Emoji for a word, in the chosen skin tone. None in code mode.
@@ -1787,7 +1838,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		history.begin(.other)
 		// A glide ends the tapped word before it like space does: "i" → "I", "im" → "I'm".
 		var replaced: String?
-		if lastPick == nil, !currentWord.isEmpty { replaced = applyTextReplacement() }
+		if lastPick == nil, !currentToken.isEmpty { replaced = applyTextReplacement(symbols: true) }
 		// Judge the space by what was just typed: right after a replacement the host may still
 		// report the old text ("xv" when "‽!‽!!" is in).
 		if needsSpace(after: replaced?.last ?? textDocumentProxy.documentContextBeforeInput?.last) {
@@ -2112,7 +2163,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		debugLog("accept emoji current=\(word)")
 		pendingCorrection = nil
 		history.begin(.other)
-		if word.isEmpty {
+		if let typed = shownReplacements[emoji], textDocumentProxy.documentContextBeforeInput?.hasSuffix(typed) == true {
+			// A text replacement's emoji takes its shortcut's place ("hu" → 🫂).
+			for _ in typed { history.deleteBackward() }
+			history.insert(emoji)
+		} else if word.isEmpty {
 			if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) { history.insert(" ") }
 			history.insert(emoji + " ")
 		} else {
@@ -2142,6 +2197,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			lastPick = Pick(word: word, options: [])
 			updateAutoShift()
 			showPredictions(after: word)
+			return
+		}
+		if let typed = shownReplacements.first(where: { $0.key.caseInsensitiveCompare(word) == .orderedSame })?.value,
+			 typed != currentWord, textDocumentProxy.documentContextBeforeInput?.hasSuffix(typed) == true {
+			// A symbol shortcut ("->") replaced by its phrase.
+			for _ in typed { history.deleteBackward() }
+			insertPhrase(word)
+			lastPick = Pick(word: word, options: [])
+			showSuggestions([])
+			updateAutoShift()
 			return
 		}
 		let previous = currentWord
@@ -2649,6 +2714,17 @@ final class AlternatesView: UIVisualEffectView {
 		for (i, label) in labels.enumerated() {
 			label.backgroundColor = i == index ? accent : .clear
 			label.textColor = i == index ? .white : .label
+		}
+	}
+}
+
+extension String {
+	/// Only emoji, like a text replacement that types 🫂.
+	var isEmoji: Bool {
+		!isEmpty && allSatisfy { character in
+			let scalars = character.unicodeScalars
+			return scalars.contains { $0.properties.isEmojiPresentation }
+			|| (scalars.count > 1 && scalars.first!.properties.isEmoji)
 		}
 	}
 }
