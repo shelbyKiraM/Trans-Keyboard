@@ -66,7 +66,7 @@ struct KeySpec {
 		if specialTint { return .special }
 		switch action {
 		case .character, .space: return .letter
-		case .tool: return .tool
+		case .tool, .layer(.tools): return .tool
 		default: return .special
 		}
 	}
@@ -101,13 +101,25 @@ enum KeyboardLayout {
 	/// `sidePanels` adds the landscape tool columns left and right of the keys.
 	static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
 									 sidePanels: Bool = false, top: CGFloat = keysTop) -> [KeySpec] {
-		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: !sidePanels)
+		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field)
 		if sidePanels { keys += sidePanelKeys }
-		return keys.map {
+		keys = keys.map {
 			var spec = $0
 			spec.frame = spec.frame.offsetBy(dx: 0, dy: top - keysTop)
 			return spec
 		}
+		if layer != .numpad && layer != .emoji {
+			keys.append(KeySpec(action: .layer(.tools), frame: toolsButtonFrame(top: top, sidePanels: sidePanels)))
+		}
+		return keys
+	}
+	
+	/// The tools button at the suggestion bar's left, like Gboard's G button. It sits in the
+	/// bar, so it keeps its place whatever the bar's height.
+	static func toolsButtonFrame(top: CGFloat, sidePanels: Bool) -> CGRect {
+		let height = top * 0.64
+		return CGRect(x: (sidePanels ? -sidePanelWidth : 0) + 19, y: (top - height) / 2 - 4,
+									width: max(112, height * 1.4), height: height)
 	}
 	
 	/// Landscape: edit keys on the left, arrows and toggles on the right, like the old Plus phones.
@@ -136,9 +148,7 @@ enum KeyboardLayout {
 		return keys
 	}
 	
-	/// `toolsKey` is off while the side panels show, since they hold every tool.
-	private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind,
-															 toolsKey: Bool) -> [KeySpec] {
+	private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind) -> [KeySpec] {
 		if layer == .numpad { return numpadKeys }
 		if layer == .emoji {
 			return [key(.layer(.letters), x: 20, width: 190, row: 3), key(.backspace, x: 1150, width: sideKeyWidth, row: 3)]
@@ -160,8 +170,8 @@ enum KeyboardLayout {
 		case .symbols:
 			keys += row("[]{}#%^*+=", x: 19, row: 0)
 			keys += row("_\\|~<>€£¥•", x: 19, row: 1)
-			keys.append(key(.layer(.tools), x: 20, width: sideKeyWidth, row: 2))
-			keys += row(".,?!'", x: 188, row: 2, width: 174, pitch: 192)  // fills #+= … ⌫
+			keys.append(key(.layer(.numbers), x: 20, width: sideKeyWidth, row: 2))
+			keys += row(".,?!'", x: 188, row: 2, width: 174, pitch: 192)  // fills 123 … ⌫
 		case .tools:
 			// Arrows, then forward delete (fn-delete) at the right.
 			let wide: CGFloat = 242, widePitch: CGFloat = 260
@@ -180,7 +190,7 @@ enum KeyboardLayout {
 		}
 		keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))
 		
-		// Bottom row: 123 | emoji | (globe) | space | (/ or @) | tools | . | return
+		// Bottom row: 123 | emoji | (globe) | space | (/ or @) | . | return. The tools key is in the bar.
 		keys.append(key(.layer(layer == .letters ? .numbers : .letters), x: 20, width: 190, row: 3))
 		keys.append(key(.nextKeyboard, x: 228, width: 130, row: 3))
 		var spaceX: CGFloat = 376
@@ -189,12 +199,11 @@ enum KeyboardLayout {
 			spaceX += 148
 		}
 		let extras = layer == .letters ? field.extraKeys : []
-		let spaceEnd = (toolsKey ? 763 : 893) - CGFloat(extras.count) * 130
+		let spaceEnd = 893 - CGFloat(extras.count) * 130
 		keys.append(key(.space, x: spaceX, width: spaceEnd - spaceX, row: 3))
 		for (index, character) in extras.enumerated() {
 			keys.append(key(.character(character), x: spaceEnd + 18 + CGFloat(index) * 130, width: 112, row: 3))
 		}
-		if toolsKey { keys.append(key(.layer(.tools), x: 781, width: 112, row: 3)) }
 		var dot = key(.character("."), x: 911, width: 112, row: 3)
 		dot.specialTint = true
 		if field == .url || field == .email {

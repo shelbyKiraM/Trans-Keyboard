@@ -71,12 +71,13 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Design space ~1320 × 813 units; frames scale to real view. Helpers: `designMinX`, `designMaxX`, `viewRect()`, `designPoint()`, `viewPoint()`.
 - `top` offsets every row (key-size setting). Suggestion bar on every page so keys keep one height.
 - Four rows fill key area to bottom edge (813): tops 153, 322.5, 492, 661.5, key height 151.5, so rows sit 18 apart like columns. App `KeyAimPicture` mirrors this. No hairline at the bottom edge: the bottom row reaches it.
-- Bottom row (letters): 123 | emoji | (globe) | space | extras (`/` or `@`) | tools | `.` | return.
-  - Space ends at 763 − 130 × extras; tools key x 781 w 112; `.` at 911 w 112; return at 1041 w 260.
+- Tools button (`.layer(.tools)`, `toolsButtonFrame`) sits at the suggestion bar's left like Gboard's G button; the bar starts right of it. Tool key colors. Icon: `KeyboardTheme.toolsIcon` (SF Symbol name or one character, default ⚧︎), picked in the app. Tap opens tools; on tools it goes back to `layerBeforeTools`. Drag from it onto a tool (or character) and release: performs it, returns to the page before. Developer mode: swipe right along the bar from it shows the code keys in the bar (mode `.consumed`). None on numpad (own tools key) or emoji page.
+- Bottom row (letters): 123 | emoji | (globe) | space | extras (`/` or `@`) | `.` | return.
+  - Space ends at 893 − 130 × extras; `.` at 911 w 112; return at 1041 w 260.
   - `.` uses special-key color (`specialTint`). Held `.` offers `domainEndings` (.com default) on URL/email fields, else `dotAlternates` with `?` default.
   - Hold popup (`AlternatesView`) sits on system material, so its labels use `.label`, not the theme's key label color. A light haptic tick fires on each new cell the finger reaches.
-  - Side panels shown → tools key gone, space extends to 893 (panels hold every tool).
-- Tools page: tools key there returns to letters. Row 0: ← ↑ ↓ → and forward delete (fn-delete, `EditHistory.deleteForward`, repeats when held), pitch 260. Row 2: 7 keys pitch 137.4 (line start/end, dev keys, auto-pair, side panels, open app, dismiss).
+- #+= page: row 2 left key is 123 (holding #+= on the numbers page still opens tools).
+- Tools page: Row 0: ← ↑ ↓ → and forward delete (fn-delete, `EditHistory.deleteForward`, repeats when held), pitch 260. Row 2: 7 keys pitch 137.4 (line start/end, dev keys, auto-pair, side panels, open app, dismiss).
 - Side panels (`sidePanelWidth` 300) at x < 0 and x > 1320 in design space. Shown when view wider than 600 pt (landscape) or "side panels in portrait" setting on.
   - Left, 2 columns: undo/redo, cut/copy, paste/format, tab (special color)/side-panels toggle.
   - Right, 3 columns: dev keys, auto-pair, open app / line start, up, line end / left, down, right; dismiss across row 3.
@@ -130,6 +131,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Dropped taps: iOS silently drops a still tap where the keyboard draws nothing. Fix: touch surface with a 1% black fill. Never make keyboard areas fully clear. A background color on the UIInputView root did not work.
 - Height: iOS keeps 224 pt until the view holds a subview laid out with Auto Layout constraints. `requestHeightAgain()` adds an invisible constrained "heightNudge" view in viewDidAppear (and 0.2 s later); 271 pt then sticks.
 - Layering (old keyboard visible through ours): fixed by `SizingInputView(frame: .zero, inputViewStyle: .keyboard)`, which gives the system backdrop.
+- Keyboards can only insert plain text (`UITextDocumentProxy` has no attributed insert), so paste is always plain.
 - iOS always uses Apple's keyboard for numberPad, decimalPad, phonePad and namePhonePad; third-party keyboards never appear there. Our numpad only shows for number-ish fields that still reach us.
 
 ## 10. Style and preferences

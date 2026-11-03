@@ -215,7 +215,13 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	
 	/// Background of the picked option in a held key's popup (".com", accents). `nil` uses `defaultAccent`.
 	var accent: RGBA?
+	/// The bar's tools button: an SF Symbol name, or one character of text. `nil` uses `defaultToolsIcon`.
+	var toolsIcon: String?
 	
+	/// ⚧ drawn as text, not emoji.
+	static let defaultToolsIcon = "\u{26A7}\u{FE0E}"
+	/// The tools button's icon before it moved to the bar.
+	static let slidersToolsIcon = "slider.horizontal.3"
 	static let defaultTrailWidth = 7.0
 	static let defaultBorderWidth = 1.0
 	/// Medium purple, #9370DB.

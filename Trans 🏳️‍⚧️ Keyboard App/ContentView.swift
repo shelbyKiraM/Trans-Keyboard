@@ -249,6 +249,7 @@ struct ContentView: View {
 			colorRow("Labels", \.label, fallback: .primary)
 			colorRow("Glide trail", \.trail, fallback: trailFallback)
 			colorRow("Accent (held key's picked option)", \.accent, fallback: Color(rgba: KeyboardTheme.defaultAccent))
+			toolsIconRow
 			if theme.glass == .flat {
 				colorRow("Letter key borders", \.border, fallback: .white.opacity(0.35))
 				if theme.border != nil { borderWidthRow("Letter border width", \.borderWidth) }
@@ -273,6 +274,38 @@ struct ContentView: View {
 				Button("Reset", role: .destructive) { theme = KeyboardTheme() }
 			}
 			.buttonStyle(.borderless)
+		}
+	}
+	
+	private enum ToolsIcon: Hashable { case trans, sliders, text }
+	
+	/// The tools button's icon: ⚧︎, the sliders symbol, or a character of the user's own.
+	@ViewBuilder private var toolsIconRow: some View {
+		let choice = Binding<ToolsIcon> {
+			switch theme.toolsIcon ?? KeyboardTheme.defaultToolsIcon {
+			case KeyboardTheme.defaultToolsIcon: .trans
+			case KeyboardTheme.slidersToolsIcon: .sliders
+			default: .text
+			}
+		} set: { choice in
+			switch choice {
+			case .trans: theme.toolsIcon = nil
+			case .sliders: theme.toolsIcon = KeyboardTheme.slidersToolsIcon
+			case .text: theme.toolsIcon = "★"
+			}
+		}
+		Picker("Tools button", selection: choice) {
+			Text(KeyboardTheme.defaultToolsIcon).tag(ToolsIcon.trans)
+			Image(systemName: KeyboardTheme.slidersToolsIcon).tag(ToolsIcon.sliders)
+			Text("Text").tag(ToolsIcon.text)
+		}
+		if choice.wrappedValue == .text {
+			TextField("One character", text: Binding {
+				theme.toolsIcon ?? ""
+			} set: { text in
+				// The newest character typed replaces the old one.
+				if let last = text.last { theme.toolsIcon = String(last) }
+			})
 		}
 	}
 	

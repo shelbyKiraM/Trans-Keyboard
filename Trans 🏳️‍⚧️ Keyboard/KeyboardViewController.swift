@@ -14,7 +14,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private enum CursorEdge { case up, down, left, right }
 	
 	private struct ActiveTouch {
-		enum Mode: Equatable { case tap, glide, cursor, alternates, layerSlide(returnTo: KeyboardLayer) }
+		enum Mode: Equatable {
+			case tap, glide, cursor, alternates, layerSlide(returnTo: KeyboardLayer)
+			/// Already acted on (a swipe on the tools button); release does nothing more.
+			case consumed
+		}
 		var key: Int
 		var path: [CGPoint]
 		var mode: Mode = .tap
@@ -60,6 +64,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var heightConstraint: NSLayoutConstraint?
 	
 	private var layer: KeyboardLayer = .letters
+	/// The page the tools page was opened from; the tools button goes back to it.
+	private var layerBeforeTools: KeyboardLayer = .letters
 	private var shift: ShiftState = .off
 	private var lastShiftTap = Date.distantPast
 	private var lastSpaceTap = Date.distantPast
@@ -400,7 +406,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let scale = designScale
 		// The bar's touch area runs down to the key area; its capsules stay small,
 		// which keeps a visible gap above the top key row.
-		suggestionBar.frame = CGRect(x: 8, y: 0, width: view.bounds.width - 16,
+		// The bar starts right of the tools button.
+		let barX = keys.first { $0.action == .layer(.tools) && $0.frame.maxY <= keysTop }
+			.map { viewRect($0.frame).maxX + 4 } ?? 8
+		suggestionBar.frame = CGRect(x: barX, y: 0, width: view.bounds.width - 8 - barX,
 																 height: keysTop * scale.y)
 		// The surface also covers the bar: bar taps are handled here like key taps
 		// (see handleBarTouch), not by the buttons themselves.
@@ -615,7 +624,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .nextKeyboard:
 			keyView.show(symbol: "face.smiling")
 		case .layer(.tools):
-			keyView.show(symbol: "slider.horizontal.3")
+			let icon = theme.toolsIcon ?? KeyboardTheme.defaultToolsIcon
+			if icon.count > 1, UIImage(systemName: icon) != nil {
+				keyView.show(symbol: icon)
+			} else {
+				keyView.show(text: icon, size: 24)
+			}
 		case .layer(let target):
 			keyView.show(text: target == .letters ? "ABC" : target == .numbers ? "123" : "#+=", size: 17)
 		case .tool(let tool):
@@ -723,7 +737,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func handleBarTouch(_ phase: TouchSurface.Phase, _ touch: UITouch, _ id: ObjectIdentifier) -> Bool {
 		if phase == .began {
 			let point = touch.location(in: view)
-			guard point.y < suggestionBar.frame.maxY else { return false }
+			// Left of the bar is the tools button, a key.
+			guard point.y < suggestionBar.frame.maxY, point.x >= suggestionBar.frame.minX else { return false }
 			let button = barButton(at: point)
 			barTouches[id] = button
 			var ancestor = button?.superview
@@ -817,8 +832,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				self?.startCursor(id)
 			}
 		case .layer(var target):
-			// The tools key next to space also leads back from the tools page.
-			if target == .tools && layer == .tools { target = .letters }
+			// The tools button also leads back from the tools page, to where it was opened.
+			if target == .tools && layer == .tools { target = layerBeforeTools }
 			// Switch on press, so the finger can slide onto a key, type it and come back.
 			keyViews[index].isPressed = false
 			updatePopup(for: nil)
@@ -877,11 +892,27 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		case .cursor:
 			moveCursor(&active, to: point)
-		case .layerSlide:
+		case .layerSlide(let previous):
+			// Developer mode: a swipe right along the bar from the tools button brings up the
+			// code keys in the bar instead of the tools page.
+			if devRow, layer == .tools, previous != .tools, point.y < keysTop, point.x - start.x > 80,
+				 start.x < KeyboardLayout.toolsButtonFrame(top: keysTop, sidePanels: sidePanels).maxX {
+				if keyViews.indices.contains(active.key) { keyViews[active.key].isPressed = false }
+				updatePopup(for: nil)
+				switchLayer(previous)
+				lastPick = nil
+				showSuggestions([])
+				UIImpactFeedbackGenerator(style: .light).impactOccurred()
+				active.mode = .consumed
+				break
+			}
 			// Highlight the key the finger is over.
 			if let index = keyIndex(at: point), index != active.key {
 				if keyViews.indices.contains(active.key) { keyViews[active.key].isPressed = false }
-				if case .character = keys[index].action { keyViews[index].isPressed = true }
+				switch keys[index].action {
+				case .character, .tool: keyViews[index].isPressed = true
+				default: break
+				}
 				updatePopup(for: index)
 				active.key = index
 			}
@@ -891,6 +922,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		case .glide:
 			glideTrail.add(viewPoint(point))
+		case .consumed:
+			break
 		}
 		activeTouches[id] = active
 	}
@@ -925,10 +958,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				perform(action)
 			}
 		case .layerSlide(let previous):
-			// Released on a character: type it and return. Released elsewhere: stay on the new layer.
-			if let index = keyIndex(at: point), case .character = keys[index].action, active.path.count > 1 {
-				perform(keys[index].action)
-				if layer != previous { switchLayer(previous) }
+			// Released on a character or a tool: use it and return. Released elsewhere: stay on the new layer.
+			if let index = keyIndex(at: point), active.path.count > 1 {
+				switch keys[index].action {
+				case .character, .tool:
+					perform(keys[index].action)
+					if layer != previous { switchLayer(previous) }
+				default:
+					break
+				}
 			}
 		case .alternates:
 			if let character = alternatesView.selected {
@@ -951,7 +989,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				self?.debugLog("glide decoded \(words.first ?? "-")")
 				self?.commitGlide(words)
 			}
-		case .cursor:
+		case .cursor, .consumed:
 			break
 		}
 	}
@@ -1343,6 +1381,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private func switchLayer(_ target: KeyboardLayer) {
 		let previous = layer
+		if target == .tools && previous != .tools { layerBeforeTools = previous }
 		layer = target
 		rebuildKeys()
 		if target == .emoji || previous == .emoji {
