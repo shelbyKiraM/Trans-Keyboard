@@ -1258,7 +1258,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let selection = textDocumentProxy.selectedText.flatMap { $0.isEmpty ? nil : $0 }
 		guard selection != nil || hasFullAccess else { return showNotice("Select text, or allow Full Access for clipboard") }
 		guard let input = selection ?? UIPasteboard.general.string else { return showNotice("Clipboard has no text") }
-		let script = SharedSettings.formatScript
+		let file = FormatScript.readFile()
+		debugLog("format script: \(file == nil ? "saved copy" : "file")")
+		let script = file ?? SharedSettings.formatScript
 		?? Bundle(for: Self.self).url(forResource: "format", withExtension: "js")
 			.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "return $text"
 		switch ScriptRunner.run(script, on: input) {

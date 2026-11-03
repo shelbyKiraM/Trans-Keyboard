@@ -1,25 +1,14 @@
-/* test:
- https://www.tiktok.com/t/ZTSVS4acG/
- 
- https://www.instagram.com/reel/DbDvVAFPfZD/?igsh=MzRlODBiNWFlZA==
- 
- https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY
- 
- https://www.youtube.com/watch?v=JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY
- 
- https://www.youtube.com/watch?v=JlpuVHdZyqI?t=4
- 
- https://youtube.com/shorts/sMxcUah14p0?si=RClFnhlLOyWDKK7x
- /**/
-
 var ts, t = $text
 // Strip tracking params
 .replace(/[?&](si|is|share|feature|igsi|igsh|stkn|utm_[^=]+)=[^&\s]*/gi,(m, p, o, s)=>{return m[0] == '?' && /&/.test(s) ? '?' : ''})
+//revert html entities
+.replace(/&amp;/gi, '&')
+/// replace space + with one space
+.replace(/ +/, ' ');
 
 if (/youtu.be.[^?&/]|youtube.com.(watch..?v=|shorts.)/.test(t)) {
-	ts = t.match(/[?&#]t=([^&#\s]+)/)?.[1]
-	?.replace(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/, (_,h=0,m=0,s=0)=>+s+h*3600+m*60);
-	t='https://youtu.be/'+(t.match(/(?:youtu.be.|v=|shorts.)([^?&/#\s]+)/)[1])
+	ts = t.match(/[?&#]t=([^&#\s]+)/)?.[1]?.replace(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/, (_,h=0,m=0,s=0)=>+s+h*3600+m*60);
+	t='http://youtu.be/'+(t.match(/(?:youtu.be.|v=|shorts.)([^?&/#\s]+)/)[1])
 	+(ts ? '?t='+ts : '')
 } else if (/tiktok.co.+@/.test(t)) {
 	// full tiktok link → strip query, then tfxktok
@@ -41,7 +30,7 @@ if (/youtu.be.[^?&/]|youtube.com.(watch..?v=|shorts.)/.test(t)) {
 	t = t
 	// furaffinity → xfuraffinity
 	.replace(/https?:..(?:www.)?f?x?furaffinity.(...).([^\?\s]*).?/i, 'http://xfuraffinity.$1/$2')
-	
+
 	// zzinstagram → vx2instagram */
 	.replace(/https?:..(?:www.)?zzinstagram.com.([^\?\s]*).?/i,
 					 'http://vx2instagram.com/$1')
@@ -49,14 +38,14 @@ if (/youtu.be.[^?&/]|youtube.com.(watch..?v=|shorts.)/.test(t)) {
 	.replace(/https?:..(?:www.)?(?:vx)?instagram.com.(?:p|reels?)?.([^\?\s]*).?/i,'http://zzinstagram.com/p/$1')
 	// vx2instagram → vxinstagram
 	.replace('vx2instagram','vxinstagram')
-	
+
 	// tiktok → tfx2ktok
 	.replace(/https?:..(?:www.|vm.|m.)?(tiktok|tnktok).com/, 'http://tfx2ktok.com')
 	// tfxktok → tnktok
 	.replace(/https?:..(?:www.)?tfxktok.com.([^\?\s]*)/i, 'http://tnktok.com/$1')
 	// tfx2ktok → tfxktok
 	.replace('tfx2k','tfxk')
-	
+
 	/**
 	 * Bluesky → xbsky
 	 * updated to use cool new short URL format for xbsky.app
@@ -65,9 +54,9 @@ if (/youtu.be.[^?&/]|youtube.com.(watch..?v=|shorts.)/.test(t)) {
 	// foo.bsky.social profile → foo.xbsky.app
 	.replace(/https?:..(?:(?:www.)?bsky.app.profile.)?([^/\s]+).bsky.social(?=[/?#\s]|$)/gi, 'https://$1.xbsky.app')
 	.replace(/https?:..(?:www.|m.)?f?x?bsky.app/gi, 'https://xbsky.app')
-	.replace(/https:..xbsky.app.profile.([^/?#\s]+).post.([^/?#\s]+)/gi, 'https://xbsky.app/p/$1/p/$2')
+	.replace(/https:..xbsky.app.profile.([^/?#\s]+).post.([^/?#\s]+)/gi, 'https://xbsky.app/p/$1/p/$2');
 }
-t = t.replace(/\?&/, '?').replace(/[?&/]$/, '')
+t = t.replace(/\?&/, '?').replace(/[?&/]$/, '');
 // simplify dupe "?&" and strip trailing [/&?]
 
-return t
+return t;

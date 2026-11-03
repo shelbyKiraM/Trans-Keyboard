@@ -25,3 +25,20 @@ nonisolated enum ScriptRunner {
 		return .success(result)
 	}
 }
+
+/// The format script lives in a file the user edits in Files (Runestone or any editor):
+/// the app's own Documents/format.js, or one picked in the app. The keyboard reads it through
+/// a bookmark when it can, else the copy the app saved when it last opened.
+nonisolated enum FormatScript {
+	/// The file's text, read through the app's bookmark. Nil when the file can't be reached.
+	static func readFile() -> String? {
+		guard let bookmark = SharedSettings.formatScriptBookmark else { return nil }
+		var stale = false
+		guard let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale) else { return nil }
+		let scoped = url.startAccessingSecurityScopedResource()
+		defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+		var text: String?
+		NSFileCoordinator().coordinate(readingItemAt: url, error: nil) { text = try? String(contentsOf: $0, encoding: .utf8) }
+		return text
+	}
+}

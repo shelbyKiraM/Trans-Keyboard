@@ -32,7 +32,10 @@ struct ContentView: View {
 	@State private var keyboardHasFullAccess = SharedSettings.keyboardHasFullAccess
 	@State private var dictionaryLanguage = SharedSettings.dictionaryLanguage
 	@State private var debugLogging = SharedSettings.debugLogging
-	@State private var script = SharedSettings.formatScript ?? ContentView.bundledScript
+	/// The script file's text, for the test field.
+	@State private var script = ScriptFile.sync()
+	@State private var pickingScript = false
+	@Environment(\.scenePhase) private var scenePhase
 	@State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
 	@State private var testText = ""
 	/// Each part of the learned data as JSON text, one field each.
@@ -50,11 +53,14 @@ struct ContentView: View {
 	@State private var testKeyboardType = UIKeyboardType.default
 	@State private var testReturnKey = TestReturnKey.return
 	
-	static let bundledScript = Bundle.main.url(forResource: "format", withExtension: "js")
-		.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "return $text"
+	init() {
+		ScriptFile.prepare()
+	}
 	
 	var body: some View {
 		savingKeyboardSettings(savingAppSettings(tabs))
+			// The script may have been edited in Files meanwhile.
+			.onChange(of: scenePhase) { if scenePhase == .active { script = ScriptFile.sync() } }
 	}
 	
 	private var tabs: some View {
@@ -101,7 +107,6 @@ struct ContentView: View {
 		.onChange(of: skinTone) { SharedSettings.skinTone = skinTone; SharedSettings.postChange() }
 		.onChange(of: dictionaryLanguage) { SharedSettings.dictionaryLanguage = dictionaryLanguage; SharedSettings.postChange() }
 		.onChange(of: doubleSpacePeriod) { SharedSettings.doubleSpacePeriod = doubleSpacePeriod; SharedSettings.postChange() }
-		.onChange(of: script) { SharedSettings.formatScript = script == Self.bundledScript ? nil : script }
 		.onChange(of: debugLogging) { SharedSettings.debugLogging = debugLogging; SharedSettings.postChange() }
 	}
 	
@@ -556,22 +561,31 @@ struct ContentView: View {
 	
 	private var scriptSection: some View {
 		Section {
-			TextEditor(text: $script)
-				.font(.system(.footnote, design: .monospaced))
-				.autocorrectionDisabled()
-				.frame(minHeight: 200)
+			LabeledContent("File", value: ScriptFile.location)
+			if let link = ScriptFile.folderLink {
+				Link(destination: link) { Label("Open folder in Files", systemImage: "folder") }
+			}
+			Button("Choose another file…") { pickingScript = true }
+			if SharedSettings.formatScriptPicked {
+				Button("Use the app's own file") { ScriptFile.useDefault(); script = ScriptFile.sync() }
+			}
 			TextField("Test input", text: $scriptInput, axis: .vertical)
 				.font(.footnote)
 			Text(scriptOutput)
 				.font(.footnote.monospaced())
 				.foregroundStyle(.secondary)
 				.textSelection(.enabled)
-			Button("Restore default script") { script = Self.bundledScript }
-				.disabled(script == Self.bundledScript)
+			Button("Restore default script") { ScriptFile.write(ScriptFile.bundled); script = ScriptFile.sync() }
+				.disabled(script == ScriptFile.bundled)
 		} header: {
 			Text("Format script")
 		} footer: {
-			Text("The keyboard's format key (tools page) runs this on selected text, or on the clipboard and pastes the result. Input is $text; return the new text.")
+			Text("The keyboard's format key (tools page) runs this on selected text, or on the clipboard and pastes the result. Input is $text; return the new text. Edit the file in Files with any editor (Runestone…). The keyboard reads the file when it can, else the copy saved when this app last opened.")
+		}
+		.fileImporter(isPresented: $pickingScript, allowedContentTypes: [.javaScript, .sourceCode, .plainText]) { result in
+			guard case .success(let url) = result else { return }
+			ScriptFile.pick(url)
+			script = ScriptFile.sync()
 		}
 	}
 	

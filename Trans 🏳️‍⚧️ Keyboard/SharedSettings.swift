@@ -137,10 +137,23 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(try? JSONEncoder().encode(newValue), forKey: "keyAim") }
 	}
 	
-	/// JavaScript run by the keyboard's format key. `nil` uses the bundled format.js.
+	/// JavaScript run by the keyboard's format key: the app's last copy of the script file
+	/// (see `FormatScript`). `nil` uses the bundled format.js.
 	static var formatScript: String? {
 		get { defaults?.string(forKey: "formatScript") }
 		set { defaults?.set(newValue, forKey: "formatScript") }
+	}
+	
+	/// Bookmark to the format script's file, made by the app.
+	static var formatScriptBookmark: Data? {
+		get { defaults?.data(forKey: "formatScriptBookmark") }
+		set { defaults?.set(newValue, forKey: "formatScriptBookmark") }
+	}
+	
+	/// True when the user picked the script file in Files, rather than the app's own.
+	static var formatScriptPicked: Bool {
+		get { defaults?.bool(forKey: "formatScriptPicked") ?? false }
+		set { defaults?.set(newValue, forKey: "formatScriptPicked") }
 	}
 }
 
