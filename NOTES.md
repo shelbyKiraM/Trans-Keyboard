@@ -86,7 +86,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 ## 5. Field types
 
 - `FieldKind { text, url, email, social }` from `textDocumentProxy.keyboardType`; `updateFieldKind()` runs in viewWillAppear + textDidChange.
-- URL: `/` key, held `.` gives .com .org .net .cat .edu .io .dev .gay. Email: `@`, domain endings too. Social (Twitter type): `@`.
+- URL: `/` key, held `.` gives .com .org .net .cat .edu .io .dev .gay. Email: `@`, domain endings too. Social (Twitter type): `@`, held gives `#` (default).
 - Number types received → numpad layer.
 - Return key shows capitalized title from `returnKeyType` ("Send", "Go", "Search", ...).
 - App's Try it field has Field type + Return key pickers covering every `UIKeyboardType` and return type; refocuses on change, autocapitalization off for URL, email, web search.

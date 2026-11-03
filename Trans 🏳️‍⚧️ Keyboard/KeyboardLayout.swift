@@ -202,7 +202,13 @@ enum KeyboardLayout {
 		let spaceEnd = 893 - CGFloat(extras.count) * 130
 		keys.append(key(.space, x: spaceX, width: spaceEnd - spaceX, row: 3))
 		for (index, character) in extras.enumerated() {
-			keys.append(key(.character(character), x: spaceEnd + 18 + CGFloat(index) * 130, width: 112, row: 3))
+			var extra = key(.character(character), x: spaceEnd + 18 + CGFloat(index) * 130, width: 112, row: 3)
+			if field == .social && character == "@" {
+				// Social fields mention and tag: holding @ types #.
+				extra.alternates = ["@", "#"]
+				extra.defaultAlternate = 1
+			}
+			keys.append(extra)
 		}
 		var dot = key(.character("."), x: 911, width: 112, row: 3)
 		dot.specialTint = true
