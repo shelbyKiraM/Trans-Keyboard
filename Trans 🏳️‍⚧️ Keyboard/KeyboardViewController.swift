@@ -126,6 +126,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private let textChecker = UITextChecker()
 	private var customWords: Set<String> = []
+	/// Words with a case of their own, by lowercase spelling: contact names ("Shelby"),
+	/// added words ("nooOOOooOoooo"), learned words like addEventListener.
+	private var spellings: [String: String] = [:]
 	/// Settings > General > Keyboard > Text Replacements, as (shortcut, phrase).
 	private var textReplacements: [(shortcut: String, phrase: String)] = []
 	
@@ -1433,6 +1436,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func loadVocabulary() {
 		let words = SharedSettings.customWords
 		customWords = Set(words.map { $0.lowercased() })
+		updateSpellings(words + learnedWords.keys)
 		// Glide must not wait on the lexicon: iOS sometimes never answers (seen in chat apps).
 		if decoder == nil {
 			let frequent = learnedWords.filter { $0.value >= 3 }.map(\.key).sorted()
@@ -1448,12 +1452,33 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			// treat them like custom words.
 			let names = lexicon.entries.filter { $0.userInput == $0.documentText }.map(\.documentText)
 			customWords.formUnion(names.map { $0.lowercased() })
+			// A name that is also a word ("Will", "May") keeps the word lowercase.
+			let language = checkerLanguage
+			let nameSpellings = names.filter { name in
+				let lower = name.lowercased()
+				return self.textChecker.rangeOfMisspelledWord(in: lower, range: NSRange(location: 0, length: lower.utf16.count),
+																								 startingAt: 0, wrap: false, language: language).location != NSNotFound
+			}
+			updateSpellings(words + learnedWords.keys + nameSpellings)
 			let phrases = textReplacements.flatMap { $0.phrase.split(separator: " ").map(String.init) }
 			// Letters-only shortcuts ("dqs") can be glided too; commitGlide expands them.
 			let shortcuts = textReplacements.map(\.shortcut).filter { $0.allSatisfy { $0.isASCII && $0.isLetter } }
 			let frequent = learnedWords.filter { $0.value >= 3 }.map(\.key).sorted()
 			buildDecoder(extraWords: words + names + phrases + shortcuts + frequent + (devRow ? CodeWords.all : []))
 		}
+	}
+	
+	private func updateSpellings(_ words: [String]) {
+		spellings = [:]
+		for word in words where word != word.lowercased() { spellings[word.lowercased()] = word }
+	}
+	
+	/// A suggestion in the case it should show in: all caps with caps lock on, else the word's
+	/// own spelling (a name keeps its capital), with a capital first letter when `capitalized`.
+	private func styled(_ word: String, capitalized: Bool) -> String {
+		if shift == .locked { return word.isWebAddress ? word : word.uppercased() }
+		let spelled = spellings[word.lowercased()] ?? word
+		return capitalized ? spelled.capitalizedFirst : spelled
 	}
 	
 	private func loadPredictor() {
@@ -1610,7 +1635,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let sentenceStart = word == nil && (before.isEmpty || ".!?\n".contains(before.last!))
 		let previous = sentenceStart ? nil : word ?? wordsBeforeCaret.last
 		let words = predictor.predict(after: previous, learned: learnedPairs)
-			.map { shift == .off ? $0 : $0.capitalizedFirst }
+			.map { styled($0, capitalized: shift != .off) }
 		// The previous word's emoji stay up after its space; none once one follows the word.
 		showSuggestions(words, emoji: before.last?.isLetter == true ? emoji(for: previous) : [])
 		barShowsPredictions = true
@@ -1807,7 +1832,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		: textChecker.completions(forPartialWordRange: range, in: word, language: language) ?? []
 		var result: [String] = []
 		for candidate in (contraction(for: word).map { [$0] } ?? []) + custom + checker where !result.contains(candidate) && candidate != word {
-			result.append(word.first?.isUppercase == true ? candidate.capitalizedFirst : candidate)
+			result.append(styled(candidate, capitalized: word.first?.isUppercase == true))
 		}
 		return Array(result.prefix(3))
 	}
@@ -1855,7 +1880,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			updateAutoShift()
 			return
 		}
-		let word = cased(best)
+		let glideShift = shift
+		let word = cased(best, shift: glideShift)
 		history.insert(word)
 		if autoPair, word.hasSuffix("(") {
 			history.insert(")")
@@ -1864,7 +1890,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		learnPair(ending: word)
 		if shift == .on { shift = .off; refreshLabels() }
 		var options: [String] = []
-		for candidate in words.map({ $0 == best ? word : cased($0) })
+		for candidate in words.map({ $0 == best ? word : cased($0, shift: glideShift) })
 					where !options.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
 			options.append(candidate)
 		}
@@ -1875,11 +1901,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updateAutoShift()
 	}
 	
-	private func cased(_ word: String) -> String {
+	/// A glided word in the case `shift` asks for, keeping the word's own spelling otherwise.
+	private func cased(_ word: String, shift: ShiftState) -> String {
+		let spelled = spellings[word.lowercased()] ?? word
 		switch shift {
-		case .off: word
-		case .on: word.capitalizedFirst
-		case .locked: word.isWebAddress ? word : word.uppercased()
+		case .off: return spelled
+		case .on: return spelled.capitalizedFirst
+		case .locked: return word.isWebAddress ? word : word.uppercased()
 		}
 	}
 	
@@ -1896,7 +1924,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			return
 		}
 		var ordered = Array(words.prefix(emoji.isEmpty ? 3 : 2))
-		if !devRow && atSentenceStart {
+		if shift == .locked {
+			// Caps lock: every suggestion in capitals, as it would be typed.
+			ordered = ordered.map { $0.isWebAddress ? $0 : $0.uppercased() }
+		} else if !devRow && atSentenceStart {
 			// The first word of a sentence or paragraph is offered capitalized.
 			ordered = ordered.map { $0.capitalizedFirst }
 		}
