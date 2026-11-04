@@ -1438,7 +1438,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func loadVocabulary() {
 		let words = SharedSettings.customWords
 		customWords = Set(words.map { $0.lowercased() })
-		updateSpellings(words + learnedWords.keys)
+		updateSpellings(words + learnedSpellings)
 		// Glide must not wait on the lexicon: iOS sometimes never answers (seen in chat apps).
 		if decoder == nil {
 			let frequent = learnedWords.filter { $0.value >= 3 }.map(\.key).sorted()
@@ -1461,13 +1461,19 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				return self.textChecker.rangeOfMisspelledWord(in: lower, range: NSRange(location: 0, length: lower.utf16.count),
 																								 startingAt: 0, wrap: false, language: language).location != NSNotFound
 			}
-			updateSpellings(words + learnedWords.keys + nameSpellings)
+			updateSpellings(words + learnedSpellings + nameSpellings)
 			let phrases = textReplacements.flatMap { $0.phrase.split(separator: " ").map(String.init) }
 			// Letters-only shortcuts ("dqs") can be glided too; commitGlide expands them.
 			let shortcuts = textReplacements.map(\.shortcut).filter { $0.allSatisfy { $0.isASCII && $0.isLetter } }
 			let frequent = learnedWords.filter { $0.value >= 3 }.map(\.key).sorted()
 			buildDecoder(extraWords: words + names + phrases + shortcuts + frequent + (devRow ? CodeWords.all : []))
 		}
+	}
+	
+	/// Learned words with their own spelling. All-caps ones learned before caps lock was
+	/// ignored ("THE") would otherwise turn every later "the" into capitals.
+	private var learnedSpellings: [String] {
+		learnedWords.keys.filter { $0.contains(where: \.isLowercase) }
 	}
 	
 	private func updateSpellings(_ words: [String]) {
@@ -1555,9 +1561,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Counts one use of `word`, keeping the store small. Needs Full Access to save. Stored
 	/// lowercase, except words with a capital after the first letter (addEventListener, iPhone).
+	/// A word in all capitals was typed with caps lock, so it is stored lowercase too.
 	private func learnWord(_ word: String, uses: Int = 1) {
 		guard hasFullAccess, word.count > 1 else { return }
-		let key = word.dropFirst().contains(where: \.isUppercase) ? word : word.lowercased()
+		let mixedCase = word.contains(where: \.isLowercase) && word.dropFirst().contains(where: \.isUppercase)
+		let key = mixedCase ? word : word.lowercased()
 		learnedWords[key, default: 0] += uses
 		if let misses = missedWords[key.lowercased()] {
 			missedWords[key.lowercased()] = misses > 1 ? misses - 1 : nil

@@ -111,7 +111,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Autocorrect on space (off in developer mode); contractions; text replacements; contact names.
 - Dictionary: `UITextChecker` language from `SharedSettings.dictionaryLanguage` (default `en_AU`, app picker), falls back to en_US. Info.plist PrimaryLanguage `en-AU`.
 - Capitalization: `capitalizedFirst` and `cased` handle sentence starts; `isWebAddress` keeps `http://` / `https://` and replacements like "sw" → `https://swo.re/` lowercase, and keeps caps lock off for URLs.
-- Learning: `learnedWords` (with a lowercased mirror `learnedWordsLowercased` for lookup), `learnedPairs`, `missedWords` (glide results the user corrected; ranked down a little, each real use removes one miss), `keyAim` (TouchModel offsets). Words with a capital after the first letter (addEventListener) keep their case.
+- Learning: `learnedWords` (with a lowercased mirror `learnedWordsLowercased` for lookup), `learnedPairs`, `missedWords` (glide results the user corrected; ranked down a little, each real use removes one miss), `keyAim` (TouchModel offsets). Words with a capital after the first letter (addEventListener) keep their case; all-caps words (typed with caps lock) are learned lowercase, and old all-caps entries are left out of `spellings` so "THE" can't make every later "the" capitals.
 - Auto-close pairs (brackets, quotes) with step-over, empty-pair backspace, and wrapping a selection.
 - Undo/redo: `EditHistory` records the keyboard's own edits; history clears when text changes outside the keyboard.
 - A tap in the text away from a glided or picked word clears `lastPick` (`selectionDidChange`), and no auto space goes after whitespace, so typing there gets no extra space.
