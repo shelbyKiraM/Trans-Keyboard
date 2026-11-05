@@ -105,8 +105,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var predictor: NextWordPredictor?
 	private var prefixModel: PrefixModel?
 	private var learnedWords: [String: Int] = [:] {
-		didSet { learnedWordsLowercased = learnedWords.reduce(into: [:]) { $0[$1.key.lowercased(), default: 0] += $1.value } }
+		didSet {
+			learnedWordsLowercased = learnedWords.reduce(into: [:]) { $0[$1.key.lowercased(), default: 0] += $1.value }
+			letterOdds = nil
+		}
 	}
+	/// `resolveTap`'s next-letter odds for the last prefix it saw.
+	private var letterOdds: (prefix: String, odds: [Character: Double])?
 	/// `learnedWords` by lowercase spelling, for lookups that ignore case (glide, tap model).
 	private var learnedWordsLowercased: [String: Int] = [:]
 	private var missedWords: [String: Int] = [:]
@@ -836,7 +841,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func touchBegan(_ id: ObjectIdentifier, at point: CGPoint) {
-		guard let index = keyIndex(at: point) else { return }
+		guard !keys.isEmpty else { return }
 		// A second finger commits the pending tap, so fast two-thumb typing keeps its order.
 		for (otherID, other) in activeTouches where other.mode == .tap {
 			if case .character = keys[other.key].action {
@@ -845,6 +850,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				perform(keys[other.key].action)
 			}
 		}
+		// The letter the tap model picks, so the popup shows what a release here types.
+		guard let index = resolveTap(at: point) else { return }
 		var active = ActiveTouch(key: index, path: [point])
 		keyViews[index].isPressed = true
 		updatePopup(for: index)
@@ -918,9 +925,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				updatePopup(for: nil)
 				glideTrail.begin(active.path.map(viewPoint))
 			case .character:
-				// The popup follows the finger; release types the key under it.
-				let index = keyIndex(at: point)
-				if let index, case .character = keys[index].action { updatePopup(for: index) }
+				// The popup and highlight follow the finger, showing the key a release types.
+				if let index = resolveTap(at: point), index != active.key, case .character = keys[index].action {
+					keyViews[active.key].isPressed = false
+					keyViews[index].isPressed = true
+					updatePopup(for: index)
+					active.key = index
+				}
 			case .space where moved > 30:
 				activeTouches[id] = active
 				startCursor(id)
@@ -1623,7 +1634,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		guard layer == .letters, let prefixModel, case .character(let tapped) = keys[nearest].action,
 					tapped.first?.isLetter == true else { return nearest }
 		let prefix = lastPick != nil ? "" : String(currentWord.lowercased().filter { $0.isASCII && $0.isLetter })
-		let probabilities = prefixModel.nextLetterProbabilities(after: prefix, learned: learnedWordsLowercased)
+		// Asked on every finger move too, so the odds for this prefix are kept.
+		let probabilities: [Character: Double]
+		if let cached = letterOdds, cached.prefix == prefix {
+			probabilities = cached.odds
+		} else {
+			probabilities = prefixModel.nextLetterProbabilities(after: prefix, learned: learnedWordsLowercased)
+			letterOdds = (prefix, probabilities)
+		}
 		var best = nearest
 		var bestScore = Double.infinity
 		for (index, key) in keys.enumerated() {
