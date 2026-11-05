@@ -121,6 +121,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var keyAim = KeyAim()
 	private var aimLayout = KeyAim.Layout.portrait
 	private var aimChangesSinceSave = 0
+	/// The current word's letter taps, learned when the word is kept (`learnAim`).
+	private var pendingAim: [(letter: String, offset: CGPoint)] = []
 	/// Tap model: spread of taps around a key's target (design px), and how much the
 	/// likely next letter counts against distance.
 	private static let tapSigma = CGSize(width: 56, height: 67)
@@ -534,6 +536,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let layout = currentAimLayout
 		guard layout != aimLayout else { return }
 		saveKeyAim()
+		pendingAim = []
 		aimLayout = layout
 		keyAim = SharedSettings.keyAim(layout)
 		debugLog("key aim layout \(layout)")
@@ -989,7 +992,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			case .character:
 				// Characters use the key at release, like the stock keyboard, resolved by the tap model.
 				if let index = resolveTap(at: point), case .character = keys[index].action {
-					learnAim(index, tap: point)
+					recordAim(index, tap: point)
 					perform(keys[index].action)
 				} else {
 					perform(action)
@@ -1120,6 +1123,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let pickEndsWord = lastPick?.word.last.map { $0.isLetter || $0.isNumber } ?? false
 		let correction = pendingCorrection
 		pendingCorrection = nil
+		switch action {
+		case .space:
+			learnAim(autocorrected: correction.map { currentWord == $0.typed } ?? false)
+		case .returnKey:
+			learnAim(autocorrected: false)
+		case .character(let character) where character.first.map { !$0.isLetter && $0 != "'" } ?? false:
+			learnAim(autocorrected: false)
+		default:
+			break
+		}
 		if let picked = lastPick?.word {
 			// Typing on after a glide or pick keeps that word: count it as used.
 			switch action {
@@ -1337,6 +1350,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			return
 		}
 		history.begin(.backspace)
+		if !pendingAim.isEmpty { pendingAim.removeLast() }
 		if let pick = lastPick, textDocumentProxy.documentContextBeforeInput?.hasSuffix(pick.word) == true {
 			// Backspace right after a glide or pick removes the whole word, like the stock keyboard.
 			for _ in pick.word { history.deleteBackward() }
@@ -1662,12 +1676,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		return best
 	}
 	
-	/// Moves the key's target toward where the user tapped it.
-	private func learnAim(_ index: Int, tap point: CGPoint) {
-		guard hasFullAccess, layer == .letters, case .character(let character) = keys[index].action else { return }
+	/// Keeps a letter tap until its word is finished: only words the user keeps teach the aim.
+	/// Learning from every tap let mistaken taps (fixed with backspace or autocorrect) pull
+	/// targets toward the wrong keys, and the drift fed itself.
+	private func recordAim(_ index: Int, tap point: CGPoint) {
+		guard layer == .letters, case .character(let character) = keys[index].action,
+					character.first?.isLetter == true else { return }
 		let frame = keys[index].frame
-		keyAim.learn(character, tapOffset: CGPoint(x: point.x - frame.midX, y: point.y - frame.midY), spread: Self.tapSigma)
-		aimChangesSinceSave += 1
+		pendingAim.append((character.lowercased(), CGPoint(x: point.x - frame.midX, y: point.y - frame.midY)))
+	}
+	
+	/// A word ended: its taps move their keys' targets if they spell the word as it stands
+	/// (backspaced taps were dropped; a pick, glide or caret move makes them not match).
+	private func learnAim(autocorrected: Bool) {
+		defer { pendingAim = [] }
+		let word = String(currentWord.lowercased().filter(\.isLetter))
+		guard hasFullAccess, !autocorrected, !pendingAim.isEmpty, pendingAim.map(\.letter).joined() == word else { return }
+		for tap in pendingAim { keyAim.learn(tap.letter, tapOffset: tap.offset, spread: Self.tapSigma) }
+		aimChangesSinceSave += pendingAim.count
 		if aimChangesSinceSave >= 20 { saveKeyAim() }
 	}
 	
