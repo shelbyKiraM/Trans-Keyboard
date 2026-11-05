@@ -43,6 +43,7 @@ Keyboard extension, `Trans 🏳️‍⚧️ Keyboard/`:
 Container app, `Trans 🏳️‍⚧️ Keyboard App/`:
 
 - `ContentView.swift`: all settings UI, Try it field, key colors, learned-data JSON editor, KeyAim picture.
+- `SyncedNotes.swift`: the Advanced tab's notes field and its file (`NotesFile`).
 - `TapMarkers.swift`: debug tap dots + tap counter.
 
 Root: `CLAUDE.md` (hard tabs), `MyApp-Info.plist`, `MyApp.entitlements`, Xcode project.
@@ -127,6 +128,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Toggles: developer mode, auto-close, side panels in portrait, debug logging.
 - Learned data: one editor per `LearnedData.Part` (customWords, learnedWords, learnedPairs, missedWords, keyAim offsets, recentEmoji) as plain text: a word per line, or `word count` per line (count after the last space, so pairs work); no brackets or quotes, added back on Apply. keyAim stays JSON, one key per line. A field starting with [ or { still reads as JSON (`parts`, `init(parts:)`). Apply on focus loss or Apply bar. Share exports one combined JSON; pasting that file into any field fills all. learnedWords counts: only 3+ threshold matters (glide-able, not misspelled). learnedPairs counts rank next words. Emoji section has Clear recent emoji.
 - Format script: a file in Files, edited in any editor. Default: the app's Documents/format.js (On My iPhone › Trans 🏳️‍⚧️ Keyboard; `UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace`), created from the bundled script. The app can pick another file (iCloud). `ScriptFile` (app) keeps a bookmark in `formatScriptBookmark`; the keyboard's `FormatScript.readFile` tries it, else uses `formatScript`, the copy the app saves whenever it becomes active. Debug log says which ("format script: file" or "saved copy").
+- Notes (Advanced tab, `SyncedNotes.swift`): a free-text field saved to a file, Documents/notes.md by default. "Move to iCloud Drive…" (`fileMover`) moves it and keeps a bookmark in the app's own defaults; another device picks that same file, so both edit one synced file. Saved a second after typing stops, on focus loss and on leaving the app; reloaded when the app comes back. iCloud key-value storage was the first idea, but the personal team can't sign the iCloud capability.
 - Backup (`SettingsBackup`): Share exports `Trans Keyboard.json` with `settings` (`AppSettings`: theme, toggles, skin tone, dictionary), the learned-data parts, and `transformScript: ()=>{ … }` (script as code, so the file is JavaScript, read with JavaScriptCore). Import button, or pasting a backup into any learned-data field, restores everything.
 - App tabs: Keyboard (setup, try it, custom words, key colors (letter, special, tool kinds via `KeyboardTheme.KeyKind`; tool falls back to letter; per-border width sliders), typing, emoji, Dictionary picker last) and Advanced (learned data, format script, debug logging, credits).
 - KeyAim picture: Canvas with gray key outlines and accent-colored learned targets.

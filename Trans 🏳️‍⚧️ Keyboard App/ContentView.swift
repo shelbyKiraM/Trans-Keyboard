@@ -72,6 +72,7 @@ struct ContentView: View {
 			Tab("Advanced", systemImage: "gearshape.2") {
 				NavigationStack {
 					Form {
+						NotesSection()
 						learnedDataSection
 						scriptSection
 						Section {
