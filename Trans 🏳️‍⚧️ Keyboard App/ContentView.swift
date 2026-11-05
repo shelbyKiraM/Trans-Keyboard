@@ -51,6 +51,8 @@ struct ContentView: View {
 	@State private var keyAims = LearnedData.load().keyAims
 	@State private var aimLayout = KeyAim.Layout.portrait
 	@FocusState private var learnedFocus: LearnedData.Part?
+	/// The learned-data list open in its A–Z browser.
+	@State private var browsingPart: LearnedData.Part?
 	@FocusState private var testFieldFocused: Bool
 	@State private var testKeyboardType = UIKeyboardType.default
 	@State private var testReturnKey = TestReturnKey.return
@@ -420,7 +422,15 @@ struct ContentView: View {
 			}
 			ForEach(LearnedData.Part.allCases, id: \.self) { part in
 				VStack(alignment: .leading, spacing: 4) {
-					Text(part.rawValue).font(.caption.monospaced()).foregroundStyle(.secondary)
+					HStack {
+						Text(part.rawValue).font(.caption.monospaced()).foregroundStyle(.secondary)
+						Spacer()
+						if part.aimLayout == nil {
+							Button("Browse A–Z") { browsingPart = part }
+								.font(.caption)
+								.buttonStyle(.borderless)
+						}
+					}
 					TextEditor(text: learnedText(part))
 						.font(.system(.footnote, design: .monospaced))
 						.autocorrectionDisabled()
@@ -457,6 +467,10 @@ struct ContentView: View {
 			Text("Learned data")
 		} footer: {
 			Text("One entry per line. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim, keyAimSidePanels, keyAimLandscape (JSON): each letter's tap target in portrait, portrait with side panels, and landscape, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). recentEmoji: the emoji page's recents. Share exports everything, settings and the format script (as transformScript) too, as one file. Import, or pasting such a file into any field, restores all of it.")
+		}
+		.navigationDestination(item: $browsingPart) { part in
+			WordListView(title: part.rawValue, text: Binding { learnedTexts[part] ?? "" } set: { learnedTexts[part] = $0 },
+									 onEdit: applyLearnedJSON)
 		}
 		.onAppear { if learnedTexts.isEmpty { loadLearnedJSON() } }
 		.onChange(of: learnedTexts) { learnedDirty = learnedTexts != savedLearnedTexts }
