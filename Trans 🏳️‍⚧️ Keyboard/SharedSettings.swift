@@ -131,10 +131,13 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "missedWords") }
 	}
 	
-	/// Where the user taps each key, learned from typing.
-	static var keyAim: KeyAim {
-		get { defaults?.data(forKey: "keyAim").flatMap { try? JSONDecoder().decode(KeyAim.self, from: $0) } ?? KeyAim() }
-		set { defaults?.set(try? JSONEncoder().encode(newValue), forKey: "keyAim") }
+	/// Where the user taps each key, learned from typing, one set per layout.
+	static func keyAim(_ layout: KeyAim.Layout) -> KeyAim {
+		defaults?.data(forKey: layout.key).flatMap { try? JSONDecoder().decode(KeyAim.self, from: $0) } ?? KeyAim()
+	}
+	
+	static func setKeyAim(_ aim: KeyAim, for layout: KeyAim.Layout) {
+		defaults?.set(try? JSONEncoder().encode(aim), forKey: layout.key)
 	}
 	
 	/// JavaScript run by the keyboard's format key: the app's last copy of the script file
@@ -269,18 +272,47 @@ nonisolated struct LearnedData: Codable {
 	var learnedWords: [String: Int]
 	var learnedPairs: [String: Int]
 	var missedWords: [String: Int]
+	/// Tap aim in portrait without side panels; the other layouts have their own.
 	var keyAim: KeyAim
+	var keyAimSidePanels = KeyAim()
+	var keyAimLandscape = KeyAim()
 	var recentEmoji: [String]
 	
 	/// The fields, each edited on its own in the app.
 	enum Part: String, CaseIterable, Hashable {
-		case customWords, learnedWords, learnedPairs, missedWords, keyAim, recentEmoji
+		case customWords, learnedWords, learnedPairs, missedWords, keyAim, keyAimSidePanels, keyAimLandscape, recentEmoji
+		
+		/// The layout whose tap aim this part holds.
+		var aimLayout: KeyAim.Layout? { KeyAim.Layout.allCases.first { $0.key == rawValue } }
+	}
+	
+	subscript(aim layout: KeyAim.Layout) -> KeyAim {
+		get {
+			switch layout {
+			case .portrait: keyAim
+			case .sidePanels: keyAimSidePanels
+			case .landscape: keyAimLandscape
+			}
+		}
+		set {
+			switch layout {
+			case .portrait: keyAim = newValue
+			case .sidePanels: keyAimSidePanels = newValue
+			case .landscape: keyAimLandscape = newValue
+			}
+		}
+	}
+	
+	var keyAims: [KeyAim.Layout: KeyAim] {
+		Dictionary(uniqueKeysWithValues: KeyAim.Layout.allCases.map { ($0, self[aim: $0]) })
 	}
 	
 	static func load() -> LearnedData {
-		LearnedData(customWords: SharedSettings.customWords, learnedWords: SharedSettings.learnedWords,
-								learnedPairs: SharedSettings.learnedPairs, missedWords: SharedSettings.missedWords,
-								keyAim: SharedSettings.keyAim, recentEmoji: SharedSettings.recentEmoji)
+		var data = LearnedData(customWords: SharedSettings.customWords, learnedWords: SharedSettings.learnedWords,
+													 learnedPairs: SharedSettings.learnedPairs, missedWords: SharedSettings.missedWords,
+													 keyAim: KeyAim(), recentEmoji: SharedSettings.recentEmoji)
+		for layout in KeyAim.Layout.allCases { data[aim: layout] = SharedSettings.keyAim(layout) }
+		return data
 	}
 	
 	func save() {
@@ -288,7 +320,7 @@ nonisolated struct LearnedData: Codable {
 		SharedSettings.learnedWords = learnedWords
 		SharedSettings.learnedPairs = learnedPairs
 		SharedSettings.missedWords = missedWords
-		SharedSettings.keyAim = keyAim
+		for layout in KeyAim.Layout.allCases { SharedSettings.setKeyAim(self[aim: layout], for: layout) }
 		SharedSettings.recentEmoji = recentEmoji
 	}
 	
@@ -298,17 +330,20 @@ nonisolated struct LearnedData: Codable {
 		return (try? encoder.encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
 	}
 	
-	/// Each part as text to edit: a word per line, or a word and its count per line. keyAim
-	/// stays JSON, one key per line, showing its offsets.
+	/// Each part as text to edit: a word per line, or a word and its count per line. Key aims
+	/// stay JSON, one key per line, showing its offsets.
 	var parts: [Part: String] {
-		[
+		var parts: [Part: String] = [
 			.customWords: customWords.joined(separator: "\n"),
 			.learnedWords: Self.lines(learnedWords),
 			.learnedPairs: Self.lines(learnedPairs),
 			.missedWords: Self.lines(missedWords),
-			.keyAim: Self.json(keyAim.offsets),
 			.recentEmoji: recentEmoji.joined(separator: "\n"),
 		]
+		for part in Part.allCases {
+			if let layout = part.aimLayout { parts[part] = Self.json(self[aim: layout].offsets) }
+		}
+		return parts
 	}
 	
 	private static func lines(_ counts: [String: Int]) -> String {
@@ -361,10 +396,16 @@ nonisolated struct LearnedData: Codable {
 			}
 			return counts
 		}
-		guard let offsets = try jsonValue(.keyAim, [String: [Double]].self) else { throw PartError(part: .keyAim, line: nil) }
 		self.init(customWords: try words(.customWords), learnedWords: try counts(.learnedWords),
 							learnedPairs: try counts(.learnedPairs), missedWords: try counts(.missedWords),
-							keyAim: KeyAim(offsets: offsets), recentEmoji: try words(.recentEmoji))
+							keyAim: KeyAim(), recentEmoji: try words(.recentEmoji))
+		for part in Part.allCases {
+			guard let layout = part.aimLayout else { continue }
+			// A missing field (older copies of the app) keeps that layout empty.
+			guard parts[part] != nil else { continue }
+			guard let offsets = try jsonValue(part, [String: [Double]].self) else { throw PartError(part: part, line: nil) }
+			self[aim: layout] = KeyAim(offsets: offsets)
+		}
 	}
 	
 	init(customWords: [String], learnedWords: [String: Int], learnedPairs: [String: Int],
@@ -385,6 +426,8 @@ nonisolated struct LearnedData: Codable {
 		learnedPairs = try container.decode([String: Int].self, forKey: .learnedPairs)
 		missedWords = try container.decode([String: Int].self, forKey: .missedWords)
 		keyAim = try container.decode(KeyAim.self, forKey: .keyAim)
+		keyAimSidePanels = try container.decodeIfPresent(KeyAim.self, forKey: .keyAimSidePanels) ?? KeyAim()
+		keyAimLandscape = try container.decodeIfPresent(KeyAim.self, forKey: .keyAimLandscape) ?? KeyAim()
 		recentEmoji = try container.decodeIfPresent([String].self, forKey: .recentEmoji) ?? []
 	}
 	
@@ -395,6 +438,20 @@ nonisolated struct LearnedData: Codable {
 }
 
 nonisolated struct KeyAim: Codable {
+	/// Each layout has its own aim: keys differ in size, and thumbs reach differently.
+	enum Layout: CaseIterable {
+		case portrait, sidePanels, landscape
+		
+		/// Its App Group key, also its learned-data field name.
+		var key: String {
+			switch self {
+			case .portrait: "keyAim"
+			case .sidePanels: "keyAimSidePanels"
+			case .landscape: "keyAimLandscape"
+			}
+		}
+	}
+	
 	/// Per key: [x, y] offset of the tap target from the key's center (design px), then
 	/// [width, height] scale of its tap spread (1 is the default spread). Older entries have
 	/// only the offset.

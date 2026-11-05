@@ -48,7 +48,8 @@ struct ContentView: View {
 	@State private var savedLearnedTexts: [LearnedData.Part: String] = [:]
 	/// Fields on screen; the Apply bar shows while any is.
 	@State private var visibleLearnedParts: Set<LearnedData.Part> = []
-	@State private var keyAim = SharedSettings.keyAim
+	@State private var keyAims = LearnedData.load().keyAims
+	@State private var aimLayout = KeyAim.Layout.portrait
 	@FocusState private var learnedFocus: LearnedData.Part?
 	@FocusState private var testFieldFocused: Bool
 	@State private var testKeyboardType = UIKeyboardType.default
@@ -407,9 +408,15 @@ struct ContentView: View {
 	private var learnedDataSection: some View {
 		Section {
 			VStack(alignment: .leading, spacing: 6) {
-				Text("Tap aim: gray is each key, purple is where the keyboard now thinks you aim for it.")
+				Text("Tap aim: gray is each key, purple is where the keyboard now thinks you aim for it. Each layout learns its own.")
 					.font(.footnote).foregroundStyle(.secondary)
-				KeyAimPicture(aim: keyAim, accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
+				Picker("Layout", selection: $aimLayout) {
+					Text("Portrait").tag(KeyAim.Layout.portrait)
+					Text("Side panels").tag(KeyAim.Layout.sidePanels)
+					Text("Landscape").tag(KeyAim.Layout.landscape)
+				}
+				.pickerStyle(.segmented)
+				KeyAimPicture(aim: keyAims[aimLayout] ?? KeyAim(), accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
 			}
 			ForEach(LearnedData.Part.allCases, id: \.self) { part in
 				VStack(alignment: .leading, spacing: 4) {
@@ -449,7 +456,7 @@ struct ContentView: View {
 		} header: {
 			Text("Learned data")
 		} footer: {
-			Text("One entry per line. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim (JSON): each letter's tap target, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). recentEmoji: the emoji page's recents. Share exports everything, settings and the format script (as transformScript) too, as one file. Import, or pasting such a file into any field, restores all of it.")
+			Text("One entry per line. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim, keyAimSidePanels, keyAimLandscape (JSON): each letter's tap target in portrait, portrait with side panels, and landscape, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). recentEmoji: the emoji page's recents. Share exports everything, settings and the format script (as transformScript) too, as one file. Import, or pasting such a file into any field, restores all of it.")
 		}
 		.onAppear { if learnedTexts.isEmpty { loadLearnedJSON() } }
 		.onChange(of: learnedTexts) { learnedDirty = learnedTexts != savedLearnedTexts }
@@ -493,7 +500,7 @@ struct ContentView: View {
 			learnedError = nil
 			learnedDirty = false
 			savedLearnedTexts = learnedTexts
-			keyAim = data.keyAim
+			keyAims = data.keyAims
 			if customWords != data.customWords { customWords = data.customWords }
 			SharedSettings.postChange()
 		} catch {
@@ -525,7 +532,7 @@ struct ContentView: View {
 		let data = LearnedData.load()
 		learnedTexts = data.parts
 		savedLearnedTexts = learnedTexts
-		keyAim = data.keyAim
+		keyAims = data.keyAims
 		learnedError = nil
 		learnedDirty = false
 	}

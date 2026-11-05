@@ -112,7 +112,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var missedWords: [String: Int] = [:]
 	/// A glided word the user just backspaced away; the word typed instead teaches glide.
 	private var rejectedGlide: String?
+	/// The tap aim of `aimLayout`, the layout on screen.
 	private var keyAim = KeyAim()
+	private var aimLayout = KeyAim.Layout.portrait
 	private var aimChangesSinceSave = 0
 	/// Tap model: spread of taps around a key's target (design px), and how much the
 	/// likely next letter counts against distance.
@@ -286,6 +288,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		heightConstraint?.isActive = true
 	}
 	
+	override func viewWillDisappear(_ animated: Bool) {
+		super.viewWillDisappear(animated)
+		saveKeyAim()
+	}
+	
 	override func viewDidAppear(_ animated: Bool) {
 		super.viewDidAppear(animated)
 		// iOS first shows the keyboard at its default height and sometimes grants the
@@ -336,7 +343,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		learnedPairs = SharedSettings.learnedPairs
 		learnedWords = SharedSettings.learnedWords
 		missedWords = SharedSettings.missedWords
-		keyAim = SharedSettings.keyAim
+		aimLayout = currentAimLayout
+		keyAim = SharedSettings.keyAim(aimLayout)
+		aimChangesSinceSave = 0
 		updateStallTimer()
 		rebuildKeys()
 		if shownSuggestions.isEmpty {
@@ -510,6 +519,27 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Landscape always has them (portrait phones are at most 440 pt wide); portrait if turned on.
 	private var wantsSidePanels: Bool { view.bounds.width > 600 || sidePanelsInPortrait }
 	
+	/// Which tap aim the keys on screen use.
+	private var currentAimLayout: KeyAim.Layout {
+		view.bounds.width > 600 ? .landscape : sidePanels ? .sidePanels : .portrait
+	}
+	
+	/// Saves the old layout's aim and loads the new one's after a rotation or panel toggle.
+	private func switchAimLayoutIfNeeded() {
+		let layout = currentAimLayout
+		guard layout != aimLayout else { return }
+		saveKeyAim()
+		aimLayout = layout
+		keyAim = SharedSettings.keyAim(layout)
+		debugLog("key aim layout \(layout)")
+	}
+	
+	private func saveKeyAim() {
+		guard aimChangesSinceSave > 0, hasFullAccess else { return }
+		aimChangesSinceSave = 0
+		SharedSettings.setKeyAim(keyAim, for: aimLayout)
+	}
+	
 	/// The design-space span across the view's width; wider when the side panels show.
 	private var designMinX: CGFloat { sidePanels ? -KeyboardLayout.sidePanelWidth : 0 }
 	private var designMaxX: CGFloat { KeyboardLayout.designSize.width - designMinX }
@@ -529,6 +559,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func rebuildKeys() {
+		switchAimLayoutIfNeeded()
 		keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, field: fieldKind,
 															 sidePanels: sidePanels, top: keysTop)
 		while keyViews.count < keys.count {
@@ -1619,10 +1650,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let frame = keys[index].frame
 		keyAim.learn(character, tapOffset: CGPoint(x: point.x - frame.midX, y: point.y - frame.midY), spread: Self.tapSigma)
 		aimChangesSinceSave += 1
-		if aimChangesSinceSave >= 20 {
-			aimChangesSinceSave = 0
-			SharedSettings.keyAim = keyAim
-		}
+		if aimChangesSinceSave >= 20 { saveKeyAim() }
 	}
 	
 	/// Records the pair "<word before> <finished>" so predictions learn the user's phrasing.
