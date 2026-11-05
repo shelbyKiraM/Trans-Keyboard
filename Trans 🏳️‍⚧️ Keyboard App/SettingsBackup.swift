@@ -228,7 +228,9 @@ struct BackupFile: Transferable {
 	static var transferRepresentation: some TransferRepresentation {
 		FileRepresentation(exportedContentType: .json) { file in
 			let url = FileManager.default.temporaryDirectory.appendingPathComponent("Trans Keyboard.json")
-			let text = SettingsBackup.text(learned: try LearnedData(parts: file.parts), script: ScriptFile.sync())
+			let learned = try LearnedData(parts: file.parts)
+			// The export runs off the main actor; the script and settings are read on it.
+			let text = await SettingsBackup.text(learned: learned, script: ScriptFile.sync())
 			try Data(text.utf8).write(to: url)
 			return SentTransferredFile(url)
 		}
