@@ -815,7 +815,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Touches that began on the suggestion bar, and the bar button under each.
 	private var barTouches: [ObjectIdentifier: UIButton?] = [:]
 	/// Bar touches that started on the scrolling emoji results: the row and the last x.
-	private var barDrags: [ObjectIdentifier: (row: EmojiResultsRow, lastX: CGFloat, moved: CGFloat)] = [:]
+	/// Slides along a scrolling bar row: where the finger was and when, how far it went, and its
+	/// speed (points per second, smoothed) so the row can coast on after release.
+	private var barDrags: [ObjectIdentifier: (row: EmojiResultsRow, lastX: CGFloat, moved: CGFloat,
+																					 time: TimeInterval, velocity: CGFloat)] = [:]
 	
 	/// Bar taps go through the touch surface like key taps (experiment: the bar's own buttons
 	/// sometimes got no touches). A touch that starts on the bar presses the button under it
@@ -829,7 +832,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			barTouches[id] = button
 			var ancestor = button?.superview
 			while let view = ancestor, !(view is EmojiResultsRow) { ancestor = view.superview }
-			if let row = ancestor as? EmojiResultsRow { barDrags[id] = (row, point.x, 0) }
+			if let row = ancestor as? EmojiResultsRow {
+				row.stopCoasting()
+				barDrags[id] = (row, point.x, 0, touch.timestamp, 0)
+			}
 			debugLog("bar down \(button?.configuration?.title ?? "-")")
 			return true
 		}
@@ -839,13 +845,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if var drag = barDrags[id] {
 			drag.row.scroll(by: drag.lastX - x)
 			drag.moved += abs(x - drag.lastX)
+			let elapsed = touch.timestamp - drag.time
+			if elapsed > 0.001 {
+				drag.velocity = drag.velocity * 0.3 + (drag.lastX - x) / CGFloat(elapsed) * 0.7
+				drag.time = touch.timestamp
+			}
 			drag.lastX = x
 			barDrags[id] = drag
 		}
 		switch phase {
 		case .ended:
 			barTouches[id] = nil
-			if (barDrags.removeValue(forKey: id)?.moved ?? 0) < 10 { button?.sendActions(for: .touchUpInside) }
+			let drag = barDrags.removeValue(forKey: id)
+			if (drag?.moved ?? 0) < 10 {
+				button?.sendActions(for: .touchUpInside)
+			} else if let drag, touch.timestamp - drag.time < 0.08 {
+				// Released while moving: the row coasts on and slows, like a scroll view.
+				drag.row.coast(velocity: drag.velocity)
+			}
 		case .cancelled:
 			barTouches[id] = nil
 			barDrags[id] = nil
@@ -3045,6 +3062,42 @@ final class EmojiResultsRow: UIView {
 		}
 		scrollView.contentOffset.x = offset
 		scroll(by: 0)
+	}
+	
+	private var coastLink: CADisplayLink?
+	private var coastVelocity: CGFloat = 0
+	
+	/// Keeps scrolling at `velocity` (points per second), slowing like UIScrollView's normal
+	/// deceleration, until it stops or hits an end.
+	func coast(velocity: CGFloat) {
+		stopCoasting()
+		guard abs(velocity) > 60 else { return }
+		coastVelocity = velocity
+		let link = CADisplayLink(target: self, selector: #selector(coastStep))
+		link.add(to: .main, forMode: .common)
+		coastLink = link
+	}
+	
+	func stopCoasting() {
+		coastLink?.invalidate()
+		coastLink = nil
+	}
+	
+	@objc private func coastStep(_ link: CADisplayLink) {
+		let dt = CGFloat(link.targetTimestamp - link.timestamp)
+		let before = scrollView.contentOffset.x
+		scroll(by: coastVelocity * dt)
+		coastVelocity *= pow(0.998, dt * 1000)
+		if abs(coastVelocity) < 20 || scrollView.contentOffset.x == before { stopCoasting() }
+	}
+	
+	override func removeFromSuperview() {
+		stopCoasting()
+		super.removeFromSuperview()
+	}
+	
+	override func willMove(toWindow newWindow: UIWindow?) {
+		if newWindow == nil { stopCoasting() }
 	}
 	
 	func scroll(by dx: CGFloat) {
