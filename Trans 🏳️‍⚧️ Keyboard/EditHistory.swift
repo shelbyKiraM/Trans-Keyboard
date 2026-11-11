@@ -29,6 +29,8 @@ final class EditHistory {
 	private static let limit = 20
 	
 	private let proxy: () -> UITextDocumentProxy
+	/// Letters and digits are inserted in this style (𝚆𝚛𝚒𝚝𝚎𝚛, 𝔊𝔬𝔱𝔥𝔦𝔠…).
+	var style = TextStyle.regular
 	private var undoSteps: [Step] = []
 	private var redoSteps: [Step] = []
 	private var lastKind: Kind?
@@ -58,6 +60,7 @@ final class EditHistory {
 	}
 	
 	func insert(_ text: String) {
+		let text = style.apply(text)
 		// Typing over a selection replaces it: record that deletion so undo brings it back.
 		if let selection = proxy().selectedText, !selection.isEmpty { record(.delete(selection)) }
 		proxy().insertText(text)

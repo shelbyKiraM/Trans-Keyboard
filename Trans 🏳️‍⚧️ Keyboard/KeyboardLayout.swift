@@ -34,6 +34,8 @@ enum FieldKind {
 enum Tool: Equatable {
 	case left, right, up, down, lineStart, lineEnd, deleteForward
 	case copy, cut, paste, format, undo, redo, openApp, dismiss, devKeys, autoPair, sidePanels
+	/// Tap: Regular ↔ Writer. Hold: pick any `TextStyle`.
+	case textStyle
 }
 
 enum KeyAction: Equatable {
@@ -187,8 +189,10 @@ enum KeyboardLayout {
 				keys.append(key(.tool(tool), x: 19 + CGFloat(index) * editPitch, width: editPitch - 18, row: 1))
 			}
 			keys.append(key(.layer(.numbers), x: 20, width: sideKeyWidth, row: 2))
-			for (index, tool) in [Tool.lineStart, .lineEnd, .devKeys, .autoPair, .sidePanels, .openApp, .dismiss].enumerated() {
-				keys.append(key(.tool(tool), x: 188 + CGFloat(index) * 137.4, width: 119.4, row: 2))  // fills 123 … ⌫
+			let tools: [Tool] = [.lineStart, .lineEnd, .textStyle, .devKeys, .autoPair, .sidePanels, .openApp, .dismiss]
+			let toolPitch = (1132 - 188 + 18) / CGFloat(tools.count)  // fills 123 … ⌫
+			for (index, tool) in tools.enumerated() {
+				keys.append(key(.tool(tool), x: 188 + CGFloat(index) * toolPitch, width: toolPitch - 18, row: 2))
 			}
 		}
 		keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))

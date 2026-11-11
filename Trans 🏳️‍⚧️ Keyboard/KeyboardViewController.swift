@@ -73,6 +73,20 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var toolsKeySide = ToolsKeySide.right
 	private var devRow = false
 	private var autoPair = false
+	/// The style letters and digits type in. Back to Regular each time the keyboard appears.
+	private var textStyle = TextStyle.regular {
+		didSet {
+			guard textStyle != oldValue else { return }
+			history.style = textStyle
+			refreshLabels()
+			if layer != .tools { redrawBar?() }
+		}
+	}
+	/// Text before the caret with styled letters read as plain ones (same character count),
+	/// so words, shortcuts and suggestions work in any style.
+	private var beforeInput: String? {
+		textDocumentProxy.documentContextBeforeInput.map(TextStyle.plain)
+	}
 	/// The side panels in portrait too (the tools page's panel key, or the app's switch).
 	private var sidePanelsInPortrait = false
 	private var skinTone = 0
@@ -279,6 +293,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
 		emojiSearch = nil
+		textStyle = .regular
 		wordBars = []  // a new field
 		if hasFullAccess && !SharedSettings.keyboardHasFullAccess {
 			SharedSettings.keyboardHasFullAccess = true
@@ -479,7 +494,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		super.selectionDidChange(textInput)
 		debugLog("selectionDidChange")
 		// The caret left the glided or picked word (a tap in the text): typing on starts fresh.
-		if let pick = lastPick, textDocumentProxy.documentContextBeforeInput?.hasSuffix(pick.word) != true {
+		if let pick = lastPick, beforeInput?.hasSuffix(pick.word) != true {
 			lastPick = nil
 		}
 		showSuggestionsForWordAtCaret()
@@ -499,7 +514,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// The app has just changed the document's contents, the document context has been updated.
 		updateFieldKind()
 		applyAppearance()
-		if (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty,
+		if (beforeInput ?? "").isEmpty,
 			 (textDocumentProxy.documentContextAfterInput ?? "").isEmpty {
 			// The field was emptied (a chat's Send): start fresh, like a new field.
 			lastPick = nil
@@ -514,7 +529,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// At the start of the field or after a space/new line, offer first-word predictions.
 	private func showStartPredictionsIfAtWordStart() {
 		guard activeTouches.isEmpty, lastPick == nil, currentWord.isEmpty else { return }
-		let last = textDocumentProxy.documentContextBeforeInput?.last
+		let last = beforeInput?.last
 		guard last == nil || last!.isWhitespace else { return }
 		showPredictions()
 	}
@@ -653,7 +668,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			return
 		}
 		let keyRect = viewRect(keys[index].frame)
-		let text = character == "\t" ? "⇥" : shift == .off ? character : character.uppercased()
+		let text = character == "\t" ? "⇥" : textStyle.apply(shift == .off ? character : character.uppercased())
 		keyPopup.show(text, above: keyRect, in: view.bounds)
 	}
 	
@@ -662,7 +677,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .character("\t"):
 			keyView.show(text: "⇥", size: 22)
 		case .character(let character):
-			keyView.show(text: shift == .off ? character : character.uppercased(), size: 22)
+			keyView.show(text: textStyle.apply(shift == .off ? character : character.uppercased()), size: 22)
 		case .shift:
 			keyView.show(symbol: ["shift", "shift.fill", "capslock.fill"][shift == .off ? 0 : shift == .on ? 1 : 2])
 		case .backspace:
@@ -681,7 +696,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				keyView.show(text: icon, size: 24)
 			}
 		case .layer(let target):
-			keyView.show(text: target == .letters ? "ABC" : target == .numbers ? "123" : "#+=", size: 17)
+			keyView.show(text: textStyle.apply(target == .letters ? "ABC" : target == .numbers ? "123" : "#+="), size: 17)
 		case .tool(let tool):
 			switch tool {
 			case .left: keyView.show(symbol: "arrow.left")
@@ -708,6 +723,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			case .sidePanels:
 				keyView.show(symbol: "rectangle.split.3x1")
 				showToggle(sidePanelsInPortrait, on: keyView)
+			case .textStyle:
+				keyView.show(text: textStyle == .regular ? "𝙰𝓑𝑪" : textStyle.apply("Aa"), size: 18)
+				showToggle(textStyle != .regular, on: keyView)
 			}
 		case .returnKey:
 			if let title = returnTitle {
@@ -902,6 +920,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					switchLayer(.tools)
 					UIImpactFeedbackGenerator(style: .light).impactOccurred()
 				}
+			}
+		case .tool(.textStyle):
+			active.task = Task { [weak self] in
+				try? await Task.sleep(for: .milliseconds(450))
+				guard !Task.isCancelled, let self, activeTouches[id] != nil else { return }
+				activeTouches[id]?.mode = .consumed
+				keyViews[index].isPressed = false
+				UIImpactFeedbackGenerator(style: .light).impactOccurred()
+				showStylePicker()
 			}
 		case .character where !keys[index].alternates.isEmpty:
 			active.task = Task { [weak self] in
@@ -1154,7 +1181,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			if ".,?!;:".contains(character), !justPicked { applyTextReplacement() }
 			// After a glide or picked suggestion, a new word gets its space; punctuation attaches.
 			if justPicked, pickEndsWord, character.first.map({ $0.isLetter || $0.isNumber }) == true,
-				 textDocumentProxy.documentContextBeforeInput?.last?.isWhitespace != true {
+				 beforeInput?.last?.isWhitespace != true {
 				history.insert(" ")
 			}
 			if !(autoPair && insertPaired(character)) {
@@ -1166,7 +1193,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .space:
 			let now = Date()
 			defer { lastSpaceTap = now; history.endGroup() }
-			let before = textDocumentProxy.documentContextBeforeInput ?? ""
+			let before = beforeInput ?? ""
 			if doubleSpacePeriod, now.timeIntervalSince(lastSpaceTap) < 0.4, before.hasSuffix(" "),
 				 let previous = before.dropLast().last, previous.isLetter || previous.isNumber || ")]}\"\u{201D}".contains(previous) {
 				// Double space ends the sentence, like the stock keyboard, also after a closing
@@ -1286,6 +1313,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			} else {
 				showPredictions()
 			}
+		case .textStyle:
+			// Tap: Regular to Writer, any other style back to Regular. Hold for every style.
+			textStyle = textStyle == .regular ? .writer : .regular
+			showNotice(textStyle.name)
 		case .sidePanels:
 			sidePanelsInPortrait.toggle()
 			if hasFullAccess { SharedSettings.sidePanelsInPortrait = sidePanelsInPortrait; SharedSettings.postKeyboardChange() }
@@ -1357,14 +1388,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		history.begin(.backspace)
 		if !pendingAim.isEmpty { pendingAim.removeLast() }
-		if let pick = lastPick, textDocumentProxy.documentContextBeforeInput?.hasSuffix(pick.word) == true {
+		if let pick = lastPick, beforeInput?.hasSuffix(pick.word) == true {
 			// Backspace right after a glide or pick removes the whole word, like the stock keyboard.
 			for _ in pick.word { history.deleteBackward() }
 			if !pick.options.isEmpty { rejectedGlide = pick.word }  // a glide result was wrong
 			lastPick = nil
 			showSuggestionsAfterDelete()
 		} else {
-			if autoPair, let before = textDocumentProxy.documentContextBeforeInput?.last,
+			if autoPair, let before = beforeInput?.last,
 				 let after = textDocumentProxy.documentContextAfterInput?.first,
 				 Self.pairs[String(before)] == String(after) {
 				// Backspace inside an empty pair removes both halves.
@@ -1476,7 +1507,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private func updateAutoShift() {
 		guard shift != .locked, layer == .letters else { return }
-		let before = textDocumentProxy.documentContextBeforeInput ?? ""
+		let before = beforeInput ?? ""
 		let capitalize: Bool
 		switch textDocumentProxy.autocapitalizationType ?? .sentences {
 		case .none:
@@ -1612,7 +1643,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Whether the word at the caret (or the next one) starts a sentence or paragraph.
 	private var atSentenceStart: Bool {
-		let before = (textDocumentProxy.documentContextBeforeInput ?? "").dropLast(currentWord.count)
+		let before = (beforeInput ?? "").dropLast(currentWord.count)
 		if before.last?.isNewline == true { return true }
 		let trimmed = before.trimmingCharacters(in: .whitespaces)
 		return trimmed.isEmpty || ".!?".contains(trimmed.last!)
@@ -1620,7 +1651,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Words before the caret, oldest first (letters and apostrophes only).
 	private var wordsBeforeCaret: [String] {
-		(textDocumentProxy.documentContextBeforeInput ?? "")
+		(beforeInput ?? "")
 			.split { !($0.isLetter || $0 == "'") }
 			.map(String.init)
 	}
@@ -1712,7 +1743,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func learnPair(ending finished: String) {
 		let words = wordsBeforeCaret
 		guard hasFullAccess, words.count >= 2, words.last == finished else { return }
-		let before = textDocumentProxy.documentContextBeforeInput ?? ""
+		let before = beforeInput ?? ""
 		// Do not pair across a sentence end.
 		let previousEnd = before.dropLast(finished.count).trimmingCharacters(in: .whitespaces).last
 		guard previousEnd.map({ !".!?\n".contains($0) }) ?? false else { return }
@@ -1726,7 +1757,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// Code mode shows its keys rather than English next words.
 		if devRow { showSuggestions([]); return }
 		guard let predictor else { return }
-		let before = (textDocumentProxy.documentContextBeforeInput ?? "").trimmingCharacters(in: .whitespaces)
+		let before = (beforeInput ?? "").trimmingCharacters(in: .whitespaces)
 		let sentenceStart = word == nil && (before.isEmpty || ".!?\n".contains(before.last!))
 		let previous = sentenceStart ? nil : word ?? wordsBeforeCaret.last
 		let words = predictor.predict(after: previous, learned: learnedPairs)
@@ -1766,7 +1797,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	@discardableResult
 	private func applyTextReplacement(symbols: Bool = false) -> String? {
 		let word = currentWord
-		debugLog("replace word=\(word) before=\((textDocumentProxy.documentContextBeforeInput ?? "").suffix(12))")
+		debugLog("replace word=\(word) before=\((beforeInput ?? "").suffix(12))")
 		let token = currentToken
 		if symbols, !devRow, token != word,
 			 let match = textReplacements.first(where: { $0.shortcut.caseInsensitiveCompare(token) == .orderedSame }) {
@@ -1799,7 +1830,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// A phrase starting with punctuation ("xv" → "‽!‽!!") attaches to the word before it,
 	/// dropping the space between, as typed punctuation does after a pick.
 	private func insertPhrase(_ phrase: String) {
-		let before = textDocumentProxy.documentContextBeforeInput ?? ""
+		let before = beforeInput ?? ""
 		if phrase.first?.isPunctuation == true, before.last == " ",
 			 before.dropLast().last.map({ !$0.isWhitespace }) == true {
 			history.deleteBackward()
@@ -1820,7 +1851,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// In code mode a lone "i" is usually a variable. It reads as the pronoun only right
 	/// after a word that isn't a declaration ("swipe i" yes; "let i", "; i" no).
 	private var iIsProse: Bool {
-		let before = (textDocumentProxy.documentContextBeforeInput ?? "").dropLast()  // drop the "i"
+		let before = (beforeInput ?? "").dropLast()  // drop the "i"
 		guard before.last == " " else { return before.isEmpty }
 		let previous = before.dropLast().reversed().prefix { $0.isLetter || $0 == "'" }
 		return !previous.isEmpty && !["let", "const", "var"].contains(String(previous.reversed()))
@@ -1828,13 +1859,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Letters and apostrophes right before the caret.
 	private var currentWord: String {
-		let before = textDocumentProxy.documentContextBeforeInput ?? ""
+		let before = beforeInput ?? ""
 		return String(before.reversed().prefix { $0.isLetter || $0.isNumber || $0 == "'" }.reversed())
 	}
 	
 	/// Letters, digits and symbols back to the last space: how a shortcut like "->" is typed.
 	private var currentToken: String {
-		let before = textDocumentProxy.documentContextBeforeInput ?? ""
+		let before = beforeInput ?? ""
 		return String(before.reversed().prefix { !$0.isWhitespace }.reversed())
 	}
 	
@@ -1969,7 +2000,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if lastPick == nil, !currentToken.isEmpty { replaced = applyTextReplacement(symbols: true) }
 		// Judge the space by what was just typed: right after a replacement the host may still
 		// report the old text ("xv" when "‽!‽!!" is in).
-		if needsSpace(after: replaced?.last ?? textDocumentProxy.documentContextBeforeInput?.last) {
+		if needsSpace(after: replaced?.last ?? beforeInput?.last) {
 			history.insert(" ")
 			// That space can start a sentence ("odd?" + glide): capitalize like the space key.
 			// Only from off, so a shift the user pressed stays.
@@ -2047,7 +2078,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			var configuration = UIButton.Configuration.plain()
 			// Long ones (emails, links) take two centered lines, breaking before "@" when that fits.
 			let long = word.count > 14
-			configuration.title = word.replacingOccurrences(of: "@", with: "\u{200B}@")
+			configuration.title = textStyle.apply(word).replacingOccurrences(of: "@", with: "\u{200B}@")
 			configuration.titleAlignment = .center
 			configuration.titleLineBreakMode = .byWordWrapping
 			configuration.baseForegroundColor = color
@@ -2204,6 +2235,35 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		suggestionBar.addArrangedSubview(row)
 	}
 	
+	/// Every style in the bar, each named in itself: slide to scroll, tap to type in it.
+	private func showStylePicker() {
+		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		redrawBar = nil
+		let color = barTextColor
+		let current = textStyle
+		let buttons = TextStyle.allCases.map { style in
+			var configuration = UIButton.Configuration.plain()
+			configuration.title = style.name
+			configuration.baseForegroundColor = color
+			configuration.titleLineBreakMode = .byTruncatingTail
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 8, trailing: 2)
+			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+				var attributes = attributes
+				attributes.font = .systemFont(ofSize: 16, weight: style == current ? .bold : .regular)
+				return attributes
+			}
+			let button = UIButton(configuration: configuration)
+			button.addAction(UIAction { [weak self] _ in
+				self?.textStyle = style
+				self?.showNotice(style.name)
+			}, for: .touchUpInside)
+			return button
+		}
+		let row = EmojiResultsRow(buttons: buttons, itemWidth: 118)
+		row.offset = max(0, CGFloat(TextStyle.allCases.firstIndex(of: current) ?? 0) - 1) * 118
+		suggestionBar.addArrangedSubview(row)
+	}
+	
 	/// The letter keys now type the search, with results in the bar.
 	private func startEmojiSearch() {
 		emojiSearch = ""
@@ -2298,12 +2358,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		debugLog("accept emoji current=\(word)")
 		pendingCorrection = nil
 		history.begin(.other)
-		if let typed = shownReplacements[emoji], textDocumentProxy.documentContextBeforeInput?.hasSuffix(typed) == true {
+		if let typed = shownReplacements[emoji], beforeInput?.hasSuffix(typed) == true {
 			// A text replacement's emoji takes its shortcut's place ("hu" → 🫂).
 			for _ in typed { history.deleteBackward() }
 			history.insert(emoji)
 		} else if word.isEmpty {
-			if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) { history.insert(" ") }
+			if needsSpace(after: beforeInput?.last) { history.insert(" ") }
 			history.insert(emoji + " ")
 		} else {
 			for _ in word { history.deleteBackward() }
@@ -2324,7 +2384,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		history.begin(.other)
 		if barShowsPredictions {
 			// A next-word prediction: add it as a new word, then predict the one after it.
-			if needsSpace(after: textDocumentProxy.documentContextBeforeInput?.last) {
+			if needsSpace(after: beforeInput?.last) {
 				history.insert(" ")
 			}
 			history.insert(word)
@@ -2335,7 +2395,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			return
 		}
 		if let typed = shownReplacements.first(where: { $0.key.caseInsensitiveCompare(word) == .orderedSame })?.value,
-			 typed != currentWord, textDocumentProxy.documentContextBeforeInput?.hasSuffix(typed) == true {
+			 typed != currentWord, beforeInput?.hasSuffix(typed) == true {
 			// A symbol shortcut ("->") replaced by its phrase.
 			for _ in typed { history.deleteBackward() }
 			insertPhrase(word)
@@ -2889,12 +2949,13 @@ final class EmojiResultsRow: UIView {
 	private let scrollView = UIScrollView()
 	private let stack = UIStackView()
 	private let fade = CAGradientLayer()
-	private static let itemWidth: CGFloat = 40
+	private let itemWidth: CGFloat
 	/// The scroll position: set before layout to start there; reported as it changes.
 	var offset: CGFloat = 0
 	var onScroll: ((CGFloat) -> Void)?
 	
-	init(buttons: [UIButton]) {
+	init(buttons: [UIButton], itemWidth: CGFloat = 40) {
+		self.itemWidth = itemWidth
 		super.init(frame: .zero)
 		clipsToBounds = true
 		scrollView.isScrollEnabled = false
@@ -2917,7 +2978,7 @@ final class EmojiResultsRow: UIView {
 	override func layoutSubviews() {
 		super.layoutSubviews()
 		scrollView.frame = bounds
-		stack.frame = CGRect(x: 0, y: 0, width: CGFloat(stack.arrangedSubviews.count) * Self.itemWidth, height: bounds.height)
+		stack.frame = CGRect(x: 0, y: 0, width: CGFloat(stack.arrangedSubviews.count) * itemWidth, height: bounds.height)
 		scrollView.contentSize = stack.frame.size
 		scrollView.contentOffset.x = offset
 		scroll(by: 0)
