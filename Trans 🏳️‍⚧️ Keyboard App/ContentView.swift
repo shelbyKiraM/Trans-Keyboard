@@ -289,6 +289,7 @@ struct ContentView: View {
 					Text("Right").tag(ToolsKeySide.right)
 					Text("None").tag(ToolsKeySide.off)
 				}
+				toolsIconRow
 			}
 			emojiSection
 			Section {
@@ -472,7 +473,6 @@ struct ContentView: View {
 			colorRow("Labels", \.label, fallback: .primary)
 			colorRow("Glide trail", \.trail, fallback: trailFallback)
 			colorRow("Accent (held key's picked option)", \.accent, fallback: Color(rgba: KeyboardTheme.defaultAccent))
-			if !editingLight { toolsIconRow }
 			if theme.glass == .flat {
 				colorRow("Letter key borders", \.border, fallback: .white.opacity(0.35))
 				if theme.border != nil { borderWidthRow("Letter border width", \.borderWidth) }
@@ -504,17 +504,18 @@ struct ContentView: View {
 	
 	/// The tools button's icon: ⚧︎, the sliders symbol, or a character of the user's own.
 	@ViewBuilder private var toolsIconRow: some View {
+		let icon = toolsIcon
 		let choice = Binding<ToolsIcon> {
-			switch theme.toolsIcon ?? KeyboardTheme.defaultToolsIcon {
+			switch icon.wrappedValue ?? KeyboardTheme.defaultToolsIcon {
 			case KeyboardTheme.defaultToolsIcon: .trans
 			case KeyboardTheme.slidersToolsIcon: .sliders
 			default: .text
 			}
 		} set: { choice in
 			switch choice {
-			case .trans: theme.toolsIcon = nil
-			case .sliders: theme.toolsIcon = KeyboardTheme.slidersToolsIcon
-			case .text: theme.toolsIcon = "★"
+			case .trans: icon.wrappedValue = nil
+			case .sliders: icon.wrappedValue = KeyboardTheme.slidersToolsIcon
+			case .text: icon.wrappedValue = "★"
 			}
 		}
 		Picker("Tools button", selection: choice) {
@@ -524,10 +525,10 @@ struct ContentView: View {
 		}
 		if choice.wrappedValue == .text {
 			TextField("One character", text: Binding {
-				theme.toolsIcon ?? ""
+				icon.wrappedValue ?? ""
 			} set: { text in
 				// The newest character typed replaces the old one.
-				if let last = text.last { theme.toolsIcon = String(last) }
+				if let last = text.last { icon.wrappedValue = String(last) }
 			})
 		}
 	}
@@ -536,6 +537,12 @@ struct ContentView: View {
 	private var trailFallback: Color {
 		theme.specialKey.map { Color(rgba: KeyboardTheme.RGBA(red: $0.red, green: $0.green, blue: $0.blue, alpha: 1)) }
 		?? .accentColor
+	}
+	
+	private var toolsIcon: Binding<String?> {
+		// The tools icon lives in the main (dark) theme too.
+		Binding(get: { slot(light: false).toolsIcon },
+						set: { if editingLight { otherTheme.toolsIcon = $0 } else { theme.toolsIcon = $0 } })
 	}
 	
 	private var keySize: Binding<Double> {
