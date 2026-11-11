@@ -112,7 +112,7 @@ enum ScriptFile {
 nonisolated struct AppSettings: Codable {
 	var theme = KeyboardTheme()
 	var lightTheme: KeyboardTheme?
-	var autoTheme = false
+	var autoTheme = true
 	var doubleSpacePeriod = true
 	var autoPair = true
 	var devRow = false

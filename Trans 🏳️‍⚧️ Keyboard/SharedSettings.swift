@@ -46,7 +46,7 @@ nonisolated enum SharedSettings {
 	
 	/// The keyboard uses the light theme in light mode and the main one in dark mode.
 	static var autoTheme: Bool {
-		get { defaults?.bool(forKey: "autoTheme") ?? false }
+		get { defaults?.object(forKey: "autoTheme") as? Bool ?? true }
 		set { defaults?.set(newValue, forKey: "autoTheme") }
 	}
 	
