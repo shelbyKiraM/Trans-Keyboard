@@ -1,4 +1,5 @@
-var ts, t = $text
+// expandURL(url) returns where a short link leads (needs Full Access in the keyboard).
+var ts, t = $text.replace(/https?:\/\/(lnkd\.in|t\.co|bit\.ly|tinyurl\.com|buff\.ly|ow\.ly)\/\S+/gi, expandURL)
 // Strip tracking params
 .replace(/[?&](si|is|share|feature|igsi|igsh|stkn|utm_[^=]+)=[^&\s]*/gi,(m, p, o, s)=>{return m[0] == '?' && /&/.test(s) ? '?' : ''})
 //revert html entities
