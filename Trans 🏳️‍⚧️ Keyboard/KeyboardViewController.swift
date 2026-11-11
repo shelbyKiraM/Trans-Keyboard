@@ -70,6 +70,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var lastShiftTap = Date.distantPast
 	private var lastSpaceTap = Date.distantPast
 	private var doubleSpacePeriod = true
+	private var toolsKeySide = ToolsKeySide.right
 	private var devRow = false
 	private var autoPair = false
 	/// The side panels in portrait too (the tools page's panel key, or the app's switch).
@@ -340,6 +341,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func reloadSettings() {
 		theme = KeyboardTheme.load()
 		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
+		toolsKeySide = SharedSettings.toolsKeySide
 		devRow = SharedSettings.devRow
 		autoPair = SharedSettings.autoPair
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
@@ -571,7 +573,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func rebuildKeys() {
 		switchAimLayoutIfNeeded()
 		keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, field: fieldKind,
-															 sidePanels: sidePanels, top: keysTop)
+															 sidePanels: sidePanels, toolsKeySide: toolsKeySide, top: keysTop)
 		while keyViews.count < keys.count {
 			let keyView = KeyView()
 			glassContainer.contentView.insertSubview(keyView, belowSubview: touchSurface)

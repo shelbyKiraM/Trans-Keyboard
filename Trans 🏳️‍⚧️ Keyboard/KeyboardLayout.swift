@@ -100,8 +100,9 @@ enum KeyboardLayout {
 	/// `top` moves every key row so the first starts there (the key-size setting).
 	/// `sidePanels` adds the landscape tool columns left and right of the keys.
 	static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
-									 sidePanels: Bool = false, top: CGFloat = keysTop) -> [KeySpec] {
-		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field)
+									 sidePanels: Bool = false, toolsKeySide: ToolsKeySide = .off,
+									 top: CGFloat = keysTop) -> [KeySpec] {
+		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: sidePanels ? .off : toolsKeySide)
 		if sidePanels { keys += sidePanelKeys }
 		keys = keys.map {
 			var spec = $0
@@ -148,7 +149,9 @@ enum KeyboardLayout {
 		return keys
 	}
 	
-	private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind) -> [KeySpec] {
+	/// `toolsKey` puts a second tools key beside space; off while the side panels hold every tool.
+	private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind,
+															 toolsKey: ToolsKeySide) -> [KeySpec] {
 		if layer == .numpad { return numpadKeys }
 		if layer == .emoji {
 			return [key(.layer(.letters), x: 20, width: 190, row: 3), key(.backspace, x: 1150, width: sideKeyWidth, row: 3)]
@@ -190,7 +193,7 @@ enum KeyboardLayout {
 		}
 		keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))
 		
-		// Bottom row: 123 | emoji | (globe) | space | (/ or @) | . | return. The tools key is in the bar.
+		// Bottom row: 123 | emoji | (globe) | (tools) | space | (/ or @) | (tools) | . | return. The bar has a tools key too.
 		keys.append(key(.layer(layer == .letters ? .numbers : .letters), x: 20, width: 190, row: 3))
 		keys.append(key(.nextKeyboard, x: 228, width: 130, row: 3))
 		var spaceX: CGFloat = 376
@@ -198,8 +201,12 @@ enum KeyboardLayout {
 			keys.append(key(.globe, x: spaceX, width: 130, row: 3))
 			spaceX += 148
 		}
+		if toolsKey == .left {
+			keys.append(key(.layer(.tools), x: spaceX, width: 112, row: 3))
+			spaceX += 130
+		}
 		let extras = layer == .letters ? field.extraKeys : []
-		let spaceEnd = 893 - CGFloat(extras.count) * 130
+		let spaceEnd = (toolsKey == .right ? 763 : 893) - CGFloat(extras.count) * 130
 		keys.append(key(.space, x: spaceX, width: spaceEnd - spaceX, row: 3))
 		for (index, character) in extras.enumerated() {
 			var extra = key(.character(character), x: spaceEnd + 18 + CGFloat(index) * 130, width: 112, row: 3)
@@ -210,6 +217,7 @@ enum KeyboardLayout {
 			}
 			keys.append(extra)
 		}
+		if toolsKey == .right { keys.append(key(.layer(.tools), x: 781, width: 112, row: 3)) }
 		var dot = key(.character("."), x: 911, width: 112, row: 3)
 		dot.specialTint = true
 		if field == .url || field == .email {

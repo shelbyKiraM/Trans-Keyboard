@@ -44,6 +44,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "doubleSpacePeriod") }
 	}
 	
+	/// Where the bottom row's tools key sits beside space. Right unless changed.
+	static var toolsKeySide: ToolsKeySide {
+		get { defaults?.string(forKey: "toolsKeySide").flatMap(ToolsKeySide.init) ?? .right }
+		set { defaults?.set(newValue.rawValue, forKey: "toolsKeySide") }
+	}
+	
 	/// Typing an opening bracket or quote also types its partner, with the cursor between.
 	static var autoPair: Bool {
 		get { defaults?.object(forKey: "autoPair") as? Bool ?? true }
@@ -435,6 +441,11 @@ nonisolated struct LearnedData: Codable {
 	init(json: String) throws {
 		self = try JSONDecoder().decode(LearnedData.self, from: Data(json.utf8))
 	}
+}
+
+/// The bottom row's tools key: left or right of space, or none (the bar's tools button stays).
+nonisolated enum ToolsKeySide: String, CaseIterable {
+	case left, right, off
 }
 
 nonisolated struct KeyAim: Codable {

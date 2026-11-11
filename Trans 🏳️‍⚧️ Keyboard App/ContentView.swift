@@ -25,6 +25,7 @@ struct ContentView: View {
 	@State private var customWords = SharedSettings.customWords
 	@State private var newWord = ""
 	@State private var doubleSpacePeriod = SharedSettings.doubleSpacePeriod
+	@State private var toolsKeySide = SharedSettings.toolsKeySide
 	@State private var devRow = SharedSettings.devRow
 	@State private var autoPair = SharedSettings.autoPair
 	@State private var sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
@@ -112,6 +113,7 @@ struct ContentView: View {
 		.onChange(of: skinTone) { SharedSettings.skinTone = skinTone; SharedSettings.postChange() }
 		.onChange(of: dictionaryLanguage) { SharedSettings.dictionaryLanguage = dictionaryLanguage; SharedSettings.postChange() }
 		.onChange(of: doubleSpacePeriod) { SharedSettings.doubleSpacePeriod = doubleSpacePeriod; SharedSettings.postChange() }
+		.onChange(of: toolsKeySide) { SharedSettings.toolsKeySide = toolsKeySide; SharedSettings.postChange() }
 		.onChange(of: debugLogging) { SharedSettings.debugLogging = debugLogging; SharedSettings.postChange() }
 	}
 	
@@ -160,6 +162,11 @@ struct ContentView: View {
 				Toggle("Developer mode (code keys and completions)", isOn: $devRow)
 				Toggle("Auto-close brackets and quotes", isOn: $autoPair)
 				Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)
+				Picker("Tools key beside space", selection: $toolsKeySide) {
+					Text("Left").tag(ToolsKeySide.left)
+					Text("Right").tag(ToolsKeySide.right)
+					Text("None").tag(ToolsKeySide.off)
+				}
 			}
 			emojiSection
 			Section {
@@ -533,6 +540,7 @@ struct ContentView: View {
 		theme = KeyboardTheme.load()
 		customWords = SharedSettings.customWords
 		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
+		toolsKeySide = SharedSettings.toolsKeySide
 		devRow = SharedSettings.devRow
 		autoPair = SharedSettings.autoPair
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
