@@ -2226,8 +2226,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			var configuration = UIButton.Configuration.plain()
 			configuration.title = category.name
 			configuration.baseForegroundColor = color
-			configuration.titleLineBreakMode = .byTruncatingTail
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 8, trailing: 2)
+			configuration.titleLineBreakMode = .byClipping
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
 				attributes.font = .systemFont(ofSize: 14)
@@ -2237,7 +2237,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			button.addAction(UIAction { [weak self] _ in self?.emojiPage.scroll(toCategory: index) }, for: .touchUpInside)
 			return button
 		}
-		let row = UIStackView(arrangedSubviews: [search, EmojiResultsRow(buttons: names, itemWidth: 128)])
+		let row = UIStackView(arrangedSubviews: [search, EmojiResultsRow(buttons: names, itemWidth: nil, spacing: 16)])
 		row.spacing = 4
 		search.widthAnchor.constraint(equalToConstant: 40).isActive = true
 		suggestionBar.addArrangedSubview(row)
@@ -2294,8 +2294,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			var configuration = UIButton.Configuration.plain()
 			configuration.title = style.name
 			configuration.baseForegroundColor = color
-			configuration.titleLineBreakMode = .byTruncatingTail
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 8, trailing: 2)
+			configuration.titleLineBreakMode = .byClipping
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
 				attributes.font = .systemFont(ofSize: 16, weight: style == current ? .bold : .regular)
@@ -2308,8 +2308,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}, for: .touchUpInside)
 			return button
 		}
-		let row = EmojiResultsRow(buttons: buttons, itemWidth: 118)
-		row.offset = max(0, CGFloat(TextStyle.allCases.firstIndex(of: current) ?? 0) - 1) * 118
+		// Names at their own width, two characters' space apart.
+		let row = EmojiResultsRow(buttons: buttons, itemWidth: nil, spacing: 18)
+		row.startItem = TextStyle.allCases.firstIndex(of: current)
 		suggestionBar.addArrangedSubview(row)
 	}
 	
@@ -2998,14 +2999,19 @@ final class EmojiResultsRow: UIView {
 	private let scrollView = UIScrollView()
 	private let stack = UIStackView()
 	private let fade = CAGradientLayer()
-	private let itemWidth: CGFloat
+	/// Each item's width, or nil for items at their own width with `spacing` between (names).
+	private let itemWidth: CGFloat?
+	/// The item to start scrolled to, for items at their own width (whose places aren't known
+	/// until layout).
+	var startItem: Int?
 	/// The scroll position: set before layout to start there; reported as it changes.
 	var offset: CGFloat = 0
 	var onScroll: ((CGFloat) -> Void)?
 	
-	init(buttons: [UIButton], itemWidth: CGFloat = 40) {
+	init(buttons: [UIButton], itemWidth: CGFloat? = 40, spacing: CGFloat = 0) {
 		self.itemWidth = itemWidth
 		super.init(frame: .zero)
+		stack.spacing = spacing
 		clipsToBounds = true
 		scrollView.isScrollEnabled = false
 		scrollView.clipsToBounds = true
@@ -3013,7 +3019,7 @@ final class EmojiResultsRow: UIView {
 		for effect in [scrollView.topEdgeEffect, scrollView.bottomEdgeEffect, scrollView.leftEdgeEffect, scrollView.rightEdgeEffect] {
 			effect.isHidden = true
 		}
-		stack.distribution = .fillEqually
+		stack.distribution = itemWidth == nil ? .fill : .fillEqually
 		buttons.forEach(stack.addArrangedSubview)
 		scrollView.addSubview(stack)
 		addSubview(scrollView)
@@ -3027,8 +3033,16 @@ final class EmojiResultsRow: UIView {
 	override func layoutSubviews() {
 		super.layoutSubviews()
 		scrollView.frame = bounds
-		stack.frame = CGRect(x: 0, y: 0, width: CGFloat(stack.arrangedSubviews.count) * itemWidth, height: bounds.height)
+		let width = itemWidth.map { CGFloat(stack.arrangedSubviews.count) * $0 }
+		?? stack.systemLayoutSizeFitting(CGSize(width: UIView.layoutFittingCompressedSize.width, height: bounds.height)).width
+		stack.frame = CGRect(x: 0, y: 0, width: width, height: bounds.height)
 		scrollView.contentSize = stack.frame.size
+		if let startItem, stack.arrangedSubviews.indices.contains(startItem), bounds.width > 0 {
+			stack.layoutIfNeeded()
+			// The item a little in from the left edge, so the one before it peeks in.
+			offset = max(0, stack.arrangedSubviews[startItem].frame.minX - 24)
+			self.startItem = nil
+		}
 		scrollView.contentOffset.x = offset
 		scroll(by: 0)
 	}
