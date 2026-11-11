@@ -291,6 +291,8 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	var accent: RGBA?
 	/// The bar's tools button: an SF Symbol name, or one character of text. `nil` uses `defaultToolsIcon`.
 	var toolsIcon: String?
+	/// The theme's name, shown in the app and saved in theme files ("Catppuccin Mocha").
+	var name: String?
 	
 	/// ⚧ drawn as text, not emoji.
 	static let defaultToolsIcon = "\u{26A7}\u{FE0E}"

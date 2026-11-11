@@ -79,6 +79,8 @@ struct ContentView: View {
 				NavigationStack {
 					Form {
 						themeSection
+						presetSection("Dark themes", ThemePresets.dark)
+						presetSection("Light themes", ThemePresets.light)
 						themeFileSection
 					}
 					.navigationTitle("Theme")
@@ -261,11 +263,39 @@ struct ContentView: View {
 	
 	// MARK: Theme
 	
+	/// Ready-made themes to tap; the one in use has a check.
+	private func presetSection(_ title: String, _ presets: [KeyboardTheme]) -> some View {
+		Section(title) {
+			ForEach(presets, id: \.name) { preset in
+				let applied = ThemePresets.applying(preset, to: theme)
+				Button {
+					theme = applied
+				} label: {
+					HStack {
+						HStack(spacing: -6) {
+							ForEach(Array([preset.letterKey, preset.specialKey, preset.label, preset.trail].enumerated()), id: \.offset) { _, color in
+								Circle()
+									.fill(color.map(Color.init(rgba:)) ?? .clear)
+									.overlay(Circle().stroke(.secondary.opacity(0.4), lineWidth: 0.5))
+									.frame(width: 22, height: 22)
+							}
+						}
+						Text(preset.name ?? "")
+							.foregroundStyle(.primary)
+						Spacer()
+						if applied == theme { Image(systemName: "checkmark") }
+					}
+				}
+			}
+		}
+	}
+	
 	/// The theme as a JSON file with hex colors: share it, or import one.
 	private var themeFileSection: some View {
 		Section {
+			TextField("Theme name", text: Binding { theme.name ?? "" } set: { theme.name = $0.isEmpty ? nil : $0 })
 			HStack {
-				ShareLink(item: ThemeFile(theme: theme), preview: SharePreview(ThemeFile.name)) {
+				ShareLink(item: ThemeFile(theme: theme), preview: SharePreview(ThemeFile.fileName(theme))) {
 					Label("Share", systemImage: "square.and.arrow.up")
 				}
 				Spacer()
@@ -288,7 +318,7 @@ struct ContentView: View {
 		} header: {
 			Text("Theme file")
 		} footer: {
-			Text("A JSON file of the settings above. Colors are hex codes: \"#1e1e2e\" is opaque, \"#1e1e2e88\" adds alpha (00 clear to ff opaque). Fields left out of an imported file take their defaults. Keys: letterKey, specialKey, toolKey, label, trail, accent, border, specialBorder, toolBorder (colors); glass (regular, clear, flat); borderWidth, specialBorderWidth, toolBorderWidth, trailWidth, keySize (numbers); toolsIcon (text).")
+			Text("A JSON file of the settings above, with its name. Colors are hex codes: \"#1e1e2e\" is opaque, \"#1e1e2e88\" adds alpha (00 clear to ff opaque). Fields left out of an imported file take their defaults. Keys: letterKey, specialKey, toolKey, label, trail, accent, border, specialBorder, toolBorder (colors); glass (regular, clear, flat); borderWidth, specialBorderWidth, toolBorderWidth, trailWidth, keySize (numbers); toolsIcon, name (text).")
 		}
 	}
 	
