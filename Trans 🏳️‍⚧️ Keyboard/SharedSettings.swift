@@ -44,6 +44,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "doubleSpacePeriod") }
 	}
 	
+	/// The keyboard uses the light theme in light mode and the main one in dark mode.
+	static var autoTheme: Bool {
+		get { defaults?.bool(forKey: "autoTheme") ?? false }
+		set { defaults?.set(newValue, forKey: "autoTheme") }
+	}
+	
 	/// Where the bottom row's tools key sits beside space. Right unless changed.
 	static var toolsKeySide: ToolsKeySide {
 		get { defaults?.string(forKey: "toolsKeySide").flatMap(ToolsKeySide.init) ?? .right }
@@ -321,6 +327,30 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	func save() {
 		guard let data = try? JSONEncoder().encode(self) else { return }
 		SharedSettings.defaults?.set(data, forKey: Self.defaultsKey)
+	}
+	
+	private static let lightDefaultsKey = "keyboardThemeLight"
+	
+	/// The theme for light mode when `SharedSettings.autoTheme` is on; nil until one is set.
+	/// The main theme (`load`) is the dark one then.
+	static func loadLight() -> KeyboardTheme? {
+		guard let data = SharedSettings.defaults?.data(forKey: lightDefaultsKey) else { return nil }
+		return try? JSONDecoder().decode(KeyboardTheme.self, from: data)
+	}
+	
+	func saveLight() {
+		guard let data = try? JSONEncoder().encode(self) else { return }
+		SharedSettings.defaults?.set(data, forKey: Self.lightDefaultsKey)
+	}
+	
+	/// The theme the keyboard shows: the light one in light mode when switching by appearance,
+	/// with the main theme's key size and tools icon (layout, not colors), else the main one.
+	static func current(dark: Bool) -> KeyboardTheme {
+		let main = load()
+		guard SharedSettings.autoTheme, !dark, var light = loadLight() else { return main }
+		light.keySize = main.keySize
+		light.toolsIcon = main.toolsIcon
+		return light
 	}
 }
 

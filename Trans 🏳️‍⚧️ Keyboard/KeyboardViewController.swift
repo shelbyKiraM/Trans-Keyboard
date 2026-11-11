@@ -175,6 +175,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	override func viewDidLoad() {
 		super.viewDidLoad()
+		// Light and dark mode can bring a different theme.
+		registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in self.applyAppearance() }
 		view.backgroundColor = .clear
 		inputView?.backgroundColor = .clear
 		// Without this the input view keeps the system height and ignores our height constraint.
@@ -356,7 +358,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Reads the app's settings: on appear, and live when the app posts a change.
 	private func reloadSettings() {
-		theme = KeyboardTheme.load()
+		theme = KeyboardTheme.current(dark: appearsDark)
 		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
 		toolsKeySide = SharedSettings.toolsKeySide
 		devRow = SharedSettings.devRow
@@ -638,9 +640,23 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if layer == .emoji && emojiSearch == nil { showSuggestions([]) }
 	}
 	
+	/// Set while a light/dark change reloads the settings, so that reload can't start another.
+	private var switchingTheme = false
+	
+	/// Dark keyboard: the field asks for one, or the system is in dark mode.
+	private var appearsDark: Bool {
+		textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
+	}
+	
 	private func applyAppearance() {
 		let dark = textDocumentProxy.keyboardAppearance == .dark
 		overrideUserInterfaceStyle = dark ? .dark : .unspecified
+		// Switching themes by appearance: a light/dark change brings the other theme.
+		if SharedSettings.autoTheme, !switchingTheme, KeyboardTheme.current(dark: appearsDark) != theme {
+			switchingTheme = true
+			defer { switchingTheme = false }
+			return reloadSettings()
+		}
 		
 		let labelColor = theme.label.map(UIColor.init(rgba:)) ?? .label
 		emojiPage.labelColor = barTextColor

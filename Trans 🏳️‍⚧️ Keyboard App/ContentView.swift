@@ -21,7 +21,12 @@ import UniformTypeIdentifiers
 }
 
 struct ContentView: View {
+	/// The theme being edited: the main (dark) one, or the light one while `editingLight`.
 	@State private var theme = KeyboardTheme.load()
+	/// The other one of the two, when switching by appearance.
+	@State private var otherTheme = KeyboardTheme.loadLight() ?? KeyboardTheme.load()
+	@State private var autoTheme = SharedSettings.autoTheme
+	@State private var editingLight = false
 	@State private var customWords = SharedSettings.customWords
 	@State private var newWord = ""
 	@State private var doubleSpacePeriod = SharedSettings.doubleSpacePeriod
@@ -78,9 +83,10 @@ struct ContentView: View {
 			Tab("Theme", systemImage: "paintpalette") {
 				NavigationStack {
 					Form {
+						appearanceSection
 						themeSection
-						presetSection("Dark themes", ThemePresets.dark)
-						presetSection("Light themes", ThemePresets.light)
+						presetSection("Dark themes", ThemePresets.dark, light: false)
+						presetSection("Light themes", ThemePresets.light, light: true)
 						themeFileSection
 					}
 					.navigationTitle("Theme")
@@ -121,7 +127,17 @@ struct ContentView: View {
 	/// Saves app-side edits for the keyboard and posts the change.
 	private func savingAppSettings(_ content: some View) -> some View {
 		content
-		.onChange(of: theme) { theme.save(); SharedSettings.postChange() }
+		.onChange(of: theme) { editingLight ? theme.saveLight() : theme.save(); SharedSettings.postChange() }
+		.onChange(of: otherTheme) {
+			guard autoTheme else { return }
+			editingLight ? otherTheme.save() : otherTheme.saveLight(); SharedSettings.postChange()
+		}
+		.onChange(of: editingLight) { swap(&theme, &otherTheme) }
+		.onChange(of: autoTheme) {
+			if !autoTheme && editingLight { editingLight = false }
+			if autoTheme && KeyboardTheme.loadLight() == nil { otherTheme.saveLight() }
+			SharedSettings.autoTheme = autoTheme; SharedSettings.postChange()
+		}
 		.onChange(of: customWords) { SharedSettings.customWords = customWords; SharedSettings.postChange() }
 		.onChange(of: skinTone) { SharedSettings.skinTone = skinTone; SharedSettings.postChange() }
 		.onChange(of: dictionaryLanguage) { SharedSettings.dictionaryLanguage = dictionaryLanguage; SharedSettings.postChange() }
@@ -263,13 +279,39 @@ struct ContentView: View {
 	
 	// MARK: Theme
 	
-	/// Ready-made themes to tap; the one in use has a check.
-	private func presetSection(_ title: String, _ presets: [KeyboardTheme]) -> some View {
-		Section(title) {
+	/// Switching themes by light and dark mode, and which of the two the rows below edit.
+	private var appearanceSection: some View {
+		Section {
+			Toggle("Match light and dark mode", isOn: $autoTheme)
+			if autoTheme {
+				Picker("Editing", selection: $editingLight) {
+					Text("Dark theme").tag(false)
+					Text("Light theme").tag(true)
+				}
+				.pickerStyle(.segmented)
+			}
+		} footer: {
+			if autoTheme {
+				Text("The keyboard uses the dark theme in dark mode (or a field that asks for a dark keyboard) and the light theme otherwise. Tapping a theme below sets the dark or light one by its list. Key size and the tools icon come from the dark theme.")
+			}
+		}
+	}
+	
+	/// The theme in the dark slot (main) or the light slot.
+	private func slot(light: Bool) -> KeyboardTheme {
+		light == editingLight ? theme : otherTheme
+	}
+	
+	/// Ready-made themes to tap; the one in use has a check. Switching by appearance, each list
+	/// fills its own slot; otherwise any of them becomes the theme.
+	private func presetSection(_ title: String, _ presets: [KeyboardTheme], light: Bool) -> some View {
+		let target = autoTheme ? light : editingLight
+		return Section(title) {
 			ForEach(presets, id: \.name) { preset in
-				let applied = ThemePresets.applying(preset, to: theme)
+				let current = slot(light: target)
+				let applied = ThemePresets.applying(preset, to: current)
 				Button {
-					theme = applied
+					if target == editingLight { theme = applied } else { otherTheme = applied }
 				} label: {
 					HStack {
 						HStack(spacing: -6) {
@@ -283,7 +325,7 @@ struct ContentView: View {
 						Text(preset.name ?? "")
 							.foregroundStyle(.primary)
 						Spacer()
-						if applied == theme { Image(systemName: "checkmark") }
+						if applied == current { Image(systemName: "checkmark") }
 					}
 				}
 			}
@@ -337,7 +379,7 @@ struct ContentView: View {
 			colorRow("Labels", \.label, fallback: .primary)
 			colorRow("Glide trail", \.trail, fallback: trailFallback)
 			colorRow("Accent (held key's picked option)", \.accent, fallback: Color(rgba: KeyboardTheme.defaultAccent))
-			toolsIconRow
+			if !editingLight { toolsIconRow }
 			if theme.glass == .flat {
 				colorRow("Letter key borders", \.border, fallback: .white.opacity(0.35))
 				if theme.border != nil { borderWidthRow("Letter border width", \.borderWidth) }
@@ -404,7 +446,9 @@ struct ContentView: View {
 	}
 	
 	private var keySize: Binding<Double> {
-		Binding(get: { theme.keySize ?? 1 }, set: { theme.keySize = $0 })
+		// Key size lives in the main (dark) theme.
+		Binding(get: { slot(light: false).keySize ?? 1 },
+						set: { if editingLight { otherTheme.keySize = $0 } else { theme.keySize = $0 } })
 	}
 	
 	/// Mirrors the keyboard's flat key color.
@@ -608,7 +652,10 @@ struct ContentView: View {
 			learnedError = "Not imported: \(error.localizedDescription)"
 			return
 		}
+		editingLight = false
 		theme = KeyboardTheme.load()
+		otherTheme = KeyboardTheme.loadLight() ?? theme
+		autoTheme = SharedSettings.autoTheme
 		customWords = SharedSettings.customWords
 		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
 		toolsKeySide = SharedSettings.toolsKeySide
