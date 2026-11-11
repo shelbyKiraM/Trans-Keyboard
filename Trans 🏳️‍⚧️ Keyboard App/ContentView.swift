@@ -77,6 +77,8 @@ struct ContentView: View {
 	/// The keyboard button brought the keyboard up and it should come back after a color picker.
 	@State private var previewWanted = false
 	@State private var keyboardUp = false
+	/// Where the tab bar copy above the keyboard is, in window points, so taps there keep the keyboard.
+	@State private var keyboardTabBarFrame = CGRect.null
 	
 	init() {
 		ScriptFile.prepare()
@@ -155,11 +157,41 @@ struct ContentView: View {
 		.tint(theme.trail.map(Color.init(rgba:)) ?? trailFallback)  // switches use the glide color
 		// Taps outside text fields hide the keyboard, except on Theme so you can watch it while
 		// changing colors.
-		.background(KeyboardDismisser(isOn: selectedTab != .theme))
+		.background(KeyboardDismisser(isOn: selectedTab != .theme, keep: keyboardUp ? keyboardTabBarFrame : .null))
+		// The keyboard covers the tab bar, so a copy sits above it.
+		.overlay(alignment: .bottom) {
+			if keyboardUp { keyboardTabBar }
+		}
 		.background(TapMarkers(isOn: debugLogging))  // red dots: taps the app got (debug)
 		.overlay(alignment: .top) {
 			if debugLogging { TapCounter().padding(.top, 4) }
 		}
+	}
+	
+	private var keyboardTabBar: some View {
+		HStack(spacing: 4) {
+			ForEach([(AppTab.keyboard, "Keyboard", "keyboard"), (.theme, "Theme", "paintpalette"),
+							 (.advanced, "Advanced", "gearshape.2")], id: \.0) { tab, name, image in
+				Button { selectedTab = tab } label: {
+					Label(name, systemImage: image)
+						.labelStyle(.iconOnly)
+						.frame(width: 52, height: 40)
+						.foregroundStyle(selectedTab == tab ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+				}
+				.accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
+			}
+			Button(action: toggleKeyboard) {
+				Label("Hide keyboard", systemImage: "keyboard.chevron.compact.down")
+					.labelStyle(.iconOnly)
+					.frame(width: 52, height: 40)
+			}
+		}
+		.buttonStyle(.plain)
+		.font(.title3)
+		.padding(4)
+		.glassEffect(.regular.interactive(), in: .capsule)
+		.padding(.bottom, 8)
+		.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { keyboardTabBarFrame = $0 }
 	}
 	
 	/// The tab bar's keyboard button: hides any keyboard that's up, else shows one.

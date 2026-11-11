@@ -10,11 +10,14 @@ import UIKit
 
 struct KeyboardDismisser: UIViewRepresentable {
 	var isOn: Bool
+	/// An area, in window points, where taps keep the keyboard.
+	var keep = CGRect.null
 
 	func makeUIView(context: Context) -> KeyboardDismisserView { KeyboardDismisserView() }
 
 	func updateUIView(_ view: KeyboardDismisserView, context: Context) {
 		view.isOn = isOn
+		view.keep = keep
 	}
 }
 
@@ -22,6 +25,7 @@ struct KeyboardDismisser: UIViewRepresentable {
 /// buttons, switches and pickers still work on the same tap.
 final class KeyboardDismisserView: UIView, UIGestureRecognizerDelegate {
 	var isOn = true { didSet { tap.isEnabled = isOn } }
+	var keep = CGRect.null
 	private lazy var tap: UITapGestureRecognizer = {
 		let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
 		tap.cancelsTouchesInView = false
@@ -55,6 +59,7 @@ final class KeyboardDismisserView: UIView, UIGestureRecognizerDelegate {
 
 	/// Taps in a text field, or anywhere in a form row holding one, keep the keyboard.
 	func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+		if keep.contains(touch.location(in: window)) { return false }
 		var view = touch.view
 		while let current = view {
 			if Self.isTextInput(current) { return false }
