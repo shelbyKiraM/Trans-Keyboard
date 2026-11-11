@@ -20,6 +20,10 @@ import UniformTypeIdentifiers
 	}
 }
 
+enum AppTab: Hashable {
+	case keyboard, theme, advanced
+}
+
 struct ContentView: View {
 	/// The theme being edited: the main (dark) one, or the light one while `editingLight`.
 	@State private var theme = KeyboardTheme.load()
@@ -64,6 +68,8 @@ struct ContentView: View {
 	@FocusState private var testFieldFocused: Bool
 	@State private var testKeyboardType = UIKeyboardType.default
 	@State private var testReturnKey = TestReturnKey.return
+	@State private var selectedTab = AppTab.keyboard
+	@State private var previewText = ""
 	
 	init() {
 		ScriptFile.prepare()
@@ -76,13 +82,18 @@ struct ContentView: View {
 	}
 	
 	private var tabs: some View {
-		TabView {
-			Tab("Keyboard", systemImage: "keyboard") {
+		TabView(selection: $selectedTab) {
+			Tab("Keyboard", systemImage: "keyboard", value: AppTab.keyboard) {
 				NavigationStack { mainForm.navigationTitle("Trans 🏳️‍⚧️ Keyboard") }
 			}
-			Tab("Theme", systemImage: "paintpalette") {
+			Tab("Theme", systemImage: "paintpalette", value: AppTab.theme) {
 				NavigationStack {
 					Form {
+						Section {
+							TextField("Tap to show the keyboard", text: $previewText)
+						} footer: {
+							Text("The keyboard stays up while you change colors below.")
+						}
 						appearanceSection
 						themeSection
 						presetSection("Dark themes", ThemePresets.dark, light: false)
@@ -92,7 +103,7 @@ struct ContentView: View {
 					.navigationTitle("Theme")
 				}
 			}
-			Tab("Advanced", systemImage: "gearshape.2") {
+			Tab("Advanced", systemImage: "gearshape.2", value: AppTab.advanced) {
 				NavigationStack {
 					Form {
 						NotesSection()
@@ -118,6 +129,9 @@ struct ContentView: View {
 			}
 		}
 		.tint(theme.trail.map(Color.init(rgba:)) ?? trailFallback)  // switches use the glide color
+		// Taps outside text fields hide the keyboard, except on Theme so you can watch it while
+		// changing colors.
+		.background(KeyboardDismisser(isOn: selectedTab != .theme))
 		.background(TapMarkers(isOn: debugLogging))  // red dots: taps the app got (debug)
 		.overlay(alignment: .top) {
 			if debugLogging { TapCounter().padding(.top, 4) }
