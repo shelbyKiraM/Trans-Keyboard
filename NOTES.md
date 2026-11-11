@@ -45,6 +45,7 @@ Container app, `Trans 🏳️‍⚧️ Keyboard App/`:
 
 - `ContentView.swift`: all settings UI, Try it field, key colors, learned-data JSON editor, KeyAim picture.
 - `WordListView.swift`: a learned-data list as an A–Z indexed list.
+- `ThemeFile.swift` (app): the theme as a shareable JSON file; import merges over the defaults.
 - `SyncedNotes.swift`: the Advanced tab's notes field and its file (`NotesFile`).
 - `TapMarkers.swift`: debug tap dots + tap counter.
 
@@ -134,6 +135,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Format script: a file in Files, edited in any editor. Default: the app's Documents/format.js (On My iPhone › Trans 🏳️‍⚧️ Keyboard; `UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace`), created from the bundled script. The app can pick another file (iCloud). `ScriptFile` (app) keeps a bookmark in `formatScriptBookmark`; the keyboard's `FormatScript.readFile` tries it, else uses `formatScript`, the copy the app saves whenever it becomes active. Debug log says which ("format script: file" or "saved copy"). Scripts can call `expandURL(url)` (`ScriptRunner.expandURL`): a blocking request (5 s timeout) that returns the URL after redirects, or the target of an interstitial page (lnkd.in external link, meta refresh); the link itself on failure. The bundled script expands lnkd.in, t.co, bit.ly, tinyurl.com, buff.ly and ow.ly links.
 - Notes (Advanced tab, `SyncedNotes.swift`): a free-text field saved to a file, Documents/notes.md by default. "Move to iCloud Drive…" (`fileMover`) moves it and keeps a bookmark in the app's own defaults; another device picks that same file, so both edit one synced file. Saved a second after typing stops, on focus loss and on leaving the app; reloaded when the app comes back. iCloud key-value storage was the first idea, but the personal team can't sign the iCloud capability.
 - Backup (`SettingsBackup`): Share exports `Trans Keyboard.json` with `settings` (`AppSettings`: theme, toggles, skin tone, dictionary), the learned-data parts, and `transformScript: ()=>{ … }` (script as code, so the file is JavaScript, read with JavaScriptCore). Import button, or pasting a backup into any learned-data field, restores everything.
+- Theme tab: key colors, key style, borders, trail, accent, tools icon, and a theme file (Share / Import, `ThemeFile`). `KeyboardTheme.RGBA` encodes as a hex code ("#1e1e2e", "#1e1e2e88" with alpha; `RGBA(hex:)` also takes #rgb/#rgba) and still decodes the old {red, green, blue, alpha} objects, so saved themes and backups load.
 - App tabs: Keyboard (setup, try it, custom words, key colors (letter, special, tool kinds via `KeyboardTheme.KeyKind`; tool falls back to letter; per-border width sliders), typing, emoji, Dictionary picker last) and Advanced (learned data, format script, debug logging, credits).
 - KeyAim picture: Canvas with gray key outlines and accent-colored learned targets.
 

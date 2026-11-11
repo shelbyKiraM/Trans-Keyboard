@@ -173,11 +173,57 @@ nonisolated enum SharedSettings {
 }
 
 nonisolated struct KeyboardTheme: Codable, Equatable {
+	/// Saved as a hex code: "#1e1e2e" (opaque) or "#1e1e2e88" (with alpha). Older themes saved
+	/// {red, green, blue, alpha} objects, which still load.
 	struct RGBA: Codable, Equatable {
 		var red: Double
 		var green: Double
 		var blue: Double
 		var alpha: Double
+		
+		init(red: Double, green: Double, blue: Double, alpha: Double) {
+			self.red = red; self.green = green; self.blue = blue; self.alpha = alpha
+		}
+		
+		/// "#rgb", "#rgba", "#rrggbb" or "#rrggbbaa" (the "#" optional).
+		init?(hex: String) {
+			var digits = hex.trimmingCharacters(in: .whitespaces)
+			if digits.hasPrefix("#") { digits.removeFirst() }
+			if digits.count == 3 || digits.count == 4 { digits = String(digits.flatMap { [$0, $0] }) }
+			guard digits.count == 6 || digits.count == 8, let value = UInt64(digits, radix: 16) else { return nil }
+			let channels = digits.count == 8 ? value : value << 8 | 0xFF
+			func channel(_ shift: UInt64) -> Double { Double((channels >> shift) & 0xFF) / 255 }
+			self.init(red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0))
+		}
+		
+		var hex: String {
+			func byte(_ value: Double) -> String {
+				let byte = Int((min(max(value, 0), 1) * 255).rounded())
+				return (byte < 16 ? "0" : "") + String(byte, radix: 16)
+			}
+			return "#" + byte(red) + byte(green) + byte(blue) + (alpha >= 1 ? "" : byte(alpha))
+		}
+		
+		private enum CodingKeys: String, CodingKey { case red, green, blue, alpha }
+		
+		init(from decoder: Decoder) throws {
+			if let text = try? decoder.singleValueContainer().decode(String.self) {
+				guard let color = RGBA(hex: text) else {
+					throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+																									debugDescription: "Not a hex color: \(text)"))
+				}
+				self = color
+				return
+			}
+			let container = try decoder.container(keyedBy: CodingKeys.self)
+			self.init(red: try container.decode(Double.self, forKey: .red), green: try container.decode(Double.self, forKey: .green),
+								blue: try container.decode(Double.self, forKey: .blue), alpha: try container.decode(Double.self, forKey: .alpha))
+		}
+		
+		func encode(to encoder: Encoder) throws {
+			var container = encoder.singleValueContainer()
+			try container.encode(hex)
+		}
 	}
 	
 	enum GlassStyle: String, Codable, CaseIterable {

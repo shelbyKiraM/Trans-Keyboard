@@ -37,6 +37,8 @@ struct ContentView: View {
 	@State private var script = ScriptFile.sync()
 	@State private var pickingScript = false
 	@State private var importingBackup = false
+	@State private var importingTheme = false
+	@State private var themeImportError: String?
 	@Environment(\.scenePhase) private var scenePhase
 	@State private var scriptInput = "https://youtu.be/JlpuVHdZyqI?t=4&si=BIrd7elSNHkBoqTY"
 	@State private var testText = ""
@@ -72,6 +74,15 @@ struct ContentView: View {
 		TabView {
 			Tab("Keyboard", systemImage: "keyboard") {
 				NavigationStack { mainForm.navigationTitle("Trans 🏳️‍⚧️ Keyboard") }
+			}
+			Tab("Theme", systemImage: "paintpalette") {
+				NavigationStack {
+					Form {
+						themeSection
+						themeFileSection
+					}
+					.navigationTitle("Theme")
+				}
 			}
 			Tab("Advanced", systemImage: "gearshape.2") {
 				NavigationStack {
@@ -150,7 +161,6 @@ struct ContentView: View {
 			if !keyboardHasFullAccess { setupSection }
 			tryItSection
 			wordsSection
-			themeSection
 			Section("Typing") {
 				VStack(alignment: .leading) {
 					Text("Key size: \(Int(keySize.wrappedValue * 100))%")
@@ -250,6 +260,37 @@ struct ContentView: View {
 	}
 	
 	// MARK: Theme
+	
+	/// The theme as a JSON file with hex colors: share it, or import one.
+	private var themeFileSection: some View {
+		Section {
+			HStack {
+				ShareLink(item: ThemeFile(theme: theme), preview: SharePreview(ThemeFile.name)) {
+					Label("Share", systemImage: "square.and.arrow.up")
+				}
+				Spacer()
+				Button("Import") { importingTheme = true }
+			}
+			.buttonStyle(.borderless)
+			.fileImporter(isPresented: $importingTheme, allowedContentTypes: [.json, .plainText]) { result in
+				guard case .success(let url) = result else { return }
+				let scoped = url.startAccessingSecurityScopedResource()
+				defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+				guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+				switch ThemeFile.theme(from: text) {
+				case .success(let imported): theme = imported; themeImportError = nil
+				case .failure(let error): themeImportError = error.localizedDescription
+				}
+			}
+			if let themeImportError {
+				Text(themeImportError).font(.footnote).foregroundStyle(.red)
+			}
+		} header: {
+			Text("Theme file")
+		} footer: {
+			Text("A JSON file of the settings above. Colors are hex codes: \"#1e1e2e\" is opaque, \"#1e1e2e88\" adds alpha (00 clear to ff opaque). Fields left out of an imported file take their defaults. Keys: letterKey, specialKey, toolKey, label, trail, accent, border, specialBorder, toolBorder (colors); glass (regular, clear, flat); borderWidth, specialBorderWidth, toolBorderWidth, trailWidth, keySize (numbers); toolsIcon (text).")
+		}
+	}
 	
 	private var themeSection: some View {
 		Section("Key colors") {
