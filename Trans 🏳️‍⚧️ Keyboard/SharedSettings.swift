@@ -110,6 +110,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "recentEmoji") }
 	}
 	
+	/// The symbols page's recents, most recent first.
+	static var recentSymbols: [String] {
+		get { defaults?.stringArray(forKey: "recentSymbols") ?? [] }
+		set { defaults?.set(newValue, forKey: "recentSymbols") }
+	}
+	
 	/// Skin tone for suggested people and hand emoji: 0 none (yellow), 1 lightest … 5 darkest.
 	static var skinTone: Int {
 		get { defaults?.integer(forKey: "skinTone") ?? 0 }

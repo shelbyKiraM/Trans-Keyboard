@@ -4,6 +4,7 @@
 //
 //  The keyboard's own emoji page, since keyboards can't open the Emoji keyboard:
 //  a sideways-scrolling grid with recents, and category buttons along the bottom row.
+//  The same page shows symbols (Greek, gender and planets, arrows, lines and boxes…) as text.
 //
 
 import UIKit
@@ -61,11 +62,12 @@ enum EmojiCatalog {
 	
 	/// Emoji for a search: the suggestion words' emoji for the whole query first, then every
 	/// emoji whose name has a word starting with each query word ("sh wo" finds 🤷‍♀️).
-	static func search(_ query: String, tone: Int) -> [String] {
+	/// `in` searches other categories (the symbols) by name only.
+	static func search(_ query: String, tone: Int, in searched: [Category]? = nil) -> [String] {
 		let words = query.lowercased().split(whereSeparator: \.isWhitespace)
 		guard !words.isEmpty else { return [] }
-		var results = EmojiWords.emoji(for: query.trimmingCharacters(in: .whitespaces), tone: tone)
-		for category in categories {
+		var results = searched == nil ? EmojiWords.emoji(for: query.trimmingCharacters(in: .whitespaces), tone: tone) : []
+		for category in searched ?? categories {
 			for emoji in category.emoji {
 				let nameWords = emoji.name.split { !$0.isLetter && !$0.isNumber }
 				guard words.allSatisfy({ word in nameWords.contains { $0.hasPrefix(word) } }) else { continue }
@@ -77,6 +79,42 @@ enum EmojiCatalog {
 	}
 }
 
+/// Symbols for the symbols page: Unicode blocks, named by Unicode for search. Ones that also
+/// have an emoji form get U+FE0E so they show as text (⚧︎ ♀︎ ♂︎, not ⚧️).
+enum SymbolCatalog {
+	private static let blocks: [(name: String, symbol: String, ranges: [ClosedRange<UInt32>])] = [
+		("Gender & Planets", "moon.stars", [0x2640...0x2642, 0x26A2...0x26A9, 0x2609...0x2609, 0x263D...0x263F,
+																				0x2643...0x2647, 0x2648...0x2653, 0x26B3...0x26BC, 0x2BD3...0x2BDA]),
+		("Greek", "function", [0x0391...0x03A9, 0x03B1...0x03C9, 0x03D0...0x03D6, 0x03DA...0x03E1, 0x03F0...0x03F6]),
+		("Arrows", "arrow.right", [0x2190...0x21FF, 0x27F0...0x27FF, 0x2900...0x297F, 0x2B00...0x2B11]),
+		("Lines & Boxes", "square.grid.3x3", [0x2500...0x257F, 0x2580...0x259F]),
+		("Shapes", "triangle", [0x25A0...0x25FF, 0x2B12...0x2B2F]),
+		("Math", "plus.forwardslash.minus", [0x2200...0x22FF, 0x00B1...0x00B1, 0x00D7...0x00D7, 0x00F7...0x00F7]),
+		("Punctuation", "textformat", [0x2010...0x205E, 0x00A1...0x00BF]),
+		("Super & Subscripts", "textformat.superscript", [0x2070...0x209C, 0x00B2...0x00B3, 0x00B9...0x00B9]),
+		("Currency", "dollarsign", [0x20A0...0x20C0]),
+		("Letterlike", "textformat.alt", [0x2100...0x214F, 0x2150...0x218B]),
+		("Technical", "command", [0x2300...0x23FF]),
+		("Misc Symbols", "star", [0x2600...0x26FF]),
+		("Dingbats", "scissors", [0x2700...0x27BF]),
+		("Braille", "circle.grid.3x3", [0x2800...0x28FF]),
+	]
+
+	static let categories: [EmojiCatalog.Category] = blocks.map { block in
+		var seen: Set<UInt32> = []
+		var symbols: [EmojiCatalog.Emoji] = []
+		for range in block.ranges {
+			for value in range where seen.insert(value).inserted {
+				guard let scalar = Unicode.Scalar(value), let name = scalar.properties.name,
+							scalar.properties.generalCategory != .unassigned, !scalar.properties.isWhitespace else { continue }
+				let text = String(Character(scalar)) + (scalar.properties.isEmoji ? "\u{FE0E}" : "")
+				symbols.append(EmojiCatalog.Emoji(text: text, tonable: false, name: name.lowercased()))
+			}
+		}
+		return EmojiCatalog.Category(name: block.name, symbol: block.symbol, emoji: symbols)
+	}
+}
+
 final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
 	/// Called with the emoji to type, already in the chosen skin tone.
 	var onPick: ((String) -> Void)?
@@ -84,6 +122,12 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 	/// Most recent first. Shown as the first section, behind the clock button.
 	var recents: [String] = [] { didSet { if recents != oldValue { grid.reloadSections([0]) } } }
 	var labelColor: UIColor = .label { didSet { updateCategoryButtons() } }
+	/// What the page shows: the emoji, or the symbols. Recents belong to each.
+	var categories = EmojiCatalog.categories {
+		didSet { makeCategoryButtons(); grid.reloadData() }
+	}
+	/// The strip's last button: emoji page ↔ symbols page.
+	var onSwitch: (() -> Void)?
 	/// The grid's frame, and the category buttons' strip (between ABC and ⌫), in this view.
 	var gridFrame: CGRect = .zero { didSet { setNeedsLayout() } }
 	var categoryFrame: CGRect = .zero { didSet { setNeedsLayout() } }
@@ -117,14 +161,25 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 		addSubview(separator)
 		categoryBar.distribution = .fillEqually
 		categoryBar.backgroundColor = UIColor.black.withAlphaComponent(0.01)
-		let symbols = ["clock"] + EmojiCatalog.categories.map(\.symbol)
+		addSubview(categoryBar)
+		makeCategoryButtons()
+	}
+	
+	private func makeCategoryButtons() {
+		categoryBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		// The symbols' many blocks are named in the bar instead: the strip keeps recents only.
+		let symbolsShown = categories.first?.name != EmojiCatalog.categories.first?.name
+		let symbols = ["clock"] + (symbolsShown ? [] : categories.map(\.symbol))
 		for (section, symbol) in symbols.enumerated() {
 			let button = UIButton(type: .system)
 			button.setImage(UIImage(systemName: symbol), for: .normal)
 			button.addAction(UIAction { [weak self] _ in self?.scroll(to: section) }, for: .touchUpInside)
 			categoryBar.addArrangedSubview(button)
 		}
-		addSubview(categoryBar)
+		let switchButton = UIButton(type: .system)
+		switchButton.setImage(UIImage(systemName: symbolsShown ? "face.smiling" : "x.squareroot"), for: .normal)
+		switchButton.addAction(UIAction { [weak self] _ in self?.onSwitch?() }, for: .touchUpInside)
+		categoryBar.addArrangedSubview(switchButton)
 		updateCategoryButtons()
 	}
 
@@ -150,6 +205,9 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 		scroll(to: recents.isEmpty ? 1 : 0, animated: false)
 	}
 
+	/// Scrolls to a category (0 is the first after recents).
+	func scroll(toCategory index: Int) { scroll(to: index + 1) }
+	
 	private func scroll(to section: Int, animated: Bool = true) {
 		currentSection = section
 		updateCategoryButtons()
@@ -163,21 +221,22 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 
 	private func updateCategoryButtons() {
 		for (section, view) in categoryBar.arrangedSubviews.enumerated() {
-			view.tintColor = labelColor.withAlphaComponent(section == currentSection ? 1 : 0.45)
+			let isSwitch = section == categoryBar.arrangedSubviews.count - 1
+			view.tintColor = labelColor.withAlphaComponent(section == currentSection || isSwitch ? 1 : 0.45)
 		}
 	}
 
 	private func emoji(at indexPath: IndexPath) -> String {
 		if indexPath.section == 0 { return recents[indexPath.item] }
-		return EmojiCatalog.categories[indexPath.section - 1].emoji[indexPath.item].toned(skinTone)
+		return categories[indexPath.section - 1].emoji[indexPath.item].toned(skinTone)
 	}
 
 	// MARK: Grid
 
-	func numberOfSections(in collectionView: UICollectionView) -> Int { EmojiCatalog.categories.count + 1 }
+	func numberOfSections(in collectionView: UICollectionView) -> Int { categories.count + 1 }
 
 	func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-		section == 0 ? recents.count : EmojiCatalog.categories[section - 1].emoji.count
+		section == 0 ? recents.count : categories[section - 1].emoji.count
 	}
 
 	func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {

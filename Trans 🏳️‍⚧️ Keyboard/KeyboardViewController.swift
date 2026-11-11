@@ -202,6 +202,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// Above the touch surface, which it lets through outside its grid and category strip.
 		emojiPage.isHidden = true
 		emojiPage.onPick = { [weak self] emoji in self?.typeEmoji(emoji) }
+		emojiPage.onSwitch = { [weak self] in self?.showSymbols(!(self?.showsSymbols ?? false)) }
 		glassContainer.contentView.addSubview(emojiPage)
 		alternatesView.isHidden = true
 		glideTrail.frame = view.bounds
@@ -294,6 +295,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		super.viewWillAppear(animated)
 		emojiSearch = nil
 		textStyle = .regular
+		if showsSymbols { showSymbols(false) }
 		wordBars = []  // a new field
 		if hasFullAccess && !SharedSettings.keyboardHasFullAccess {
 			SharedSettings.keyboardHasFullAccess = true
@@ -600,7 +602,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let showsEmoji = layer == .emoji
 		if showsEmoji && emojiPage.isHidden {
 			emojiPage.skinTone = skinTone
-			emojiPage.recents = SharedSettings.recentEmoji
+			emojiPage.recents = showsSymbols ? SharedSettings.recentSymbols : SharedSettings.recentEmoji
 			emojiPage.showStart()
 		}
 		emojiPage.isHidden = !showsEmoji
@@ -615,9 +617,25 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		history.insert(emoji)
 		lastPick = nil
 		pendingCorrection = nil
-		let recents = Array(([emoji] + SharedSettings.recentEmoji.filter { $0 != emoji }).prefix(40))
-		if hasFullAccess { SharedSettings.recentEmoji = recents }
+		if showsSymbols {
+			let recents = Array(([emoji] + SharedSettings.recentSymbols.filter { $0 != emoji }).prefix(40))
+			if hasFullAccess { SharedSettings.recentSymbols = recents }
+		} else {
+			let recents = Array(([emoji] + SharedSettings.recentEmoji.filter { $0 != emoji }).prefix(40))
+			if hasFullAccess { SharedSettings.recentEmoji = recents }
+		}
 		showPredictions()
+	}
+	
+	/// The emoji page shows symbols instead of emoji (or back), with their own recents and bar.
+	private var showsSymbols = false
+	
+	private func showSymbols(_ symbols: Bool) {
+		showsSymbols = symbols
+		emojiPage.categories = symbols ? SymbolCatalog.categories : EmojiCatalog.categories
+		emojiPage.recents = symbols ? SharedSettings.recentSymbols : SharedSettings.recentEmoji
+		emojiPage.showStart()
+		if layer == .emoji && emojiSearch == nil { showSuggestions([]) }
 	}
 	
 	private func applyAppearance() {
@@ -2180,9 +2198,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	// MARK: Emoji search
 	
-	/// The emoji page's bar: a field that starts a search.
+	/// The emoji page's bar: a field that starts a search. On the symbols page, a search
+	/// button and the categories by name, sliding, to jump to.
 	private func showEmojiSearchField() {
 		shownSuggestions = []
+		if showsSymbols { return showSymbolsBar() }
 		var configuration = UIButton.Configuration.plain()
 		configuration.title = "Search Emoji"
 		configuration.image = UIImage(systemName: "magnifyingglass")
@@ -2194,10 +2214,39 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		suggestionBar.addArrangedSubview(button)
 	}
 	
+	private func showSymbolsBar() {
+		let color = barTextColor
+		var searchConfiguration = UIButton.Configuration.plain()
+		searchConfiguration.image = UIImage(systemName: "magnifyingglass")
+		searchConfiguration.baseForegroundColor = color.withAlphaComponent(0.7)
+		searchConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+		let search = UIButton(configuration: searchConfiguration)
+		search.addAction(UIAction { [weak self] _ in self?.startEmojiSearch() }, for: .touchUpInside)
+		let names = SymbolCatalog.categories.enumerated().map { index, category in
+			var configuration = UIButton.Configuration.plain()
+			configuration.title = category.name
+			configuration.baseForegroundColor = color
+			configuration.titleLineBreakMode = .byTruncatingTail
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 8, trailing: 2)
+			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+				var attributes = attributes
+				attributes.font = .systemFont(ofSize: 14)
+				return attributes
+			}
+			let button = UIButton(configuration: configuration)
+			button.addAction(UIAction { [weak self] _ in self?.emojiPage.scroll(toCategory: index) }, for: .touchUpInside)
+			return button
+		}
+		let row = UIStackView(arrangedSubviews: [search, EmojiResultsRow(buttons: names, itemWidth: 128)])
+		row.spacing = 4
+		search.widthAnchor.constraint(equalToConstant: 40).isActive = true
+		suggestionBar.addArrangedSubview(row)
+	}
+	
 	/// While searching: ✕, the search text, and the first results to tap.
 	private func showEmojiSearch(_ query: String) {
 		let color = barTextColor
-		let results = EmojiCatalog.search(query, tone: skinTone)
+		let results = EmojiCatalog.search(query, tone: skinTone, in: showsSymbols ? SymbolCatalog.categories : nil)
 		shownSuggestions = results
 		func button(_ configure: (inout UIButton.Configuration) -> Void, action: @escaping () -> Void) -> UIButton {
 			var configuration = UIButton.Configuration.plain()
@@ -2211,7 +2260,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let close = button({ $0.image = UIImage(systemName: "xmark.circle.fill") }) { [weak self] in self?.endEmojiSearch() }
 		close.tintColor = color.withAlphaComponent(0.5)
 		let field = button({ configuration in
-			configuration.title = query.isEmpty ? "Search Emoji" : query
+			configuration.title = query.isEmpty ? (self.showsSymbols ? "Search Symbols" : "Search Emoji") : query
 			configuration.titleLineBreakMode = .byTruncatingHead
 			configuration.baseForegroundColor = query.isEmpty ? color.withAlphaComponent(0.5) : color
 		}) {}
