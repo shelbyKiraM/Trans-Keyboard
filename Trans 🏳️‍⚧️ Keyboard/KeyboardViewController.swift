@@ -97,6 +97,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var pendingCorrection: (typed: String, fix: String)?
 	/// True while the bar shows next-word predictions rather than corrections or glide options.
 	private var barShowsPredictions = false
+	/// Shows the bar again as last asked, so a shift change restyles it ("the a it" → "THE A IT").
+	private var redrawBar: (() -> Void)?
 	/// What the bar offered for recent glided, picked or autocorrected words, most recent last.
 	/// Backspacing (or moving the caret) to the end of one shows its bar again. A new line or
 	/// field clears it.
@@ -1210,6 +1212,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 			lastShiftTap = now
 			refreshLabels()
+			redrawBar?()
 			return
 		case .layer(let target):
 			switchLayer(target)
@@ -1725,6 +1728,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// The previous word's emoji stay up after its space; none once one follows the word.
 		showSuggestions(words, emoji: before.last?.isLetter == true ? emoji(for: previous) : [])
 		barShowsPredictions = true
+		redrawBar = { [weak self] in self?.showPredictions(after: word) }
 	}
 	
 	private func buildDecoder(extraWords: [String]) {
@@ -2002,6 +2006,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func showSuggestions(_ words: [String], selected: String? = nil, emoji: [String] = []) {
 		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
 		barShowsPredictions = false
+		redrawBar = { [weak self] in self?.showSuggestions(words, selected: selected, emoji: emoji) }
 		// The emoji page has a search field instead of suggestions; searching shows results.
 		if layer == .emoji { return showEmojiSearchField() }
 		if let emojiSearch { return showEmojiSearch(emojiSearch) }
