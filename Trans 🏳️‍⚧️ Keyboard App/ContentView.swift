@@ -444,7 +444,9 @@ struct ContentView: View {
 				defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 				guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
 				switch ThemeFile.theme(from: text) {
-				case .success(let imported): theme = imported; themeImportError = nil
+				case .success(var imported):
+					imported.toolsIcon = theme.toolsIcon  // the icon isn't part of a theme file
+					theme = imported; themeImportError = nil
 				case .failure(let error): themeImportError = error.localizedDescription
 				}
 			}
@@ -454,7 +456,7 @@ struct ContentView: View {
 		} header: {
 			Text("Theme file")
 		} footer: {
-			Text("A JSON file of the settings above, with its name. Colors are hex codes: \"#1e1e2e\" is opaque, \"#1e1e2e88\" adds alpha (00 clear to ff opaque). Fields left out of an imported file take their defaults. Keys: letterKey, specialKey, toolKey, label, trail, accent, border, specialBorder, toolBorder (colors); glass (regular, clear, flat); borderWidth, specialBorderWidth, toolBorderWidth, trailWidth, keySize (numbers); toolsIcon, name (text).")
+			Text("A JSON file of the settings above, with its name. Colors are hex codes: \"#1e1e2e\" is opaque, \"#1e1e2e88\" adds alpha (00 clear to ff opaque). Fields left out of an imported file take their defaults. Keys: letterKey, specialKey, toolKey, label, trail, accent, border, specialBorder, toolBorder (colors); glass (regular, clear, flat); borderWidth, specialBorderWidth, toolBorderWidth, trailWidth, keySize (numbers); name (text).")
 		}
 	}
 	
@@ -500,7 +502,8 @@ struct ContentView: View {
 		}
 	}
 	
-	private enum ToolsIcon: Hashable { case trans, sliders, text }
+	private enum ToolsIcon: Hashable { case trans, flag, sliders, text }
+	private static let transFlag = "\u{1F3F3}\u{FE0F}\u{200D}\u{26A7}\u{FE0F}"
 	
 	/// The tools button's icon: ⚧︎, the sliders symbol, or a character of the user's own.
 	@ViewBuilder private var toolsIconRow: some View {
@@ -508,18 +511,21 @@ struct ContentView: View {
 		let choice = Binding<ToolsIcon> {
 			switch icon.wrappedValue ?? KeyboardTheme.defaultToolsIcon {
 			case KeyboardTheme.defaultToolsIcon: .trans
+			case Self.transFlag: .flag
 			case KeyboardTheme.slidersToolsIcon: .sliders
 			default: .text
 			}
 		} set: { choice in
 			switch choice {
 			case .trans: icon.wrappedValue = nil
+			case .flag: icon.wrappedValue = Self.transFlag
 			case .sliders: icon.wrappedValue = KeyboardTheme.slidersToolsIcon
 			case .text: icon.wrappedValue = "★"
 			}
 		}
 		Picker("Tools button", selection: choice) {
 			Text(KeyboardTheme.defaultToolsIcon).tag(ToolsIcon.trans)
+			Text(Self.transFlag).tag(ToolsIcon.flag)
 			Image(systemName: KeyboardTheme.slidersToolsIcon).tag(ToolsIcon.sliders)
 			Text("Text").tag(ToolsIcon.text)
 		}

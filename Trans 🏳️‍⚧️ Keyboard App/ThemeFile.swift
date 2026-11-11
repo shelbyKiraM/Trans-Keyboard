@@ -19,7 +19,10 @@ struct ThemeFile: Transferable {
 		return (name.isEmpty ? "Trans Keyboard Theme" : name) + ".json"
 	}
 
+	/// The file's text. The tools icon stays out: it's the keyboard's, not the theme's.
 	static func text(_ theme: KeyboardTheme) -> String {
+		var theme = theme
+		theme.toolsIcon = nil
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
 		return (try? encoder.encode(theme)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
