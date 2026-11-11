@@ -102,8 +102,8 @@ struct ContentView: View {
 					Form {
 						appearanceSection
 						themeSection
-						presetSection("Dark themes", ThemePresets.dark, light: false)
-						presetSection("Light themes", ThemePresets.light, light: true)
+						presetSection("Dark themes", ThemePresets.dark)
+						presetSection("Light themes", ThemePresets.light)
 						themeFileSection
 					}
 					.navigationTitle("Theme")
@@ -386,7 +386,7 @@ struct ContentView: View {
 			}
 		} footer: {
 			if autoTheme {
-				Text("The keyboard uses the dark theme in dark mode (or a field that asks for a dark keyboard) and the light theme otherwise. Tapping a theme below sets the dark or light one by its list. Key size and the tools icon come from the dark theme.")
+				Text("The keyboard uses the dark theme in dark mode (or a field that asks for a dark keyboard) and the light theme otherwise. Tapping a theme in either list sets the one you're editing. Key size and the tools icon come from the dark theme.")
 			}
 		}
 	}
@@ -398,14 +398,13 @@ struct ContentView: View {
 	
 	/// Ready-made themes to tap; the one in use has a check. Switching by appearance, each list
 	/// fills its own slot; otherwise any of them becomes the theme.
-	private func presetSection(_ title: String, _ presets: [KeyboardTheme], light: Bool) -> some View {
-		let target = autoTheme ? light : editingLight
-		return Section(title) {
+	/// Either list sets the slot being edited, so a light theme can be the dark-mode one too.
+	private func presetSection(_ title: String, _ presets: [KeyboardTheme]) -> some View {
+		Section(title) {
 			ForEach(presets, id: \.name) { preset in
-				let current = slot(light: target)
-				let applied = ThemePresets.applying(preset, to: current)
+				let applied = ThemePresets.applying(preset, to: theme)
 				Button {
-					if target == editingLight { theme = applied } else { otherTheme = applied }
+					theme = applied
 				} label: {
 					HStack {
 						HStack(spacing: -6) {
@@ -419,7 +418,7 @@ struct ContentView: View {
 						Text(preset.name ?? "")
 							.foregroundStyle(.primary)
 						Spacer()
-						if applied == current { Image(systemName: "checkmark") }
+						if applied == theme { Image(systemName: "checkmark") }
 					}
 				}
 			}
