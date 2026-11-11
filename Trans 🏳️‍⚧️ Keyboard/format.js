@@ -19,8 +19,10 @@ function format(t) {
 	if (!/https?:\/\//.test(t) || t.split(/\r\n|\r|\n/).length > 2) return t.replace(/ +/g, ' ');
 
 	// Short links → where they lead (the keyboard has expandURL; it needs Full Access).
+	// TikTok links without an @ (tiktok.com/t/…, vm.tiktok.com/…) lead to the @…/video/… page.
 	if (typeof expandURL == 'function')
-		t = t.replace(/https?:\/\/(lnkd\.in|t\.co|bit\.ly|tinyurl\.com|buff\.ly|ow\.ly)\/\S+/gi, expandURL);
+		t = t.replace(/https?:\/\/(lnkd\.in|t\.co|bit\.ly|tinyurl\.com|buff\.ly|ow\.ly)\/\S+/gi, expandURL)
+		.replace(/https?:\/\/(?:www\.|vm\.|vt\.|m\.)?tiktok\.com\/(?!@)\S+/gi, expandURL);
 
 	t = t
 	// Strip tracking params
