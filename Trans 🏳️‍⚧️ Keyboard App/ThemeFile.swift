@@ -77,6 +77,9 @@ enum ThemePresets {
 	]
 
 	static let light: [KeyboardTheme] = [
+		preset("shelbyKiraM Light", letter: "#6b48b3", special: "#6b48b3ad", tool: "#141526", label: "#cdd6f4",
+					 trail: "#9370db", accent: "#9370db", border: "#11111e", specialBorder: "#6644ff",
+					 borderWidth: 1.5, specialBorderWidth: 1.5, trailWidth: 9),
 		preset("Catppuccin Latte", letter: "#eff1f5", special: "#ccd0da", tool: "#dce0e8", label: "#4c4f69",
 					 trail: "#8839ef", accent: "#8839ef", border: "#bcc0cc", specialBorder: "#acb0be"),
 		preset("Dracula Pro Alucard", letter: "#f5f5f5", special: "#cfcfde", tool: "#ffffff", label: "#1f1f1f",
@@ -87,7 +90,8 @@ enum ThemePresets {
 
 	private static func preset(_ name: String, letter: String, special: String, tool: String, label: String,
 														 trail: String, accent: String, border: String, specialBorder: String,
-														 specialBorderWidth: Double? = nil, trailWidth: Double? = nil) -> KeyboardTheme {
+														 borderWidth: Double? = nil, specialBorderWidth: Double? = nil,
+															 trailWidth: Double? = nil) -> KeyboardTheme {
 		var theme = KeyboardTheme()
 		theme.name = name
 		theme.glass = .flat
@@ -99,6 +103,7 @@ enum ThemePresets {
 		theme.accent = .init(hex: accent)
 		theme.border = .init(hex: border)
 		theme.specialBorder = .init(hex: specialBorder)
+		theme.borderWidth = borderWidth
 		theme.specialBorderWidth = specialBorderWidth
 		theme.trailWidth = trailWidth
 		return theme
