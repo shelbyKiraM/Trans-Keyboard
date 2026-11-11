@@ -42,6 +42,13 @@ final class KeyboardDismisserView: UIView, UIGestureRecognizerDelegate {
 		window?.addGestureRecognizer(tap)
 	}
 
+	/// Whether the app's window shows something presented over it, like a color picker.
+	static var isPresenting: Bool {
+		UIApplication.shared.connectedScenes.lazy
+			.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController }
+			.first != nil
+	}
+
 	@objc private func tapped() {
 		window?.endEditing(true)
 	}

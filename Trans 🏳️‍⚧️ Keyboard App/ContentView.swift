@@ -22,6 +22,8 @@ import UniformTypeIdentifiers
 
 enum AppTab: Hashable {
 	case keyboard, theme, advanced
+	/// Not a page: the tab bar's button that shows or hides the keyboard.
+	case showKeyboard
 }
 
 struct ContentView: View {
@@ -69,7 +71,12 @@ struct ContentView: View {
 	@State private var testKeyboardType = UIKeyboardType.default
 	@State private var testReturnKey = TestReturnKey.return
 	@State private var selectedTab = AppTab.keyboard
+	/// Text typed into the hidden field the tab bar's keyboard button focuses.
 	@State private var previewText = ""
+	@FocusState private var previewFocused: Bool
+	/// The keyboard button brought the keyboard up and it should come back after a color picker.
+	@State private var previewWanted = false
+	@State private var keyboardUp = false
 	
 	init() {
 		ScriptFile.prepare()
@@ -82,18 +89,15 @@ struct ContentView: View {
 	}
 	
 	private var tabs: some View {
-		TabView(selection: $selectedTab) {
+		TabView(selection: Binding { selectedTab } set: { tab in
+			if tab == .showKeyboard { toggleKeyboard() } else { selectedTab = tab }
+		}) {
 			Tab("Keyboard", systemImage: "keyboard", value: AppTab.keyboard) {
 				NavigationStack { mainForm.navigationTitle("Trans 🏳️‍⚧️ Keyboard") }
 			}
 			Tab("Theme", systemImage: "paintpalette", value: AppTab.theme) {
 				NavigationStack {
 					Form {
-						Section {
-							TextField("Tap to show the keyboard", text: $previewText)
-						} footer: {
-							Text("The keyboard stays up while you change colors below.")
-						}
 						appearanceSection
 						themeSection
 						presetSection("Dark themes", ThemePresets.dark, light: false)
@@ -127,6 +131,26 @@ struct ContentView: View {
 					.navigationTitle("Advanced")
 				}
 			}
+			Tab(keyboardUp ? "Hide keyboard" : "Show keyboard",
+					systemImage: keyboardUp ? "keyboard.chevron.compact.down" : "keyboard",
+					value: AppTab.showKeyboard, role: .search) {
+				Color.clear
+			}
+		}
+		.background {
+			TextField("", text: $previewText)
+				.focused($previewFocused)
+				.frame(width: 1, height: 1)
+				.opacity(0.01)
+				.allowsHitTesting(false)
+				.accessibilityHidden(true)
+		}
+		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+		.onChange(of: previewFocused) {
+			if previewFocused { return }
+			previewText = ""
+			if previewWanted { Task { await restoreAfterPicker() } }
 		}
 		.tint(theme.trail.map(Color.init(rgba:)) ?? trailFallback)  // switches use the glide color
 		// Taps outside text fields hide the keyboard, except on Theme so you can watch it while
@@ -136,6 +160,30 @@ struct ContentView: View {
 		.overlay(alignment: .top) {
 			if debugLogging { TapCounter().padding(.top, 4) }
 		}
+	}
+	
+	/// The tab bar's keyboard button: hides any keyboard that's up, else shows one.
+	private func toggleKeyboard() {
+		if keyboardUp {
+			previewWanted = false
+			UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+		} else {
+			previewWanted = true
+			previewFocused = true
+		}
+	}
+	
+	/// A color picker takes the keyboard away when it opens. Brings it back once the picker
+	/// closes; any other way of losing focus ends the preview.
+	private func restoreAfterPicker() async {
+		for _ in 0..<10 where !KeyboardDismisserView.isPresenting {
+			try? await Task.sleep(for: .milliseconds(50))
+		}
+		guard KeyboardDismisserView.isPresenting else { previewWanted = false; return }
+		while KeyboardDismisserView.isPresenting {
+			try? await Task.sleep(for: .milliseconds(200))
+		}
+		if previewWanted && !keyboardUp { previewFocused = true }
 	}
 	
 	/// Saves app-side edits for the keyboard and posts the change.
