@@ -70,6 +70,26 @@ enum EmojiWords {
 		"art": ["🎨"], "paint": ["🎨"], "shopping": ["🛍️"], "hundred": ["💯"], "perfect": ["💯", "👌"],
 	]
 
+	/// Emoticons and numbers typed on the 123 pages, and the emoji offered for them.
+	private static let emoticons: [String: String] = [
+		":)": "🙂", ":-)": "🙂", ":D": "😃", ":-D": "😃", ";)": "😉", ";-)": "😉", ";D": "😜",
+		":(": "🙁", ":-(": "🙁", ":'(": "😢", ":,(": "😢", ">:(": "😠", ":P": "😛", ":p": "😛",
+		":-P": "😛", ";P": "😜", ";p": "😜", ":O": "😮", ":o": "😮", ":*": "😘", ";*": "😘",
+		":|": "😐", ":/": "😕", ":\\": "😕", ":$": "😳", ":3": "😺", "XD": "😆", "xD": "😆",
+		"B)": "😎", "8)": "😎", "^_^": "😊", "^^": "😊", "-_-": "😑", "T_T": "😭", "O_O": "😳",
+		"<3": "❤️", "</3": "💔", "o/": "👋", "\\o/": "🙌", "+1": "👍", "-1": "👎",
+		"100": "💯", "1000": "💯", "#1": "🥇", "!!": "‼️", "?!": "⁉️", "!?": "⁉️",
+	]
+
+	/// The emoticon at the end of `token` (the longest one), and its emoji.
+	static func emoticon(endingAt token: String) -> (typed: String, emoji: String)? {
+		for length in stride(from: min(token.count, 4), through: 2, by: -1) {
+			let typed = String(token.suffix(length))
+			if let emoji = emoticons[typed] { return (typed, emoji) }
+		}
+		return nil
+	}
+
 	/// The emoji for `word` (any case), most fitting first, with `tone` (1 lightest … 5 darkest,
 	/// 0 none) applied to every person or hand that takes one.
 	static func emoji(for word: String, tone: Int) -> [String] {

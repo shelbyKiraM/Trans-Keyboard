@@ -1465,6 +1465,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			showNotice("Allow Full Access: ⚙︎ › Open Settings › Keyboards")
 		} else if target != .tools && suggestionBar.arrangedSubviews.first is UILabel {
 			showSuggestions([])
+		} else if [.letters, .numbers, .symbols].contains(target), [.letters, .numbers, .symbols].contains(previous),
+							(target == .letters) != (previous == .letters), lastPick == nil, !currentToken.isEmpty {
+			// Only the 123 pages offer emoticon emoji: switching pages brings that page's suggestions.
+			showTypingSuggestions()
 		}
 	}
 	
@@ -1859,8 +1863,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		shownReplacements = [:]
 		let word = currentWord
 		let replacements = lastPick == nil ? replacementMatches() : []
+		// The 123 pages offer emoji for an emoticon or number at the caret (";)" → 😉, "100" → 💯).
+		let emoticon = lastPick == nil && !devRow && (layer == .numbers || layer == .symbols)
+		? EmojiWords.emoticon(endingAt: currentToken) : nil
 		// No word or shortcut at the caret (after punctuation or a symbol): offer the next word instead.
-		guard !word.isEmpty || !replacements.isEmpty else { return showPredictions() }
+		guard !word.isEmpty || !replacements.isEmpty || emoticon != nil else { return showPredictions() }
 		var others = word.isEmpty ? [] : typingSuggestions()
 		var picked: String?
 		if devRow {
@@ -1892,6 +1899,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		for candidate in others where candidate != word && !unique.contains(candidate) { unique.append(candidate) }
 		// The shortcuts' emoji, then the word's (or its fix's), take the last slot.
 		var emoji = replacementEmoji
+		if let emoticon, !emoji.contains(emoticon.emoji) {
+			shownReplacements[emoticon.emoji] = emoticon.typed
+			emoji.insert(emoticon.emoji, at: 0)
+		}
 		for candidate in self.emoji(for: word) + (word.isEmpty ? [] : self.emoji(for: picked))
 					where !emoji.contains(candidate) && candidate != picked {
 			emoji.append(candidate)
