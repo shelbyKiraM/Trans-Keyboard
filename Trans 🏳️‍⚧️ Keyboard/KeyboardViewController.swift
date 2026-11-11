@@ -1164,8 +1164,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			defer { lastSpaceTap = now; history.endGroup() }
 			let before = textDocumentProxy.documentContextBeforeInput ?? ""
 			if doubleSpacePeriod, now.timeIntervalSince(lastSpaceTap) < 0.4, before.hasSuffix(" "),
-				 let previous = before.dropLast().last, previous.isLetter || previous.isNumber {
-				// Double space ends the sentence, like the stock keyboard.
+				 let previous = before.dropLast().last, previous.isLetter || previous.isNumber || ")]}\"\u{201D}".contains(previous) {
+				// Double space ends the sentence, like the stock keyboard, also after a closing
+				// bracket or quote: "(see above)  " → "(see above). ".
 				history.deleteBackward()
 				history.insert(". ")
 				lastSpaceTap = .distantPast
