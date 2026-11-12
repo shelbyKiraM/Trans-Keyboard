@@ -1,0 +1,16 @@
+{
+  "accent" : "#9370db",
+  "border" : "#6b48b3",
+  "borderWidth" : 1,
+  "glass" : "flat",
+  "keySize" : 1,
+  "label" : "#cdd6f4",
+  "letterKey" : "#11111b",
+  "specialBorder" : "#cba6f794",
+  "specialBorderWidth" : 1.5,
+  "specialKey" : "#1e1e2f",
+  "toolBorderWidth" : 1,
+  "toolKey" : "#141526",
+  "trail" : "#9370db",
+  "trailWidth" : 9
+}

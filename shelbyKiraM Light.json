@@ -1,0 +1,17 @@
+{
+  "accent" : "#9370db",
+  "border" : "#11111e",
+  "borderWidth" : 1.5,
+  "glass" : "flat",
+  "keySize" : 1,
+  "label" : "#cdd6f4",
+  "letterKey" : "#6b48b3",
+  "name" : "shelbyKiraM Light",
+  "specialBorder" : "#6644ff",
+  "specialBorderWidth" : 1.5,
+  "specialKey" : "#6b48b3ad",
+  "toolKey" : "#141526",
+  "toolsIcon" : "R",
+  "trail" : "#9370db",
+  "trailWidth" : 9
+}
