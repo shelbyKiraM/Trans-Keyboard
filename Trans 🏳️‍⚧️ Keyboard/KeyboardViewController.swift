@@ -1625,7 +1625,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func updateSpellings(_ words: [String]) {
-		spellings = [:]
+		spellings = Self.calendarNames
 		for word in words where word != word.lowercased() { spellings[word.lowercased()] = word }
 	}
 	
@@ -1633,8 +1633,43 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// own spelling (a name keeps its capital), with a capital first letter when `capitalized`.
 	private func styled(_ word: String, capitalized: Bool) -> String {
 		if shift == .locked { return word.isWebAddress ? word : word.uppercased() }
-		let spelled = spellings[word.lowercased()] ?? word
+		let spelled = Self.pronounCased(spellings[word.lowercased()] ?? word)
 		return capitalized ? spelled.capitalizedFirst : spelled
+	}
+	
+	/// Weekdays and the months that aren't also ordinary words: always Title Case.
+	private static let calendarNames: [String: String] = Dictionary(uniqueKeysWithValues:
+		["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+		 "January", "February", "April", "June", "July", "September", "October", "November", "December"]
+			.map { ($0.lowercased(), $0) })
+	
+	/// Months that are also ordinary words. Lowercase by default; Title Case after a word that
+	/// usually comes before a month ("in May", "since March"). The other case is always offered.
+	private static let wordMonths: Set<String> = ["may", "march", "august"]
+	private static let beforeMonth: Set<String> = [
+		"in", "of", "early", "late", "mid", "since", "until", "till", "last", "next", "this", "every",
+		"from", "through", "during", "before", "after", "around", "each", "by",
+	]
+	
+	/// `word` as a month when it is one of `wordMonths` and the word before it (`previous`, or
+	/// a number) points to a date.
+	private static func monthCased(_ word: String, after previous: String?) -> String {
+		guard wordMonths.contains(word.lowercased()), word == word.lowercased(), let previous else { return word }
+		let lower = previous.lowercased()
+		return beforeMonth.contains(lower) || lower.allSatisfy(\.isNumber) || lower.hasSuffix("th")
+			&& lower.dropLast(2).allSatisfy(\.isNumber) ? word.capitalizedFirst : word
+	}
+	
+	/// The other case of a month that is also a word ("may" ↔ "May"), to offer beside it.
+	private static func monthAlternate(_ word: String) -> String? {
+		guard wordMonths.contains(word.lowercased()) else { return nil }
+		return word.first?.isUppercase == true ? word.lowercased() : word.capitalizedFirst
+	}
+	
+	/// "i'm", "i'll", "i'd", "i've" with the pronoun capitalized, like the stock keyboard.
+	/// Learned lowercase copies ("i'm" typed before it was fixed) must not undo that.
+	private static func pronounCased(_ word: String) -> String {
+		word.hasPrefix("i'") || word.hasPrefix("i\u{2019}") ? word.capitalizedFirst : word
 	}
 	
 	private func loadPredictor() {
@@ -1862,6 +1897,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			history.insert("I")
 			return "I"
 		}
+		if !devRow, word == word.lowercased(), let name = Self.calendarNames[word] {
+			// "monday" → "Monday" on space, like the stock keyboard.
+			for _ in word { history.deleteBackward() }
+			history.insert(name)
+			return name
+		}
 		if !devRow, let fixed = contraction(for: word), !contractionKeysThatAreWords.contains(word.lowercased()) {
 			// "im" → "I'm" on space, but real words like "ill" or "cant" stay as typed.
 			for _ in word { history.deleteBackward() }
@@ -2015,7 +2056,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let checker = misspelled
 		? textChecker.guesses(forWordRange: range, in: word, language: language) ?? []
 		: textChecker.completions(forPartialWordRange: range, in: word, language: language) ?? []
-		var result: [String] = []
+		var result: [String] = devRow ? [] : Self.monthAlternate(word).map { [$0] } ?? []
 		for candidate in (contraction(for: word).map { [$0] } ?? []) + custom + checker where !result.contains(candidate) && candidate != word {
 			result.append(styled(candidate, capitalized: word.first?.isUppercase == true))
 		}
@@ -2066,7 +2107,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			return
 		}
 		let glideShift = shift
-		let word = cased(best, shift: glideShift)
+		// The word before the glide, digits included ("5 may"), for a month's case.
+		let previousWord = (beforeInput ?? "").split(whereSeparator: \.isWhitespace).last
+			.map { String($0.filter { $0.isLetter || $0.isNumber }) }
+		let word = devRow ? cased(best, shift: glideShift)
+			: Self.monthCased(cased(best, shift: glideShift), after: previousWord)
 		history.insert(word)
 		if autoPair, word.hasSuffix("(") {
 			history.insert(")")
@@ -2080,6 +2125,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			options.append(candidate)
 		}
 		options = Array(options.prefix(3))
+		if !devRow, let other = Self.monthAlternate(word) {
+			// "may" and "May" both: the other case goes beside the pick.
+			options.removeAll { $0 == other }
+			options.insert(other, at: min(1, options.count))
+			options = Array(options.prefix(3))
+		}
 		lastPick = Pick(word: word, options: options)
 		rememberBar(word, options: options)
 		showSuggestions(options, selected: word, emoji: emoji(for: word))
@@ -2088,7 +2139,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// A glided word in the case `shift` asks for, keeping the word's own spelling otherwise.
 	private func cased(_ word: String, shift: ShiftState) -> String {
-		let spelled = spellings[word.lowercased()] ?? word
+		let spelled = Self.pronounCased(spellings[word.lowercased()] ?? word)
 		switch shift {
 		case .off: return spelled
 		case .on: return spelled.capitalizedFirst
@@ -2117,15 +2168,22 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			// The first word of a sentence or paragraph is offered capitalized.
 			ordered = ordered.map { $0.capitalizedFirst }
 		}
-		if let selected, let index = ordered.firstIndex(where: { $0.caseInsensitiveCompare(selected) == .orderedSame }) {
-			let pick = ordered.remove(at: index)
+		// Casing can make two options the same ("may", "May" at a sentence start).
+		ordered = ordered.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+		// The pick by its exact spelling first, so "May" and "may" side by side stay apart.
+		let selectedIndex = selected.flatMap { selected in
+			ordered.firstIndex(of: selected) ?? ordered.firstIndex { $0.caseInsensitiveCompare(selected) == .orderedSame }
+		}
+		if let selectedIndex {
+			let pick = ordered.remove(at: selectedIndex)
 			ordered.insert(pick, at: min(1, ordered.count))
 		}
+		let selectedWord = selectedIndex.map { _ in ordered[min(1, ordered.count - 1)] }
 		shownSuggestions = ordered + emoji
 		shownWords = ordered
 		let color = barTextColor
 		for word in ordered {
-			let isSelected = word.caseInsensitiveCompare(selected ?? "") == .orderedSame
+			let isSelected = word == selectedWord
 			var configuration = UIButton.Configuration.plain()
 			// Long ones (emails, links) take two centered lines, breaking before "@" when that fits.
 			let long = word.count > 14
