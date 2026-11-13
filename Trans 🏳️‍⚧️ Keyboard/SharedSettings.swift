@@ -116,6 +116,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "recentEmoji") }
 	}
 	
+	/// The user's own emoji suggestions, by lowercase word. Shown before the built-in ones.
+	static var customEmoji: [String: [String]] {
+		get { defaults?.dictionary(forKey: "customEmoji") as? [String: [String]] ?? [:] }
+		set { defaults?.set(newValue, forKey: "customEmoji") }
+	}
+	
 	/// The symbols page's recents, most recent first.
 	static var recentSymbols: [String] {
 		get { defaults?.stringArray(forKey: "recentSymbols") ?? [] }

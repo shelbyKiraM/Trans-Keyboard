@@ -830,6 +830,7 @@ struct ContentView: View {
 					.accessibilityAddTraits(tone == skinTone ? .isSelected : [])
 				}
 			}
+			NavigationLink("Emoji for words") { EmojiWordsView() }
 			Button("Clear recent emoji", role: .destructive) {
 				SharedSettings.recentEmoji = []
 				SharedSettings.postChange()
@@ -838,7 +839,7 @@ struct ContentView: View {
 		} header: {
 			Text("Emoji")
 		} footer: {
-			Text("Skin tone for people and hands in emoji suggestions. Typing a word like idk suggests its emoji: tapping one replaces the word, or after a space adds it after the word. The emoji page keeps your last 40 emoji as recents.")
+			Text("Skin tone for people and hands in emoji suggestions. Typing a word like idk suggests its emoji: tapping one replaces the word, or after a space adds it after the word. Emoji for words lists them and lets you add your own. The emoji page keeps your last 40 emoji as recents.")
 		}
 	}
 	

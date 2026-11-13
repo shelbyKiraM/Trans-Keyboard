@@ -9,15 +9,15 @@
 enum EmojiWords {
 	private static let map: [String: [String]] = [
 		// Feelings
-		"love": ["❤️", "🥰", "😍"], "loved": ["🥰", "❤️"], "lovely": ["🥰", "😍"], "heart": ["❤️", "💕", "💖"],
-		"cute": ["🥺", "🥰"], "aww": ["🥺", "🥹"], "adorable": ["🥺", "🥰"],
+		"love": ["❤️", "🥰", "😻"], "loved": ["🥰", "❤️"], "lovely": ["🥰", "😍"], "heart": ["❤️", "💕", "💖"],
+		"cute": ["🥺", "🥰", "😻"], "aww": ["🥰", "🥺", "🥹"], "aw": ["🥰", "🥺", "🥹"], "adorable": ["🥺", "🥰"],
 		"happy": ["😊", "😄", "🥳"], "smile": ["😊", "😄"], "glad": ["😊"], "yay": ["🥳", "🎉"],
-		"lol": ["😂", "🤣", "😆"], "haha": ["😂", "🤣"], "lmao": ["😂", "🤣", "💀"], "funny": ["😂", "🤣"],
-		"sad": ["😢", "😔", "😞"], "cry": ["😭", "😢"], "crying": ["😭", "😢"], "sorry": ["😔", "🙏"],
+		"lol": ["😂", "🤣", "😹"], "haha": ["😂", "🤣", "😹"], "lmao": ["😂", "🤣", "💀"], "funny": ["😂", "🤣", "😹"],
+		"sad": ["😢", "😔", "😿"], "cry": ["😭", "😢", "😿"], "crying": ["😭", "😢", "😿"], "sorry": ["😔", "🙏"],
 		"angry": ["😠", "😡", "🤬"], "mad": ["😠", "😡"], "ugh": ["😩", "😤", "🙄"], "annoyed": ["😤", "🙄"],
 		"tired": ["😴", "🥱", "😩"], "sleep": ["😴", "💤", "🛌"], "sleepy": ["😴", "🥱"], "bed": ["🛏️", "🛌"],
-		"wow": ["😮", "🤩", "😯"], "omg": ["😱", "😮", "🤯"], "scared": ["😱", "😨"], "shocked": ["😱", "🤯"],
-		"cool": ["😎", "🆒"], "think": ["🤔", "💭"], "thinking": ["🤔", "💭"], "hmm": ["🤔", "🧐"],
+		"wow": ["😮", "🤩", "🙀"], "omg": ["😱", "🙀", "🤯"], "scared": ["😱", "😨", "🙀"], "shocked": ["😱", "🙀", "🤯"],
+		"cool": ["😎", "🆒"], "smirk": ["😏", "😼"], "smug": ["😏", "😼"], "heh": ["😏", "😼"], "think": ["🤔", "💭"], "thinking": ["🤔", "💭"], "hmm": ["🤔", "🧐"],
 		"idk": ["🤷‍♀️", "🤷", "🤷‍♂️"], "shrug": ["🤷‍♀️", "🤷", "🤷‍♂️"], "whatever": ["🤷‍♀️", "🙄"],
 		"facepalm": ["🤦‍♀️", "🤦", "🤦‍♂️"], "eyeroll": ["🙄"], "nervous": ["😬", "😅"],
 		"awkward": ["😬", "😅"], "oops": ["😅", "🙈"], "blush": ["😊", "☺️"], "shy": ["👉👈", "🥺"],
@@ -48,7 +48,7 @@ enum EmojiWords {
 		"flower": ["🌸", "🌷", "🌹"], "flowers": ["💐", "🌸"], "rose": ["🌹"], "tree": ["🌳", "🌲"],
 		"world": ["🌍", "🌎"], "moon": ["🌙", "🌕"], "night": ["🌙", "🌃"], "ocean": ["🌊"], "beach": ["🏖️", "🌊"],
 		// Animals
-		"cat": ["🐱", "🐈"], "cats": ["🐱", "🐈"], "kitty": ["🐱"], "dog": ["🐶", "🐕"], "dogs": ["🐶", "🐕"],
+		"cat": ["🐱", "🐈", "😻"], "cats": ["🐱", "🐈", "😻"], "kitty": ["🐱", "😺", "😻"], "meow": ["🐱", "😺", "😼"], "dog": ["🐶", "🐕"], "dogs": ["🐶", "🐕"],
 		"puppy": ["🐶"], "bunny": ["🐰"], "fox": ["🦊"], "bear": ["🐻"], "frog": ["🐸"], "bird": ["🐦"],
 		"fish": ["🐟", "🐠"], "bug": ["🐛", "🐞"], "snake": ["🐍"], "horse": ["🐴"], "unicorn": ["🦄"],
 		"dragon": ["🐉", "🐲"], "butterfly": ["🦋"], "bee": ["🐝"], "shark": ["🦈"], "penguin": ["🐧"],
@@ -67,7 +67,9 @@ enum EmojiWords {
 		"done": ["✅", "🎉"], "rocket": ["🚀"], "ship": ["🚀", "🚢"], "idea": ["💡"], "secret": ["🤫"],
 		"shh": ["🤫"], "warning": ["⚠️"], "stop": ["🛑", "✋"], "question": ["❓"], "help": ["🆘", "🙏"],
 		"crown": ["👑"], "diamond": ["💎"], "camera": ["📷"], "photo": ["📸"], "mail": ["📧", "✉️"],
-		"art": ["🎨"], "paint": ["🎨"], "shopping": ["🛍️"], "hundred": ["💯"], "perfect": ["💯", "👌"],
+		"art": ["🎨"], "paint": ["🎨"], "shopping": ["🛍️"],
+		"shower": ["🚿", "🧼", "🛁"], "bath": ["🛁", "🧼", "🫧"], "soap": ["🧼", "🫧"], "wash": ["🧼", "🚿"],
+		"clean": ["🧼", "✨", "🫧"], "bubbles": ["🫧"], "hundred": ["💯"], "perfect": ["💯", "👌"],
 	]
 
 	/// Emoticons and numbers typed on the 123 pages, and the emoji offered for them.
@@ -90,10 +92,21 @@ enum EmojiWords {
 		return nil
 	}
 
-	/// The emoji for `word` (any case), most fitting first, with `tone` (1 lightest … 5 darkest,
-	/// 0 none) applied to every person or hand that takes one.
+	/// The user's own emoji for words (the app's Emoji for words), shown before the built-in ones.
+	nonisolated(unsafe) static var custom: [String: [String]] = [:]
+
+	/// The built-in words and their emoji, for the app to show.
+	static var builtIn: [String: [String]] { map }
+
+	/// The emoji for `word` (any case), most fitting first: the user's own, then built-in ones,
+	/// with `tone` (1 lightest … 5 darkest, 0 none) applied to every person or hand that takes one.
+	/// "aw" with any number of w's ("awwww") counts as "aww".
 	static func emoji(for word: String, tone: Int) -> [String] {
-		(map[word.lowercased()] ?? []).map { toned($0, tone) }
+		var key = word.lowercased()
+		if key.count > 3, key.hasPrefix("aw"), key.dropFirst().allSatisfy({ $0 == "w" }) { key = "aww" }
+		var result: [String] = []
+		for emoji in (custom[key] ?? []) + (map[key] ?? []) where !result.contains(emoji) { result.append(emoji) }
+		return result.map { toned($0, tone) }
 	}
 
 	/// The five skin-tone modifiers, U+1F3FB…U+1F3FF.

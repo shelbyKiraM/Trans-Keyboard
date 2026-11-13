@@ -118,6 +118,7 @@ nonisolated struct AppSettings: Codable {
 	var devRow = false
 	var sidePanelsInPortrait = false
 	var skinTone = 0
+	var customEmoji: [String: [String]] = [:]
 	var dictionaryLanguage = "en_AU"
 
 	init() {}
@@ -132,6 +133,7 @@ nonisolated struct AppSettings: Codable {
 		settings.devRow = SharedSettings.devRow
 		settings.sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		settings.skinTone = SharedSettings.skinTone
+		settings.customEmoji = SharedSettings.customEmoji
 		settings.dictionaryLanguage = SharedSettings.dictionaryLanguage
 		return settings
 	}
@@ -145,6 +147,7 @@ nonisolated struct AppSettings: Codable {
 		SharedSettings.devRow = devRow
 		SharedSettings.sidePanelsInPortrait = sidePanelsInPortrait
 		SharedSettings.skinTone = skinTone
+		SharedSettings.customEmoji = customEmoji
 		SharedSettings.dictionaryLanguage = dictionaryLanguage
 	}
 
@@ -160,6 +163,7 @@ nonisolated struct AppSettings: Codable {
 		devRow = try container.decodeIfPresent(Bool.self, forKey: .devRow) ?? devRow
 		sidePanelsInPortrait = try container.decodeIfPresent(Bool.self, forKey: .sidePanelsInPortrait) ?? sidePanelsInPortrait
 		skinTone = try container.decodeIfPresent(Int.self, forKey: .skinTone) ?? skinTone
+		customEmoji = try container.decodeIfPresent([String: [String]].self, forKey: .customEmoji) ?? customEmoji
 		dictionaryLanguage = try container.decodeIfPresent(String.self, forKey: .dictionaryLanguage) ?? dictionaryLanguage
 	}
 }

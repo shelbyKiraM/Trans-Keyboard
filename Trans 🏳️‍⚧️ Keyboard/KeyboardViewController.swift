@@ -368,6 +368,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		skinTone = SharedSettings.skinTone
 		dictionaryLanguage = SharedSettings.dictionaryLanguage
 		emojiPage.skinTone = skinTone
+		EmojiWords.custom = SharedSettings.customEmoji
 		debugLogging = SharedSettings.debugLogging
 		// Also live, so edits in the app's Learned data field aren't overwritten by old copies.
 		learnedPairs = SharedSettings.learnedPairs
