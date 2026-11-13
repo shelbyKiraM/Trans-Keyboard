@@ -1232,6 +1232,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		default: lastPick = nil; showSuggestions([])
 		}
 		switch action {
+		case .character("\t") where indentSelection():
+			return
 		case .character(let character):
 			if ".,?!;:".contains(character), !justPicked { applyTextReplacement() }
 			// After a glide or picked suggestion, a new word gets its space; punctuation attaches.
@@ -2421,6 +2423,35 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		emojiSearch = nil
 		switchLayer(.emoji)
 		showSuggestions([])
+	}
+	
+	/// Tab with text selected puts a tab at the start of every line the selection touches,
+	/// like a code editor, as one undo step. Keyboards can't select text, so the caret ends
+	/// after the last indented line rather than keeping the lines selected. False with no
+	/// selection: tab is typed as usual.
+	private func indentSelection() -> Bool {
+		guard let selected = textDocumentProxy.selectedText, !selected.isEmpty else { return false }
+		let before = textDocumentProxy.documentContextBeforeInput ?? ""
+		// The first line's text before the selection: the tab goes in front of it.
+		let linePrefix = before.split(separator: "\n", omittingEmptySubsequences: false).last.map(String.init) ?? ""
+		let lines = selected.components(separatedBy: "\n")
+		// A selection ending right after a line break doesn't touch the next line.
+		let lastTouched = lines.count > 1 && lines.last == "" ? lines.count - 2 : lines.count - 1
+		let indented = lines.enumerated().map { index, line in
+			index > 0 && index <= lastTouched ? "\t" + line : line
+		}.joined(separator: "\n")
+		history.begin(.other)
+		// The selection's own text goes back unstyled, whatever text style is on.
+		let style = history.style
+		history.style = .regular
+		history.insert(indented)
+		history.move(by: -(indented.utf16.count + linePrefix.utf16.count))
+		history.insert("\t")
+		history.move(by: indented.utf16.count + linePrefix.utf16.count)
+		history.style = style
+		history.endGroup()
+		debugLog("indent \(lastTouched + 1) lines")
+		return true
 	}
 	
 	/// Keys that edit the search rather than the text. Returns false for the rest (shift, 123).
