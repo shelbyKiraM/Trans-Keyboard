@@ -98,7 +98,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// The focused field's keyboard type, and what it means for the keys.
 	private var fieldKeyboardType: UIKeyboardType?
 	private var fieldKind = FieldKind.text
-	/// Landscape adds tool panels at both sides (see `KeyboardLayout.sidePanelWidth`).
+	/// Landscape adds tool panels at both sides (see `KeyboardLayout.leftPanelWidth`).
 	private var sidePanels = false
 	private var theme = KeyboardTheme()
 	private var activeTouches: [ObjectIdentifier: ActiveTouch] = [:]
@@ -573,8 +573,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	/// The design-space span across the view's width; wider when the side panels show.
-	private var designMinX: CGFloat { sidePanels ? -KeyboardLayout.sidePanelWidth : 0 }
-	private var designMaxX: CGFloat { KeyboardLayout.designSize.width - designMinX }
+	private var designMinX: CGFloat { sidePanels ? -KeyboardLayout.leftPanelWidth : 0 }
+	private var designMaxX: CGFloat { KeyboardLayout.designSize.width + (sidePanels ? KeyboardLayout.rightPanelWidth : 0) }
 	
 	/// Converts a design-space rectangle to view points.
 	private func viewRect(_ rect: CGRect) -> CGRect {
@@ -723,6 +723,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			keyView.show(symbol: "globe")
 		case .nextKeyboard:
 			keyView.show(symbol: "face.smiling")
+		case .layer(.tools) where layer == .tools:
+			// On the tools page the tools key goes back.
+			keyView.show(text: textStyle.apply("ABC"), size: 17)
 		case .layer(.tools):
 			let icon = theme.toolsIcon ?? KeyboardTheme.defaultToolsIcon
 			if icon.count > 1, UIImage(systemName: icon) != nil {
@@ -743,7 +746,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			case .deleteForward: keyView.show(symbol: "delete.right")
 			case .copy: keyView.show(text: "⧉", size: 24)
 			case .cut: keyView.show(text: "✂\u{FE0E}", size: 24)
-			case .paste: keyView.show(text: "⎘", size: 26)
+			case .paste: keyView.show(symbol: "clipboard")
 			case .format: keyView.show(text: "✎", size: 24)
 			case .undo: keyView.show(symbol: "arrow.uturn.backward")
 			case .redo: keyView.show(symbol: "arrow.uturn.forward")

@@ -78,8 +78,10 @@ enum KeyboardLayout {
 	static let designSize = CGSize(width: 1320, height: 813)
 	/// Horizontal distance between neighbouring letter keys.
 	static let pitch: CGFloat = 130
-	/// Width of each landscape side panel; its keys sit left of 0 and right of `designSize.width`.
-	static let sidePanelWidth: CGFloat = 300
+	/// Widths of the side panels; their keys sit left of 0 and right of `designSize.width`. The
+	/// left one (3 narrow columns) is narrower than the right one (2 columns of arrows and edits).
+	static let leftPanelWidth: CGFloat = 250
+	static let rightPanelWidth: CGFloat = 330
 	/// Top of the first key row. The area above holds the suggestion bar.
 	static let keysTop: CGFloat = 153
 	/// Height of the four key rows, from the first row's top to the keyboard's bottom.
@@ -121,33 +123,44 @@ enum KeyboardLayout {
 	/// bar, so it keeps its place whatever the bar's height.
 	static func toolsButtonFrame(top: CGFloat, sidePanels: Bool) -> CGRect {
 		let height = top * 0.64
-		return CGRect(x: (sidePanels ? -sidePanelWidth : 0) + 19, y: (top - height) / 2 - 4,
+		return CGRect(x: (sidePanels ? -leftPanelWidth : 0) + 19, y: (top - height) / 2 - 4,
 									width: max(112, height * 1.4), height: height)
 	}
 	
-	/// Landscape: edit keys on the left, arrows and toggles on the right, like the old Plus phones.
+	/// Tool panels beside the letters (landscape, or portrait when switched on), like the old
+	/// Plus phones: settings and edits on the left, history and caret moves on the right. They
+	/// reach into the letter area's side margin, leaving a 6 px gap to the outer letter keys.
 	private static var sidePanelKeys: [KeySpec] {
 		var keys: [KeySpec] = []
-		let span: CGFloat = sidePanelWidth - 37  // 18 px gap to the keys, 19 px to the edge
-		let leftX = -sidePanelWidth + 19, rightX = designSize.width + 18
-		let leftWidth = (span - 18) / 2
-		let left: [[KeyAction]] = [[.tool(.undo), .tool(.redo)], [.tool(.cut), .tool(.copy)],
-															 [.tool(.paste), .tool(.format)], [.character("\t"), .tool(.sidePanels)]]
-		for (row, actions) in left.enumerated() {
+		let gap: CGFloat = 12, edge: CGFloat = 10, inner: CGFloat = 13  // letters start at 19
+		let left: [[KeyAction]] = [
+			[.tool(.openApp), .tool(.devKeys), .tool(.autoPair)],
+			[.layer(.tools), .tool(.cut), .tool(.copy)],
+			[.tool(.sidePanels), .tool(.dismiss), .character("\t")],
+			[.tool(.paste), .tool(.format)],
+		]
+		keys += panel(left, from: -leftPanelWidth + edge, to: inner, gap: gap)
+		let right: [[KeyAction]] = [
+			[.tool(.undo), .tool(.redo)],
+			[.tool(.lineStart), .tool(.lineEnd)],
+			[.tool(.up), .tool(.down)],
+			[.tool(.left), .tool(.right)],
+		]
+		keys += panel(right, from: designSize.width - inner, to: designSize.width + rightPanelWidth - edge, gap: gap)
+		return keys
+	}
+	
+	/// Rows of keys spread evenly between `minX` and `maxX`.
+	private static func panel(_ rows: [[KeyAction]], from minX: CGFloat, to maxX: CGFloat, gap: CGFloat) -> [KeySpec] {
+		var keys: [KeySpec] = []
+		for (row, actions) in rows.enumerated() {
+			let width = (maxX - minX - gap * CGFloat(actions.count - 1)) / CGFloat(actions.count)
 			for (column, action) in actions.enumerated() {
-				var spec = key(action, x: leftX + CGFloat(column) * (leftWidth + 18), width: leftWidth, row: row)
+				var spec = key(action, x: minX + CGFloat(column) * (width + gap), width: width, row: row)
 				spec.specialTint = action == .character("\t")  // tab is a tool here, not a character key
 				keys.append(spec)
 			}
 		}
-		let rightWidth = (span - 36) / 3
-		let right: [[Tool]] = [[.devKeys, .autoPair, .openApp], [.lineStart, .up, .lineEnd], [.left, .down, .right]]
-		for (row, tools) in right.enumerated() {
-			for (column, tool) in tools.enumerated() {
-				keys.append(key(.tool(tool), x: rightX + CGFloat(column) * (rightWidth + 18), width: rightWidth, row: row))
-			}
-		}
-		keys.append(key(.tool(.dismiss), x: rightX, width: span, row: 3))
 		return keys
 	}
 	
@@ -178,22 +191,7 @@ enum KeyboardLayout {
 			keys.append(key(.layer(.numbers), x: 20, width: sideKeyWidth, row: 2))
 			keys += row(".,?!'", x: 188, row: 2, width: 174, pitch: 192)  // fills 123 … ⌫
 		case .tools:
-			// Arrows, then forward delete (fn-delete) at the right.
-			let wide: CGFloat = 242, widePitch: CGFloat = 260
-			for (index, tool) in [Tool.left, .up, .down, .right, .deleteForward].enumerated() {
-				keys.append(key(.tool(tool), x: 19 + CGFloat(index) * widePitch, width: wide, row: 0))
-			}
-			// Six keys over the same span as the five keys above.
-			let editPitch = (4 * widePitch + wide + 18) / 6
-			for (index, tool) in [Tool.copy, .cut, .paste, .format, .undo, .redo].enumerated() {
-				keys.append(key(.tool(tool), x: 19 + CGFloat(index) * editPitch, width: editPitch - 18, row: 1))
-			}
-			keys.append(key(.layer(.numbers), x: 20, width: sideKeyWidth, row: 2))
-			let tools: [Tool] = [.lineStart, .lineEnd, .textStyle, .devKeys, .autoPair, .sidePanels, .openApp, .dismiss]
-			let toolPitch = (1132 - 188 + 18) / CGFloat(tools.count)  // fills 123 … ⌫
-			for (index, tool) in tools.enumerated() {
-				keys.append(key(.tool(tool), x: 188 + CGFloat(index) * toolPitch, width: toolPitch - 18, row: 2))
-			}
+			return toolsPageKeys(showsGlobe: showsGlobe)
 		}
 		keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))
 		
@@ -232,6 +230,40 @@ enum KeyboardLayout {
 			dot.defaultAlternate = dotAlternates.firstIndex(of: "?")
 		}
 		keys.append(dot)
+		keys.append(key(.returnKey, x: 1041, width: 260, row: 3))
+		return keys
+	}
+	
+	/// The tools page: ABC and edits on top, toggles, line moves and deletes, then a bottom row
+	/// with the arrows in an inverted T at the right (↑ above ↓).
+	private static func toolsPageKeys(showsGlobe: Bool) -> [KeySpec] {
+		var keys: [KeySpec] = []
+		func spread(_ tools: [Tool], row: Int) {
+			let pitch = (1301 - 228 + 18) / CGFloat(tools.count)
+			for (index, tool) in tools.enumerated() {
+				keys.append(key(.tool(tool), x: 228 + CGFloat(index) * pitch, width: pitch - 18, row: row))
+			}
+		}
+		keys.append(key(.layer(.letters), x: 20, width: 190, row: 0))
+		spread([.cut, .copy, .paste, .format, .undo, .redo], row: 0)
+		keys.append(key(.tool(.openApp), x: 20, width: 190, row: 1))
+		spread([.textStyle, .devKeys, .autoPair, .sidePanels, .dismiss], row: 1)
+		keys.append(key(.tool(.lineStart), x: 20, width: 361, row: 2))
+		keys.append(key(.tool(.lineEnd), x: 399, width: 364, row: 2))
+		keys.append(key(.tool(.up), x: 781, width: 112, row: 2))
+		keys.append(key(.tool(.deleteForward), x: 911, width: 221, row: 2))
+		keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))
+		keys.append(key(.layer(.numbers), x: 20, width: 190, row: 3))
+		keys.append(key(.nextKeyboard, x: 228, width: 130, row: 3))
+		var spaceX: CGFloat = 376
+		if showsGlobe {
+			keys.append(key(.globe, x: spaceX, width: 130, row: 3))
+			spaceX += 148
+		}
+		keys.append(key(.space, x: spaceX, width: 633 - spaceX, row: 3))
+		for (index, tool) in [Tool.left, .down, .right].enumerated() {
+			keys.append(key(.tool(tool), x: 651 + CGFloat(index) * 130, width: 112, row: 3))
+		}
 		keys.append(key(.returnKey, x: 1041, width: 260, row: 3))
 		return keys
 	}
