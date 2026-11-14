@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		CE9199123085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F1F1F1000000000000000012 /* Flux Sprocket Stickers.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F1F1F100000000000000000B /* Flux Sprocket Stickers.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -18,6 +19,13 @@
 			remoteGlobalIDString = CE91990A3085462300CADDF8;
 			remoteInfo = "Trans 🏳️‍⚧️ Keyboard";
 		};
+		F1F1F1000000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F1F1F100000000000000000A;
+			remoteInfo = "Flux Sprocket Stickers";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -27,6 +35,7 @@
 			dstSubfolder = PlugIns;
 			files = (
 				CE9199123085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex in Embed Foundation Extensions */,
+				F1F1F1000000000000000012 /* Flux Sprocket Stickers.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 		};
@@ -35,6 +44,7 @@
 /* Begin PBXFileReference section */
 		000000000000000000000120 /* Trans 🏳️‍⚧️ Keyboard App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Trans 🏳️‍⚧️ Keyboard App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Trans 🏳️‍⚧️ Keyboard.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		F1F1F100000000000000000B /* Flux Sprocket Stickers.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Flux Sprocket Stickers.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -55,6 +65,13 @@
 			);
 			target = 000000000000000100000000 /* Trans 🏳️‍⚧️ Keyboard App */;
 		};
+		F1F1F1000000000000000013 /* Exceptions for "Flux Sprocket Stickers" folder in "Flux Sprocket Stickers" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = F1F1F100000000000000000A /* Flux Sprocket Stickers */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -70,6 +87,14 @@
 				CE9199133085462300CADDF8 /* Exceptions for "Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Keyboard" target */,
 			);
 			path = "Trans 🏳️‍⚧️ Keyboard";
+			sourceTree = "<group>";
+		};
+		F1F1F100000000000000000C /* Flux Sprocket Stickers */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				F1F1F1000000000000000013 /* Exceptions for "Flux Sprocket Stickers" folder in "Flux Sprocket Stickers" target */,
+			);
+			path = "Flux Sprocket Stickers";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -93,6 +118,7 @@
 			children = (
 				000000000000000000000010 /* Trans 🏳️‍⚧️ Keyboard App */,
 				CE91990C3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */,
+				F1F1F100000000000000000C /* Flux Sprocket Stickers */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -102,6 +128,7 @@
 			children = (
 				000000000000000000000120 /* Trans 🏳️‍⚧️ Keyboard App.app */,
 				CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */,
+				F1F1F100000000000000000B /* Flux Sprocket Stickers.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -122,6 +149,7 @@
 			);
 			dependencies = (
 				CE9199113085462300CADDF8 /* PBXTargetDependency */,
+				F1F1F1000000000000000011 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				000000000000000000000010 /* Trans 🏳️‍⚧️ Keyboard App */,
@@ -149,6 +177,22 @@
 			productReference = CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		F1F1F100000000000000000A /* Flux Sprocket Stickers */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F1F1F1000000000000000014 /* Build configuration list for PBXNativeTarget "Flux Sprocket Stickers" */;
+			buildPhases = (
+				F1F1F1000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				F1F1F100000000000000000C /* Flux Sprocket Stickers */,
+			);
+			name = "Flux Sprocket Stickers";
+			productName = "Flux Sprocket Stickers";
+			productReference = F1F1F100000000000000000B /* Flux Sprocket Stickers.appex */;
+			productType = "com.apple.product-type.app-extension.messages-sticker-pack";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -163,6 +207,9 @@
 						CreatedOnToolsVersion = 26.3;
 					};
 					CE91990A3085462300CADDF8 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					F1F1F100000000000000000A = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -183,6 +230,7 @@
 			targets = (
 				000000000000000100000000 /* Trans 🏳️‍⚧️ Keyboard App */,
 				CE91990A3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */,
+				F1F1F100000000000000000A /* Flux Sprocket Stickers */,
 			);
 		};
 /* End PBXProject section */
@@ -194,6 +242,11 @@
 			);
 		};
 		CE9199093085462300CADDF8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		F1F1F1000000000000000009 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -218,6 +271,11 @@
 			isa = PBXTargetDependency;
 			target = CE91990A3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */;
 			targetProxy = CE9199103085462300CADDF8 /* PBXContainerItemProxy */;
+		};
+		F1F1F1000000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F1F1F100000000000000000A /* Flux Sprocket Stickers */;
+			targetProxy = F1F1F1000000000000000010 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -503,6 +561,47 @@
 			};
 			name = Release;
 		};
+		F1F1F1000000000000000015 /* Debug configuration for PBXNativeTarget "Flux Sprocket Stickers" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GZ4Z388P2G;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Flux Sprocket Stickers/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Flux Sprocket";
+				INFOPLIST_KEY_NSStickerSharingLevel = OS;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.testproject.UnwatchedUITests.stickers;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F1F1F1000000000000000016 /* Release configuration for PBXNativeTarget "Flux Sprocket Stickers" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "iMessage App Icon";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GZ4Z388P2G;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Flux Sprocket Stickers/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Flux Sprocket";
+				INFOPLIST_KEY_NSStickerSharingLevel = OS;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.testproject.UnwatchedUITests.stickers;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -527,6 +626,14 @@
 			buildConfigurations = (
 				CE9199153085462300CADDF8 /* Debug configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard" */,
 				CE9199163085462300CADDF8 /* Release configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Keyboard" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		F1F1F1000000000000000014 /* Build configuration list for PBXNativeTarget "Flux Sprocket Stickers" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1F1F1000000000000000015 /* Debug configuration for PBXNativeTarget "Flux Sprocket Stickers" */,
+				F1F1F1000000000000000016 /* Release configuration for PBXNativeTarget "Flux Sprocket Stickers" */,
 			);
 			defaultConfigurationName = Release;
 		};

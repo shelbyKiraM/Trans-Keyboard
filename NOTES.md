@@ -44,6 +44,7 @@ Keyboard extension, `Trans 🏳️‍⚧️ Keyboard/`:
 Container app, `Trans 🏳️‍⚧️ Keyboard App/`:
 
 - `ContentView.swift`: all settings UI, Try it field, key colors, learned-data JSON editor, KeyAim picture.
+- `Flux Sprocket Stickers/`: sticker pack extension target (`com.testproject.UnwatchedUITests.stickers`, product type messages-sticker-pack), embedded in the app beside the keyboard. Assets copied from the old Flux Sprocket project (`Stickers.xcassets`: `Flux Sprocket.stickerpack` + `iMessage App Icon`). `NSStickerSharingLevel = OS` puts the stickers in the system emoji keyboard's sticker drawer as well as iMessage. Replaces the standalone Flux Sprocket app (`cat.marvell.Flux-Sprocket`).
 - `WordListView.swift`: a learned-data list as an A–Z indexed list.
 - `ThemeFile.swift` (app): the theme as a shareable JSON file; import merges over the defaults.
 - `SyncedNotes.swift`: the Advanced tab's notes field and its file (`NotesFile`).
