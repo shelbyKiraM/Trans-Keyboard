@@ -1161,7 +1161,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let long = key.alternates.contains { $0.count > 1 }
 		let rows = key.alternates.count > 12 || long ? 2 : 1
 		let columns = (key.alternates.count + rows - 1) / rows
-		let cell = CGSize(width: long ? 200 : min(110, 1282 / CGFloat(columns)), height: 120)
+		// Cells about a key wide and tall, like the stock keyboard's long-press pad.
+		let cell = CGSize(width: long ? 200 : min(126, 1258 / CGFloat(columns)), height: 138)
 		let width = cell.width * CGFloat(columns)
 		// Keys on the right half run leftward, so the plain letter stays over the key
 		// (n: ŋ ṉ ň ņ ń ñ n), as on the stock keyboard.
@@ -1172,8 +1173,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let anchorX = defaultIndex.map { key.frame.midX - (CGFloat(column($0)) + 0.5) * cell.width }
 		?? key.frame.midX - width / 2
 		// iOS clips a keyboard at its top edge (tested 2026-11-14), so popups stay inside it.
-		let origin = CGPoint(x: min(max(19, anchorX), 1301 - width),
-												 y: max(0, key.frame.minY - cell.height * CGFloat(rows) - 12))
+		// The pad's margin (AlternatesView.padding) must fit inside the keyboard too.
+		let margin = AlternatesView.padding
+		let origin = CGPoint(x: min(max(margin, anchorX), 1320 - margin - width),
+												 y: max(margin, key.frame.minY - cell.height * CGFloat(rows) - 12))
 		let options = key.alternates.map { shift == .off || $0.count > 1 ? $0 : $0.uppercased() }
 		var frames: [CGRect] = []
 		for index in key.alternates.indices {
@@ -3030,6 +3033,8 @@ final class GlideTrailView: UIView {
 
 /// The popup shown while a key with alternates is held. The finger picks a cell; release types it.
 final class AlternatesView: UIVisualEffectView {
+	/// Margin around the cells, in design px, like the stock keyboard's pad.
+	static let padding: CGFloat = 12
 	private var labels: [UILabel] = []
 	private var designFrames: [CGRect] = []
 	private var options: [String] = []
@@ -3041,7 +3046,7 @@ final class AlternatesView: UIVisualEffectView {
 	init() {
 		super.init(effect: UIBlurEffect(style: .systemChromeMaterial))
 		isUserInteractionEnabled = false
-		cornerConfiguration = .corners(radius: .fixed(14))
+		cornerConfiguration = .corners(radius: .fixed(18))
 		clipsToBounds = true
 	}
 	
@@ -3055,18 +3060,18 @@ final class AlternatesView: UIVisualEffectView {
 		selectedIndex = nil
 		designFrames = frames
 		labels.forEach { $0.removeFromSuperview() }
-		let bounds = frames.reduce(frames[0]) { $0.union($1) }
+		let bounds = frames.reduce(frames[0]) { $0.union($1) }.insetBy(dx: -Self.padding, dy: -Self.padding)
 		frame = toView(bounds)
 		labels = zip(options, frames).map { option, cell in
 			let label = UILabel()
 			label.text = option
 			label.textAlignment = .center
-			label.font = .systemFont(ofSize: 22)
+			label.font = .systemFont(ofSize: 26)
 			label.textColor = .label
 			let cellFrame = toView(cell)
-			label.frame = cellFrame.offsetBy(dx: -frame.minX, dy: -frame.minY).insetBy(dx: 3, dy: 3)
+			label.frame = cellFrame.offsetBy(dx: -frame.minX, dy: -frame.minY).insetBy(dx: 4, dy: 6)
 			label.adjustsFontSizeToFitWidth = true
-			label.layer.cornerRadius = 9
+			label.layer.cornerRadius = 12
 			label.layer.cornerCurve = .continuous
 			label.clipsToBounds = true
 			contentView.addSubview(label)
