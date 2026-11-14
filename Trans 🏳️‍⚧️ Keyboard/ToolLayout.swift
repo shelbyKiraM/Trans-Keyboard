@@ -84,14 +84,16 @@ nonisolated enum ToolLayout {
 		for line in text.split(whereSeparator: \.isNewline) {
 			var row: [Key] = []
 			for token in line.split(whereSeparator: \.isWhitespace).map(String.init) {
-				// "name:2" sets a weight; a lone ":" is a character key.
+				// "name:2" sets a weight; "name:." (or "name:") keeps the default 1, handy while
+				// trying widths. A lone ":" is a character key.
 				var name = token, weight = 1.0
 				if token.count > 1, let colon = token.lastIndex(of: ":"), colon != token.startIndex {
-					guard let value = Double(token[token.index(after: colon)...]), value > 0 else {
-						problems.append(token); continue
+					let given = token[token.index(after: colon)...]
+					if given != "." && !given.isEmpty {
+						guard let value = Double(given), value > 0 else { problems.append(token); continue }
+						weight = value
 					}
 					name = String(token[..<colon])
-					weight = value
 				}
 				guard names.contains(name) || name.count == 1 else { problems.append(token); continue }
 				row.append(Key(name: name, weight: weight))
