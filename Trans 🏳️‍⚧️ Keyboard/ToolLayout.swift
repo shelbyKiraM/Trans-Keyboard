@@ -21,30 +21,38 @@ nonisolated enum ToolLayout {
 			}
 		}
 
-		/// The default. On the tools page, row 3's middle keys are about as wide as z…m and ↑
-		/// sits over ↓ in the bottom row.
+		/// The default: the layout tuned on the phone on 2026-11-14.
 		var defaultText: String {
 			switch self {
 			case .toolsPage:
 				"""
-				cut copy paste format undo redo
-				openApp textStyle devKeys autoPair sidePanels deleteForward
-				123:1.34 lineStart wordStart wordEnd lineEnd up tab dismiss backspace:1.34
-				abc:1.5 emoji space:2 left down right return:2.5
+				format:2 textStyle:2 copy:1 paste:1 openApp:1 devKeys:1 autoPair:2 sidePanels:2 dismiss:2.5
+
+				tab:1.5 undo:1 lineStart:1 wordStart up:3 wordEnd lineEnd redo deleteForward:1.4
+
+				123:1.1 left:2 down:2 right:2 backspace:1
+
+				abc:1.7 emoji:.95 format space:3 .:1 return:2.8
 				"""
 			case .leftPanel:
 				"""
-				openApp devKeys autoPair
-				textStyle cut copy
-				sidePanels dismiss tab
-				paste format
+				undo tab:1.2
+
+				textStyle:1.2 ?
+
+				format:1.2 !
+
+				sidePanels:1.2 /
 				"""
 			case .rightPanel:
 				"""
-				undo redo
-				lineStart lineEnd
+				wordStart wordEnd
+
 				up down
+
 				left right
+
+				dismiss:1.5 redo
 				"""
 			}
 		}
