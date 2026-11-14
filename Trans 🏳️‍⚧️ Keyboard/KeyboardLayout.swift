@@ -143,10 +143,11 @@ enum KeyboardLayout {
 		var keys: [KeySpec] = []
 		for (row, names) in rows.prefix(4).enumerated() {
 			// "gap" takes up its width like a key but draws nothing (action nil).
-			let entries: [(action: KeyAction?, weight: CGFloat)] = names.filter { $0.name != "globe" || showsGlobe }
+			let entries: [(name: String, action: KeyAction?, weight: CGFloat)] = names
+				.filter { $0.name != "globe" || showsGlobe }
 				.compactMap { entry in
-					if entry.name == "gap" { return (nil, CGFloat(entry.weight)) }
-					return action(named: entry.name).map { ($0, CGFloat(entry.weight)) }
+					if entry.name == "gap" { return (entry.name, nil, CGFloat(entry.weight)) }
+					return action(named: entry.name).map { (entry.name, $0, CGFloat(entry.weight)) }
 				}
 			guard entries.contains(where: { $0.action != nil }) else { continue }
 			let unit = (maxX - minX - gap * CGFloat(entries.count - 1)) / entries.reduce(0) { $0 + $1.weight }
@@ -155,6 +156,12 @@ enum KeyboardLayout {
 				if let action = entry.action {
 					var spec = key(action, x: x, width: unit * entry.weight, row: row)
 					spec.specialTint = action == .character("\t")  // tab is a tool here, not a character key
+					if entry.name == "longDot" {
+						// The letters page's "." key: special tint, hold for punctuation ("?" default).
+						spec.specialTint = true
+						spec.alternates = dotAlternates
+						spec.defaultAlternate = dotAlternates.firstIndex(of: "?")
+					}
 					keys.append(spec)
 				}
 				x += unit * entry.weight + gap
@@ -184,6 +191,7 @@ enum KeyboardLayout {
 		case "backspace": return .backspace
 		case "space": return .space
 		case "return": return .returnKey
+		case "longDot": return .character(".")
 		default: return name.count == 1 ? .character(name) : nil
 		}
 	}

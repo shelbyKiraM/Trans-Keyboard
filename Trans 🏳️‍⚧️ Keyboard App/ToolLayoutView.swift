@@ -56,5 +56,5 @@ struct ToolLayoutView: View {
 
 extension ToolLayout {
 	/// How the layout text works, shown under the editor's link.
-	static let help = "One line per key row, up to 4. Keys by name, a space apart; name:2 makes a key twice as wide as a plain one in its row. gap is empty space (gap:0.5 for half a key). Any other single character types itself. Empty means the default."
+	static let help = "One line per key row, up to 4. Keys by name, a space apart; name:2 makes a key twice as wide as a plain one in its row. gap is empty space (gap:0.5 for half a key). longDot is the letters page's period, held for punctuation. Any other single character types itself. Empty means the default."
 }
