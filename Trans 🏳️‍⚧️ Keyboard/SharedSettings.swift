@@ -116,6 +116,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "recentEmoji") }
 	}
 	
+	/// Edited tool layouts (`ToolLayout.Area` raw value → text). Missing areas use the default.
+	static var toolLayout: [String: String] {
+		get { defaults?.dictionary(forKey: "toolLayout") as? [String: String] ?? [:] }
+		set { defaults?.set(newValue, forKey: "toolLayout") }
+	}
+	
 	/// The user's own emoji suggestions, by lowercase word. Shown before the built-in ones.
 	static var customEmoji: [String: [String]] {
 		get { defaults?.dictionary(forKey: "customEmoji") as? [String: [String]] ?? [:] }

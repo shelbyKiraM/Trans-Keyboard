@@ -743,6 +743,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			case .down: keyView.show(symbol: "arrow.down")
 			case .lineStart: keyView.show(symbol: "arrow.left.to.line")
 			case .lineEnd: keyView.show(symbol: "arrow.right.to.line")
+			case .wordStart: keyView.show(symbol: "chevron.backward.2")
+			case .wordEnd: keyView.show(symbol: "chevron.forward.2")
 			case .deleteForward: keyView.show(symbol: "delete.right")
 			case .copy: keyView.show(text: "⧉", size: 24)
 			case .cut: keyView.show(text: "✂\u{FE0E}", size: 24)
@@ -1332,6 +1334,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updateAutoShift()
 	}
 	
+	/// Letters, digits, apostrophes and underscores make up a word for the word-move tools.
+	private static func isWordCharacter(_ character: Character) -> Bool {
+		character.isLetter || character.isNumber || character == "'" || character == "_"
+	}
+	
 	private func run(_ tool: Tool) {
 		let proxy = textDocumentProxy
 		if [.cut, .paste, .format].contains(tool) { history.begin(.other) }
@@ -1346,6 +1353,18 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .lineEnd:
 			let after = proxy.documentContextAfterInput ?? ""
 			proxy.adjustTextPosition(byCharacterOffset: after.prefix { $0 != "\n" }.utf16.count)
+		case .wordStart:
+			// Like Option-← on a Mac: back over spaces and punctuation, then the word.
+			let before = String((proxy.documentContextBeforeInput ?? "").reversed())
+			let gap = before.prefix { !Self.isWordCharacter($0) }
+			let word = before.dropFirst(gap.count).prefix(while: Self.isWordCharacter)
+			proxy.adjustTextPosition(byCharacterOffset: -(gap.utf16.count + word.utf16.count))
+		case .wordEnd:
+			// Like Option-→: over spaces and punctuation, then to the word's end.
+			let after = proxy.documentContextAfterInput ?? ""
+			let gap = after.prefix { !Self.isWordCharacter($0) }
+			let word = after.dropFirst(gap.count).prefix(while: Self.isWordCharacter)
+			proxy.adjustTextPosition(byCharacterOffset: gap.utf16.count + word.utf16.count)
 		case .deleteForward:
 			history.begin(.other)
 			history.deleteForward()

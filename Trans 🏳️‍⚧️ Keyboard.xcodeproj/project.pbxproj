@@ -62,6 +62,7 @@
 				format.js,
 				ScriptRunner.swift,
 				SharedSettings.swift,
+				ToolLayout.swift,
 			);
 			target = 000000000000000100000000 /* Trans 🏳️‍⚧️ Keyboard App */;
 		};

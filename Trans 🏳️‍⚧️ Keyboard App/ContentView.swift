@@ -290,6 +290,14 @@ struct ContentView: View {
 					Text("None").tag(ToolsKeySide.off)
 				}
 				toolsIconRow
+				NavigationLink {
+					ToolLayoutView()
+				} label: {
+					VStack(alignment: .leading, spacing: 2) {
+						Text("Tools layout")
+						Text(ToolLayout.help).font(.footnote).foregroundStyle(.secondary)
+					}
+				}
 			}
 			emojiSection
 			Section {

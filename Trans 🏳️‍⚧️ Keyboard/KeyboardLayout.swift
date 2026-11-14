@@ -32,7 +32,7 @@ enum FieldKind {
 }
 
 enum Tool: Equatable {
-	case left, right, up, down, lineStart, lineEnd, deleteForward
+	case left, right, up, down, lineStart, lineEnd, wordStart, wordEnd, deleteForward
 	case copy, cut, paste, format, undo, redo, openApp, dismiss, devKeys, autoPair, sidePanels
 	/// Tap: Regular ↔ Writer. Hold: pick any `TextStyle`.
 	case textStyle
@@ -128,40 +128,58 @@ enum KeyboardLayout {
 	}
 	
 	/// Tool panels beside the letters (landscape, or portrait when switched on), like the old
-	/// Plus phones: settings and edits on the left, history and caret moves on the right. They
-	/// reach into the letter area's side margin, leaving a 6 px gap to the outer letter keys.
+	/// Plus phones, laid out from `ToolLayout` (editable in the app). They reach into the
+	/// letter area's side margin, leaving a 6 px gap to the outer letter keys.
 	private static var sidePanelKeys: [KeySpec] {
-		var keys: [KeySpec] = []
-		let gap: CGFloat = 12, edge: CGFloat = 10, inner: CGFloat = 13  // letters start at 19
-		let left: [[KeyAction]] = [
-			[.tool(.openApp), .tool(.devKeys), .tool(.autoPair)],
-			[.layer(.tools), .tool(.cut), .tool(.copy)],
-			[.tool(.sidePanels), .tool(.dismiss), .character("\t")],
-			[.tool(.paste), .tool(.format)],
-		]
-		keys += panel(left, from: -leftPanelWidth + edge, to: inner, gap: gap)
-		let right: [[KeyAction]] = [
-			[.tool(.undo), .tool(.redo)],
-			[.tool(.lineStart), .tool(.lineEnd)],
-			[.tool(.up), .tool(.down)],
-			[.tool(.left), .tool(.right)],
-		]
-		keys += panel(right, from: designSize.width - inner, to: designSize.width + rightPanelWidth - edge, gap: gap)
-		return keys
+		let edge: CGFloat = 10, inner: CGFloat = 13  // letters start at 19
+		return toolKeys(ToolLayout.rows(.leftPanel), from: -leftPanelWidth + edge, to: inner, gap: 12, showsGlobe: false)
+		+ toolKeys(ToolLayout.rows(.rightPanel), from: designSize.width - inner,
+							 to: designSize.width + rightPanelWidth - edge, gap: 12, showsGlobe: false)
 	}
 	
-	/// Rows of keys spread evenly between `minX` and `maxX`.
-	private static func panel(_ rows: [[KeyAction]], from minX: CGFloat, to maxX: CGFloat, gap: CGFloat) -> [KeySpec] {
+	/// Keys for `ToolLayout` rows, each row spread between `minX` and `maxX` by weight.
+	private static func toolKeys(_ rows: [[ToolLayout.Key]], from minX: CGFloat, to maxX: CGFloat,
+															 gap: CGFloat, showsGlobe: Bool) -> [KeySpec] {
 		var keys: [KeySpec] = []
-		for (row, actions) in rows.enumerated() {
-			let width = (maxX - minX - gap * CGFloat(actions.count - 1)) / CGFloat(actions.count)
-			for (column, action) in actions.enumerated() {
-				var spec = key(action, x: minX + CGFloat(column) * (width + gap), width: width, row: row)
-				spec.specialTint = action == .character("\t")  // tab is a tool here, not a character key
+		for (row, names) in rows.prefix(4).enumerated() {
+			let entries = names.filter { $0.name != "globe" || showsGlobe }
+				.compactMap { entry in action(named: entry.name).map { (action: $0, weight: CGFloat(entry.weight)) } }
+			guard !entries.isEmpty else { continue }
+			let unit = (maxX - minX - gap * CGFloat(entries.count - 1)) / entries.reduce(0) { $0 + $1.weight }
+			var x = minX
+			for entry in entries {
+				var spec = key(entry.action, x: x, width: unit * entry.weight, row: row)
+				spec.specialTint = entry.action == .character("\t")  // tab is a tool here, not a character key
 				keys.append(spec)
+				x += unit * entry.weight + gap
 			}
 		}
 		return keys
+	}
+	
+	private static let toolsByName: [String: Tool] = [
+		"left": .left, "right": .right, "up": .up, "down": .down, "lineStart": .lineStart, "lineEnd": .lineEnd,
+		"wordStart": .wordStart, "wordEnd": .wordEnd, "deleteForward": .deleteForward, "copy": .copy, "cut": .cut,
+		"paste": .paste, "format": .format, "undo": .undo, "redo": .redo, "openApp": .openApp, "dismiss": .dismiss,
+		"devKeys": .devKeys, "autoPair": .autoPair, "sidePanels": .sidePanels, "textStyle": .textStyle,
+	]
+	
+	/// The key a `ToolLayout` name stands for; any other single character types itself.
+	private static func action(named name: String) -> KeyAction? {
+		if let tool = toolsByName[name] { return .tool(tool) }
+		switch name {
+		case "abc": return .layer(.letters)
+		case "123": return .layer(.numbers)
+		case "symbols": return .layer(.symbols)
+		case "tools": return .layer(.tools)
+		case "emoji": return .nextKeyboard
+		case "globe": return .globe
+		case "tab": return .character("\t")
+		case "backspace": return .backspace
+		case "space": return .space
+		case "return": return .returnKey
+		default: return name.count == 1 ? .character(name) : nil
+		}
 	}
 	
 	/// `toolsKey` puts a second tools key beside space; off while the side panels hold every tool.
@@ -234,38 +252,9 @@ enum KeyboardLayout {
 		return keys
 	}
 	
-	/// The tools page: ABC and edits on top, toggles, line moves and deletes, then a bottom row
-	/// with the arrows in an inverted T at the right (↑ above ↓).
+	/// The tools page, laid out from `ToolLayout` (editable in the app) across the full width.
 	private static func toolsPageKeys(showsGlobe: Bool) -> [KeySpec] {
-		var keys: [KeySpec] = []
-		func spread(_ tools: [Tool], row: Int) {
-			let pitch = (1301 - 228 + 18) / CGFloat(tools.count)
-			for (index, tool) in tools.enumerated() {
-				keys.append(key(.tool(tool), x: 228 + CGFloat(index) * pitch, width: pitch - 18, row: row))
-			}
-		}
-		keys.append(key(.layer(.letters), x: 20, width: 190, row: 0))
-		spread([.cut, .copy, .paste, .format, .undo, .redo], row: 0)
-		keys.append(key(.tool(.openApp), x: 20, width: 190, row: 1))
-		spread([.textStyle, .devKeys, .autoPair, .sidePanels, .dismiss], row: 1)
-		keys.append(key(.tool(.lineStart), x: 20, width: 361, row: 2))
-		keys.append(key(.tool(.lineEnd), x: 399, width: 364, row: 2))
-		keys.append(key(.tool(.up), x: 781, width: 112, row: 2))
-		keys.append(key(.tool(.deleteForward), x: 911, width: 221, row: 2))
-		keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))
-		keys.append(key(.layer(.numbers), x: 20, width: 190, row: 3))
-		keys.append(key(.nextKeyboard, x: 228, width: 130, row: 3))
-		var spaceX: CGFloat = 376
-		if showsGlobe {
-			keys.append(key(.globe, x: spaceX, width: 130, row: 3))
-			spaceX += 148
-		}
-		keys.append(key(.space, x: spaceX, width: 633 - spaceX, row: 3))
-		for (index, tool) in [Tool.left, .down, .right].enumerated() {
-			keys.append(key(.tool(tool), x: 651 + CGFloat(index) * 130, width: 112, row: 3))
-		}
-		keys.append(key(.returnKey, x: 1041, width: 260, row: 3))
-		return keys
+		toolKeys(ToolLayout.rows(.toolsPage), from: 20, to: 1301, gap: 18, showsGlobe: showsGlobe)
 	}
 	
 	/// Accents and related characters offered when a key is held, like the stock keyboard.
