@@ -877,7 +877,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .ended:
 			barTouches[id] = nil
 			let drag = barDrags.removeValue(forKey: id)
-			if (drag?.moved ?? 0) < 10 {
+			if touch.location(in: view).y < 0 {
+				// Slid up off the keyboard: the suggestion is not picked.
+				debugLog("bar up above keyboard: cancelled")
+			} else if (drag?.moved ?? 0) < 10 {
 				button?.sendActions(for: .touchUpInside)
 			} else if let drag, touch.timestamp - drag.time < 0.08 {
 				// Released while moving: the row coasts on and slows, like a scroll view.
@@ -1071,6 +1074,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		debugLog("end mode=\(active.mode) key=\(active.key) moved=\(Int(hypot(point.x - active.path[0].x, point.y - active.path[0].y)))")
 		logTopStripCovers()
 		finish(active)
+		// Released above the keyboard (slid up off it): cancel, like the stock keyboard. Taps,
+		// held popups and page slides type nothing; glides still count.
+		if point.y < 0, active.mode != .glide {
+			debugLog("end above keyboard: cancelled")
+			return
+		}
 		switch active.mode {
 		case .tap:
 			let action = keys[active.key].action
