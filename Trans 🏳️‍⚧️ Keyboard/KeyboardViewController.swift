@@ -1107,8 +1107,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				perform(action)
 			}
 		case .layerSlide(let previous):
-			// Released on a character or a tool: use it and return. Released elsewhere: stay on the new layer.
-			if let index = keyIndex(at: point), active.path.count > 1 {
+			// Released on a character or a tool after a real slide: use it and return. A tap (the
+			// finger stayed within a third of a key) or a release elsewhere stays on the new layer.
+			// (The path always has 2+ points by now: release adds one, so it can't tell a tap.)
+			let slid = active.path.contains { hypot($0.x - active.path[0].x, $0.y - active.path[0].y) > 45 }
+			if slid, let index = keyIndex(at: point) {
 				switch keys[index].action {
 				case .character, .tool:
 					perform(keys[index].action)
