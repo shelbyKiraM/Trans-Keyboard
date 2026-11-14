@@ -55,7 +55,7 @@ nonisolated enum ToolLayout {
 		"left", "right", "up", "down", "lineStart", "lineEnd", "wordStart", "wordEnd", "deleteForward",
 		"copy", "cut", "paste", "format", "undo", "redo", "openApp", "dismiss", "devKeys", "autoPair",
 		"sidePanels", "textStyle", "abc", "123", "symbols", "tools", "emoji", "globe", "tab",
-		"backspace", "space", "return",
+		"backspace", "space", "return", "gap",
 	]
 
 	struct Key: Equatable {

@@ -142,15 +142,21 @@ enum KeyboardLayout {
 															 gap: CGFloat, showsGlobe: Bool) -> [KeySpec] {
 		var keys: [KeySpec] = []
 		for (row, names) in rows.prefix(4).enumerated() {
-			let entries = names.filter { $0.name != "globe" || showsGlobe }
-				.compactMap { entry in action(named: entry.name).map { (action: $0, weight: CGFloat(entry.weight)) } }
-			guard !entries.isEmpty else { continue }
+			// "gap" takes up its width like a key but draws nothing (action nil).
+			let entries: [(action: KeyAction?, weight: CGFloat)] = names.filter { $0.name != "globe" || showsGlobe }
+				.compactMap { entry in
+					if entry.name == "gap" { return (nil, CGFloat(entry.weight)) }
+					return action(named: entry.name).map { ($0, CGFloat(entry.weight)) }
+				}
+			guard entries.contains(where: { $0.action != nil }) else { continue }
 			let unit = (maxX - minX - gap * CGFloat(entries.count - 1)) / entries.reduce(0) { $0 + $1.weight }
 			var x = minX
 			for entry in entries {
-				var spec = key(entry.action, x: x, width: unit * entry.weight, row: row)
-				spec.specialTint = entry.action == .character("\t")  // tab is a tool here, not a character key
-				keys.append(spec)
+				if let action = entry.action {
+					var spec = key(action, x: x, width: unit * entry.weight, row: row)
+					spec.specialTint = action == .character("\t")  // tab is a tool here, not a character key
+					keys.append(spec)
+				}
 				x += unit * entry.weight + gap
 			}
 		}
