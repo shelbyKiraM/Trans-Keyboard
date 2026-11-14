@@ -328,21 +328,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// requested one only on a later layout pass: ask again once shown, and once more after.
 		requestHeightAgain()
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.requestHeightAgain() }
-		unclipAboveKeyboard()
-	}
-	
-	/// Test: lets held-key popups draw above the keyboard's top edge, like the stock keyboard,
-	/// by turning off clipping on the view and the views iOS hosts it in. If the host process
-	/// still clips, top-row popups get cut off there.
-	private func unclipAboveKeyboard() {
-		var current: UIView? = view
-		var chain: [String] = []
-		while let candidate = current {
-			candidate.clipsToBounds = false
-			chain.append(String(describing: type(of: candidate)))
-			current = candidate.superview
-		}
-		debugLog("unclip \(chain.joined(separator: " < "))")
 	}
 	
 	private var heightNudge: UIView?
@@ -1186,9 +1171,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let defaultIndex = key.defaultAlternate
 		let anchorX = defaultIndex.map { key.frame.midX - (CGFloat(column($0)) + 0.5) * cell.width }
 		?? key.frame.midX - width / 2
-		// No floor at 0: top-row popups reach above the keyboard (see unclipAboveKeyboard).
+		// iOS clips a keyboard at its top edge (tested 2026-11-14), so popups stay inside it.
 		let origin = CGPoint(x: min(max(19, anchorX), 1301 - width),
-												 y: key.frame.minY - cell.height * CGFloat(rows) - 12)
+												 y: max(0, key.frame.minY - cell.height * CGFloat(rows) - 12))
 		let options = key.alternates.map { shift == .off || $0.count > 1 ? $0 : $0.uppercased() }
 		var frames: [CGRect] = []
 		for index in key.alternates.indices {
