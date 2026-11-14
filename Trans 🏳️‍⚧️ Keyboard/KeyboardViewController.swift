@@ -328,6 +328,21 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// requested one only on a later layout pass: ask again once shown, and once more after.
 		requestHeightAgain()
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.requestHeightAgain() }
+		unclipAboveKeyboard()
+	}
+	
+	/// Test: lets held-key popups draw above the keyboard's top edge, like the stock keyboard,
+	/// by turning off clipping on the view and the views iOS hosts it in. If the host process
+	/// still clips, top-row popups get cut off there.
+	private func unclipAboveKeyboard() {
+		var current: UIView? = view
+		var chain: [String] = []
+		while let candidate = current {
+			candidate.clipsToBounds = false
+			chain.append(String(describing: type(of: candidate)))
+			current = candidate.superview
+		}
+		debugLog("unclip \(chain.joined(separator: " < "))")
 	}
 	
 	private var heightNudge: UIView?
@@ -1156,22 +1171,28 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func showAlternates(_ id: ObjectIdentifier) {
 		guard var active = activeTouches[id], active.mode == .tap else { return }
 		let key = keys[active.key]
-		// Up to 8 options fit one row (accents); more, or longer ones (".com"), use two rows.
+		// One row like the stock keyboard (cells narrow to fit up to 12 accents); longer
+		// options (".com") or more than 12 use two rows.
 		let long = key.alternates.contains { $0.count > 1 }
-		let rows = key.alternates.count > 8 || long ? 2 : 1
+		let rows = key.alternates.count > 12 || long ? 2 : 1
 		let columns = (key.alternates.count + rows - 1) / rows
-		let cell = CGSize(width: long ? 200 : 110, height: 120)
+		let cell = CGSize(width: long ? 200 : min(110, 1282 / CGFloat(columns)), height: 120)
 		let width = cell.width * CGFloat(columns)
-		// The default option sits right above the finger: a held letter's digit, or "?" on ".".
+		// Keys on the right half run leftward, so the plain letter stays over the key
+		// (n: ŋ ṉ ň ņ ń ñ n), as on the stock keyboard.
+		let mirrored = rows == 1 && key.frame.midX > KeyboardLayout.designSize.width / 2
+		func column(_ index: Int) -> Int { mirrored ? columns - 1 - index % columns : index % columns }
+		// The default option sits right above the finger: a held letter's digit or plain letter, "?" on ".".
 		let defaultIndex = key.defaultAlternate
-		let anchorX = defaultIndex.map { key.frame.midX - (CGFloat($0 % columns) + 0.5) * cell.width }
+		let anchorX = defaultIndex.map { key.frame.midX - (CGFloat(column($0)) + 0.5) * cell.width }
 		?? key.frame.midX - width / 2
+		// No floor at 0: top-row popups reach above the keyboard (see unclipAboveKeyboard).
 		let origin = CGPoint(x: min(max(19, anchorX), 1301 - width),
-												 y: max(0, key.frame.minY - cell.height * CGFloat(rows) - 12))
+												 y: key.frame.minY - cell.height * CGFloat(rows) - 12)
 		let options = key.alternates.map { shift == .off || $0.count > 1 ? $0 : $0.uppercased() }
 		var frames: [CGRect] = []
 		for index in key.alternates.indices {
-			frames.append(CGRect(x: origin.x + CGFloat(index % columns) * cell.width,
+			frames.append(CGRect(x: origin.x + CGFloat(column(index)) * cell.width,
 													 y: origin.y + CGFloat(index / columns) * cell.height,
 													 width: cell.width, height: cell.height))
 		}
