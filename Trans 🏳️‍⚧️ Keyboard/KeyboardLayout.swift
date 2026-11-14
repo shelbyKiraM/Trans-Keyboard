@@ -270,19 +270,21 @@ enum KeyboardLayout {
 	
 	/// Accents and related characters offered when a key is held, like the stock keyboard.
 	private static let heldAlternates: [Character: [String]] = [
-		"q": ["1"], "w": ["2"], "r": ["4"], "t": ["5"], "p": ["0"],
-		"e": ["3", "è", "é", "ê", "ë", "ē", "ė", "ę"],
-		"y": ["6", "ÿ", "ý"],
-		"u": ["7", "û", "ü", "ù", "ú", "ū"],
-		"i": ["8", "î", "ï", "í", "ī", "į", "ì"],
-		"o": ["9", "ô", "ö", "ò", "ó", "œ", "ø", "ō", "õ"],
-		"a": ["à", "á", "â", "ä", "æ", "ã", "å", "ā"],
-		"c": ["ç", "ć", "č"],
-		"n": ["ñ", "ń"],
-		"s": ["ß", "ś", "š"],
-		"z": ["ž", "ź", "ż"],
-		"l": ["ł"],
-		"g": ["ğ"],
+		// Letters: the plain letter first (picked when the finger doesn't move), then accents,
+		// commonest first. Top-row letters start with their digit, which is picked instead.
+		"q": ["1", "q"], "w": ["2", "w", "ŵ"],
+		"e": ["3", "e", "é", "è", "ê", "ë", "ē", "ė", "ę", "ě", "ẽ"],
+		"r": ["4", "r", "ř", "ṟ"], "t": ["5", "t", "þ", "ț", "ť", "ṯ"],
+		"y": ["6", "y", "ý", "ÿ", "ŷ"],
+		"u": ["7", "u", "ü", "ú", "ù", "û", "ū", "ů", "ű", "ũ", "ų", "ǔ"],
+		"i": ["8", "i", "į", "ı", "ī", "ĩ", "ï", "í", "ì", "î", "ǐ"],
+		"o": ["9", "o", "ő", "ō", "õ", "ø", "œ", "ǒ", "ö", "ó", "ò", "ô"],
+		"p": ["0", "p"],
+		"a": ["a", "à", "á", "â", "ä", "æ", "ã", "å", "ā", "ă", "ą", "ǎ"],
+		"s": ["s", "ß", "ś", "š", "ş", "ș"], "d": ["d", "ð", "ď", "ḏ"],
+		"g": ["g", "ğ", "ġ"], "h": ["h", "ħ"], "k": ["k", "ķ"], "l": ["l", "ł", "ļ", "ľ", "ḻ"],
+		"z": ["z", "ž", "ź", "ż"], "c": ["c", "ç", "ć", "č", "ċ"],
+		"n": ["n", "ñ", "ń", "ņ", "ň", "ṉ", "ŋ"],
 		"0": ["°"],
 		"-": ["–", "—", "·"],  // middle dot; the #+= page has the bigger bullet •
 		"$": ["€", "£", "¥", "₩", "¢", "₽", "₹"],
@@ -347,7 +349,8 @@ enum KeyboardLayout {
 				// Symbols offer themselves first and start on it, like the stock keyboard.
 				spec.alternates.insert(String(character), at: 0)
 			}
-			if spec.hint != nil || !character.isLetter && !spec.alternates.isEmpty { spec.defaultAlternate = 0 }
+			// The digit on top-row letters, the plain letter on the rest, the symbol itself on symbols.
+			if !spec.alternates.isEmpty { spec.defaultAlternate = 0 }
 			return spec
 		}
 	}
