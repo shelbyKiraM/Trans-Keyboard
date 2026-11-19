@@ -1337,6 +1337,19 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updateAutoShift()
 	}
 	
+	/// Switches the text style from the tool. Selected text is restyled too (plain letters
+	/// first, so styles convert into each other), as one undo step. Keyboards can't reselect,
+	/// so the caret ends after it; apps may give only the selection's first line.
+	private func pickTextStyle(_ style: TextStyle) {
+		textStyle = style
+		showNotice(style.name)
+		guard let selected = textDocumentProxy.selectedText, !selected.isEmpty else { return }
+		history.begin(.other)
+		history.insert(TextStyle.plain(selected))  // history.style applies the new style
+		history.endGroup()
+		debugLog("restyled \(selected.count) characters as \(style.name)")
+	}
+	
 	/// Letters, digits, apostrophes and underscores make up a word for the word-move tools.
 	private static func isWordCharacter(_ character: Character) -> Bool {
 		character.isLetter || character.isNumber || character == "'" || character == "_"
@@ -1412,8 +1425,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		case .textStyle:
 			// Tap: Regular to Writer, any other style back to Regular. Hold for every style.
-			textStyle = textStyle == .regular ? .writer : .regular
-			showNotice(textStyle.name)
+			pickTextStyle(textStyle == .regular ? .writer : .regular)
 		case .sidePanels:
 			sidePanelsInPortrait.toggle()
 			if hasFullAccess { SharedSettings.sidePanelsInPortrait = sidePanelsInPortrait; SharedSettings.postKeyboardChange() }
@@ -2440,8 +2452,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 			let button = UIButton(configuration: configuration)
 			button.addAction(UIAction { [weak self] _ in
-				self?.textStyle = style
-				self?.showNotice(style.name)
+				self?.pickTextStyle(style)
 			}, for: .touchUpInside)
 			return button
 		}
