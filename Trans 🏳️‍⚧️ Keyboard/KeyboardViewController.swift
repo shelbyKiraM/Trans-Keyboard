@@ -76,6 +76,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var toolsKeySide = ToolsKeySide.right
 	private var devRow = false
 	private var autoPair = false
+	/// Terminal mode: arrows type escape sequences; the bar shows Esc (`SharedSettings.terminalMode`).
+	private var terminalMode = false
+	/// Ctrl was tapped: the next letter types its control character.
+	private var controlArmed = false
 	/// Set while a held opener ("(" from its popup or the code keys) is typed: auto-close does
 	/// the opposite of `autoPair` for it.
 	private var flipPairing = false
@@ -378,6 +382,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		KeyboardLayout.rightPanelWidth = SharedSettings.sidePanelWidth(right: true)
 		devRow = SharedSettings.devRow
 		autoPair = SharedSettings.autoPair
+		terminalMode = SharedSettings.terminalMode
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		sidePanels = wantsSidePanels
 		skinTone = SharedSettings.skinTone
@@ -478,8 +483,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// The bar's touch area runs down to the key area; its capsules stay small,
 		// which keeps a visible gap above the top key row.
 		// The bar starts right of the tools button.
-		let barX = keys.first { $0.action == .layer(.tools) && $0.frame.maxY <= keysTop }
-			.map { viewRect($0.frame).maxX + 4 } ?? 8
+		let barX = keys.filter { $0.frame.maxY <= keysTop }.map { viewRect($0.frame).maxX + 4 }.max() ?? 8
 		suggestionBar.frame = CGRect(x: barX, y: 0, width: view.bounds.width - 8 - barX,
 																 height: keysTop * scale.y)
 		// The surface also covers the bar: bar taps are handled here like key taps
@@ -625,7 +629,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func rebuildKeys() {
 		switchAimLayoutIfNeeded()
 		keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, field: fieldKind,
-															 sidePanels: sidePanels, toolsKeySide: toolsKeySide, top: keysTop)
+															 sidePanels: sidePanels, toolsKeySide: toolsKeySide, terminalMode: terminalMode,
+															 top: keysTop)
 		while keyViews.count < keys.count {
 			let keyView = KeyView()
 			glassContainer.contentView.insertSubview(keyView, belowSubview: touchSurface)
@@ -805,6 +810,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				keyView.show(symbol: "rectangle.split.3x1")
 				showToggle(sidePanelsInPortrait, on: keyView)
 			case .colorPicker: keyView.show(symbol: "eyedropper")
+			case .terminal:
+				keyView.show(symbol: "apple.terminal")
+				showToggle(terminalMode, on: keyView)
+			case .escape: keyView.show(text: "esc", size: 17)
+			case .control:
+				keyView.show(text: "ctrl", size: 17)
+				showToggle(controlArmed, on: keyView)
 			case .textStyle:
 				keyView.show(text: textStyle == .regular ? "𝙰𝓑𝑪" : textStyle.apply("Aa"), size: 18)
 				showToggle(textStyle != .regular, on: keyView)
@@ -1329,6 +1341,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		switch action {
 		case .character("\t") where indentSelection():
 			return
+		case .character(let character) where controlArmed:
+			// Ctrl + a letter (or @ [ \ ] ^ _) is its control character: c → 0x03, [ → ESC.
+			controlArmed = false
+			refreshLabels()
+			if let scalar = character.uppercased().unicodeScalars.first, character.unicodeScalars.count == 1,
+				 (0x40...0x5F).contains(scalar.value), let control = Unicode.Scalar(scalar.value & 0x1F) {
+				textDocumentProxy.insertText(String(Character(control)))
+			} else {
+				perform(.character(character))
+			}
 		case .character(let character):
 			if ".,?!;:".contains(character), !justPicked { applyTextReplacement() }
 			// After a glide or picked suggestion, a new word gets its space; punctuation attaches.
@@ -1433,10 +1455,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let proxy = textDocumentProxy
 		if [.cut, .paste, .format].contains(tool) { history.begin(.other) }
 		switch tool {
+		// Terminal mode: arrows as the ANSI sequences a hardware keyboard's arrows send.
+		case .left where terminalMode: proxy.insertText("\u{1B}[D")
+		case .right where terminalMode: proxy.insertText("\u{1B}[C")
+		case .up where terminalMode: proxy.insertText("\u{1B}[A")
+		case .down where terminalMode: proxy.insertText("\u{1B}[B")
 		case .left: stepCharacter(forward: false)
 		case .right: stepCharacter(forward: true)
 		case .up: stepLine(down: false)
 		case .down: stepLine(down: true)
+		case .escape: proxy.insertText("\u{1B}")
+		case .control:
+			controlArmed.toggle()
+			refreshLabels()
+		case .terminal:
+			terminalMode.toggle()
+			if hasFullAccess { SharedSettings.terminalMode = terminalMode; SharedSettings.postKeyboardChange() }
+			rebuildKeys()
+			showNotice(terminalMode ? "Terminal mode on: arrows send escape codes" : "Terminal mode off")
 		case .lineStart:
 			let before = proxy.documentContextBeforeInput ?? ""
 			proxy.adjustTextPosition(byCharacterOffset: -before.split(separator: "\n", omittingEmptySubsequences: false).last!.utf16.count)

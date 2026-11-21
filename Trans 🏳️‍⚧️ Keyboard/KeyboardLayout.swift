@@ -40,6 +40,12 @@ enum Tool: Equatable {
 	case textStyle
 	/// Opens the color picker page.
 	case colorPicker
+	/// Terminal mode on/off: arrows type ANSI escape sequences (for shells in apps like Blink).
+	case terminal
+	/// Types ESC (0x1B).
+	case escape
+	/// Ctrl: the next letter (or @ [ \ ] ^ _) types its control character (c → 0x03).
+	case control
 }
 
 enum KeyAction: Equatable {
@@ -111,7 +117,7 @@ enum KeyboardLayout {
 	/// `sidePanels` adds the landscape tool columns left and right of the keys.
 	static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
 									 sidePanels: Bool = false, toolsKeySide: ToolsKeySide = .off,
-									 top: CGFloat = keysTop) -> [KeySpec] {
+									 terminalMode: Bool = false, top: CGFloat = keysTop) -> [KeySpec] {
 		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: toolsKeySide)
 		if sidePanels { keys += sidePanelKeys }
 		keys = keys.map {
@@ -120,7 +126,10 @@ enum KeyboardLayout {
 			return spec
 		}
 		if layer != .numpad && layer != .emoji {
-			keys.append(KeySpec(action: .layer(.tools), frame: toolsButtonFrame(top: top, sidePanels: sidePanels)))
+			let tools = toolsButtonFrame(top: top, sidePanels: sidePanels)
+			keys.append(KeySpec(action: .layer(.tools), frame: tools))
+			// Terminal mode puts Esc right of it; the suggestion bar starts after both.
+			if terminalMode { keys.append(KeySpec(action: .tool(.escape), frame: tools.offsetBy(dx: tools.width + 12, dy: 0))) }
 		}
 		return keys
 	}
@@ -213,7 +222,7 @@ enum KeyboardLayout {
 		"wordStart": .wordStart, "wordEnd": .wordEnd, "deleteForward": .deleteForward, "copy": .copy, "cut": .cut,
 		"paste": .paste, "format": .format, "undo": .undo, "redo": .redo, "openApp": .openApp, "dismiss": .dismiss,
 		"devKeys": .devKeys, "autoPair": .autoPair, "sidePanels": .sidePanels, "textStyle": .textStyle,
-		"colorPicker": .colorPicker,
+		"colorPicker": .colorPicker, "terminal": .terminal, "esc": .escape, "ctrl": .control,
 	]
 	
 	/// The key a `ToolLayout` name stands for; any other single character types itself.

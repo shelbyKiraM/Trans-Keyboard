@@ -94,6 +94,12 @@ nonisolated enum SharedSettings {
 	}
 	
 	/// Typing an opening bracket or quote also types its partner, with the cursor between.
+	/// Terminal mode (its tool key): arrows type escape sequences, and the bar gets an Esc key.
+	static var terminalMode: Bool {
+		get { defaults?.bool(forKey: "terminalMode") ?? false }
+		set { defaults?.set(newValue, forKey: "terminalMode") }
+	}
+	
 	static var autoPair: Bool {
 		get { defaults?.object(forKey: "autoPair") as? Bool ?? true }
 		set { defaults?.set(newValue, forKey: "autoPair") }
