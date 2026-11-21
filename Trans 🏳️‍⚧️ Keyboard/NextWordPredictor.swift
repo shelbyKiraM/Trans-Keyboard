@@ -35,8 +35,10 @@ final class NextWordPredictor: Sendable {
 	func predict(after word: String?, learned: [String: Int]) -> [String] {
 		guard let word = word?.lowercased() else { return Self.sentenceStarters }
 		let prefix = word + " "
+		// Keys may hold capitals and more than two words when edited in the app ("Shelby Kira
+		// Marvell"): the first word matches in any case, and the rest is offered as one phrase.
 		let mine = learned
-			.filter { $0.key.hasPrefix(prefix) }
+			.filter { $0.key.lowercased().hasPrefix(prefix) }
 			.sorted { $0.value > $1.value }
 			.map { String($0.key.dropFirst(prefix.count)) }
 		var result: [String] = []
