@@ -1356,8 +1356,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 			rejectedGlide = nil
 			history.insert(" ")
-			// Space leaves the other pages, except the tools page in code mode (indenting, arrows).
-			if layer != .letters, !(devRow && layer == .tools) { switchLayer(.letters) }
+			// Space leaves the other pages, except the tools page in code mode (indenting, arrows)
+			// and the color page, whose bottom row is for placing colors.
+			if layer != .letters, layer != .color, !(devRow && layer == .tools) { switchLayer(.letters) }
 			showPredictions()
 		case .returnKey:
 			if !justPicked { applyTextReplacement(symbols: true) }

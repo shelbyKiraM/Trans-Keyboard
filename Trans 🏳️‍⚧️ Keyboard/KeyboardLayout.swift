@@ -241,7 +241,14 @@ enum KeyboardLayout {
 															 toolsKey: ToolsKeySide) -> [KeySpec] {
 		if layer == .numpad { return numpadKeys }
 		if layer == .emoji || layer == .color {
-			return [key(.layer(.letters), x: 20, width: 190, row: 3), key(.backspace, x: 1150, width: sideKeyWidth, row: 3)]
+			var keys = [key(.layer(.letters), x: 20, width: 190, row: 3), key(.backspace, x: 1150, width: sideKeyWidth, row: 3)]
+			if layer == .color {
+				// Between ABC and ⌫: tools, space and the arrows, for moving around while placing colors.
+				keys += toolKeys([["tools", "space", "left", "right", "up", "down"].map { ToolLayout.Key(name: $0, weight: $0 == "space" ? 3 : 1) }],
+												 from: 228, to: 1132, gap: 18, showsGlobe: false)
+					.map { var spec = $0; spec.frame.origin.y = rowTops[3]; return spec }
+			}
+			return keys
 		}
 		var keys: [KeySpec] = []
 		switch layer {
