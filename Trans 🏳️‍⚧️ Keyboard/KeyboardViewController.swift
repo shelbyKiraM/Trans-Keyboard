@@ -49,8 +49,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private let glassContainer = UIVisualEffectView(effect: UIGlassContainerEffect())
 	private let touchSurface = TouchSurface()
 	private let suggestionBar = UIStackView()
-	/// Hairline under the suggestion bar, where bar taps end and the keys begin.
-	private let barLine = FadedLine()
 	private let alternatesView = AlternatesView()
 	private let keyPopup = KeyPopupView()
 	private let glideTrail = GlideTrailView()
@@ -231,9 +229,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		topLine.frame = CGRect(x: view.bounds.width * 0.1, y: 0, width: view.bounds.width * 0.8, height: pixel)
 		topLine.autoresizingMask = [.flexibleWidth, .flexibleLeftMargin, .flexibleRightMargin, .flexibleBottomMargin]
 		view.addSubview(topLine)
-		barLine.backgroundColor = UIColor.label.withAlphaComponent(0.22)
-		barLine.isUserInteractionEnabled = false
-		view.addSubview(barLine)
 		view.addSubview(alternatesView)
 		
 		let height = view.heightAnchor.constraint(equalToConstant: Self.portraitHeight)
@@ -481,9 +476,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			.map { viewRect($0.frame).maxX + 4 } ?? 8
 		suggestionBar.frame = CGRect(x: barX, y: 0, width: view.bounds.width - 8 - barX,
 																 height: keysTop * scale.y)
-		// Full width, just above the keys' top edge, where bar taps end.
-		let pixel = 1 / max(traitCollection.displayScale, 1)
-		barLine.frame = CGRect(x: 0, y: suggestionBar.frame.maxY - pixel, width: view.bounds.width, height: pixel)
 		// The surface also covers the bar: bar taps are handled here like key taps
 		// (see handleBarTouch), not by the buttons themselves.
 		touchSurface.frame = view.bounds
@@ -2404,7 +2396,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func addDividers(to stack: UIStackView, color: UIColor) {
 		let slots = stack.arrangedSubviews
 		for index in slots.indices.dropFirst() where slots[index - 1].tag == 0 && slots[index].tag == 0 {
-			let divider = UIView()
+			let divider = FadedLine(vertical: true)
 			divider.backgroundColor = color.withAlphaComponent(0.2)
 			divider.isUserInteractionEnabled = false
 			divider.translatesAutoresizingMaskIntoConstraints = false
@@ -2413,7 +2405,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				divider.centerXAnchor.constraint(equalTo: slots[index].leadingAnchor, constant: -stack.spacing / 2),
 				divider.centerYAnchor.constraint(equalTo: slots[index].centerYAnchor, constant: -2),
 				divider.widthAnchor.constraint(equalToConstant: 1 / max(traitCollection.displayScale, 1)),
-				divider.heightAnchor.constraint(equalToConstant: 20),
+				divider.heightAnchor.constraint(equalToConstant: 28),
 			])
 		}
 	}
@@ -3407,15 +3399,15 @@ final class EmojiResultsRow: UIView {
 	}
 }
 
-/// A line that fades in from its left end and out at its right: opacity 0, 80, 80, 80, 0%
-/// at evenly spaced stops.
+/// A line that fades in at one end and out at the other (left to right, or top to bottom when
+/// `vertical`): opacity 0, 80, 80, 80, 0% at evenly spaced stops.
 final class FadedLine: UIView {
 	private let fade = CAGradientLayer()
 
-	override init(frame: CGRect) {
-		super.init(frame: frame)
-		fade.startPoint = CGPoint(x: 0, y: 0.5)
-		fade.endPoint = CGPoint(x: 1, y: 0.5)
+	init(vertical: Bool = false) {
+		super.init(frame: .zero)
+		fade.startPoint = vertical ? CGPoint(x: 0.5, y: 0) : CGPoint(x: 0, y: 0.5)
+		fade.endPoint = vertical ? CGPoint(x: 0.5, y: 1) : CGPoint(x: 1, y: 0.5)
 		let middle = UIColor.black.withAlphaComponent(0.8)
 		fade.colors = [UIColor.clear, middle, middle, middle, .clear].map(\.cgColor)
 		layer.mask = fade
