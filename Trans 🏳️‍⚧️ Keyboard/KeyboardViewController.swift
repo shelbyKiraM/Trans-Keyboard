@@ -1957,6 +1957,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func showPredictions(after word: String? = nil) {
 		// Code mode shows its keys rather than English next words.
 		if devRow { showSuggestions([]); return }
+		if word == nil, showEmailEndings() { return }
 		guard let predictor else { return }
 		let before = (beforeInput ?? "").trimmingCharacters(in: .whitespaces)
 		let sentenceStart = word == nil && (before.isEmpty || ".!?\n".contains(before.last!))
@@ -2101,6 +2102,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func showTypingSuggestions() {
 		pendingCorrection = nil
 		shownReplacements = [:]
+		if showEmailEndings() { return }
 		let word = currentWord
 		let replacements = lastPick == nil ? replacementMatches() : []
 		// The 123 pages offer emoji for an emoticon or number at the caret (";)" → 😉, "100" → 💯).
@@ -2153,6 +2155,23 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// A typed symbol shortcut has no “typed” slot: there is no word to keep.
 		let typed = word.isEmpty ? [] : ["\u{201C}\(word)\u{201D}"]
 		showSuggestions(typed + unique.prefix((emoji.isEmpty ? 3 : 2) - typed.count), selected: picked, emoji: emoji)
+	}
+	
+	/// Domain endings offered while an address's domain is typed ("a@g." or "a@g.co").
+	private static let emailEndings = [".com", ".net", ".org", ".edu", ".cat"]
+	
+	/// In an email address's domain, after a dot ("A@g.", "A@g.co"): offers the endings starting with
+	/// what follows the dot instead of words; a tap replaces the dot and that text. Returns false elsewhere.
+	private func showEmailEndings() -> Bool {
+		let token = currentToken
+		guard !devRow, let match = token.range(of: #"[^@\s]+@[\w-]+(\.[\w-]+)*\.\w*$"#, options: .regularExpression),
+					match.upperBound == token.endIndex, let dot = token.lastIndex(of: ".") else { return false }
+		let typed = String(token[dot...])
+		let endings = Self.emailEndings.filter { $0.hasPrefix(typed.lowercased()) && $0 != typed.lowercased() }
+		shownReplacements = Dictionary(uniqueKeysWithValues: endings.map { ($0, typed) })
+		pendingCorrection = nil
+		showSuggestions(endings)
+		return true
 	}
 	
 	/// Emoji for a word, in the chosen skin tone. None in code mode.
