@@ -78,14 +78,15 @@ nonisolated enum ToolLayout {
 		var returnsToLetters = false
 	}
 
-	/// The key name `typed` stands for: a name in any case, or the start (2+ letters) of exactly
-	/// one name ("lo" → longDot, "l" types l). A single character stands for itself.
+	/// The key name `typed` stands for: a name in any case, or the start (2+ letters) of a name
+	/// ("lo" → longDot, "l" types l). When several names start that way, the one listed first in
+	/// `names` wins, so newer names never take over a short form already in use ("te" stays
+	/// textStyle after terminal joined). A single character stands for itself.
 	static func name(for typed: String) -> String? {
 		if typed.count == 1 { return typed }
 		let lower = typed.lowercased()
 		if let exact = names.first(where: { $0.lowercased() == lower }) { return exact }
-		let matches = names.filter { $0.lowercased().hasPrefix(lower) }
-		return matches.count == 1 ? matches[0] : nil
+		return names.first { $0.lowercased().hasPrefix(lower) }
 	}
 
 	/// The area's rows: the saved text, or the default when none is saved or it has no keys.
