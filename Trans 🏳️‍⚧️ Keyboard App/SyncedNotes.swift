@@ -94,7 +94,8 @@ struct NotesSection: View {
 	var body: some View {
 		Section {
 			TextEditor(text: $text)
-				.frame(minHeight: 120, maxHeight: 400)
+				// A fixed height: a growing editor redrew its lines over each other while typing.
+				.frame(height: 260)
 				.focused($focused)
 			LabeledContent("File", value: location)
 			if !NotesFile.isPicked {
