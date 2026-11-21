@@ -2,16 +2,16 @@
 //  ColorPage.swift
 //  Trans 🏳️‍⚧️ Keyboard
 //
-//  The keyboard's color picker page, shown in place of its keys: a preview swatch, sliders for
-//  hue, saturation, lightness and alpha, and three buttons that type the color as hex, hsl() or oklch().
+//  The keyboard's color picker page, shown in place of its keys: a preview swatch, OKLCH sliders
+//  (lightness, chroma, hue, alpha), and three buttons that type the color as hex, hsl() or oklch().
 //
 
 import UIKit
 
 // MARK: Color math
 
-/// Color conversions and text formats, kept free of UIKit. The picker's own model is HSL;
-/// OKLCH uses Björn Ottosson's OKLab matrices on linearized sRGB.
+/// Color conversions and text formats, kept free of UIKit. The picker's own model is OKLCH
+/// (`LCHA`), using Björn Ottosson's OKLab matrices on linearized sRGB.
 enum ColorMath {
 	/// A color in HSL with alpha. `h` is in degrees (0 up to 360), the rest run from 0 to 1.
 	struct HSLA {
@@ -19,6 +19,17 @@ enum ColorMath {
 		var s: Double
 		var l: Double
 		var a: Double
+	}
+
+	/// A color in OKLCH with alpha. `l` and `a` run from 0 to 1, `c` from 0 to about 0.4, `h` is in degrees.
+	struct LCHA {
+		var l: Double
+		var c: Double
+		var h: Double
+		var a: Double
+
+		/// In sRGB; colors outside it are clamped channel by channel.
+		var hsla: HSLA { ColorMath.hsl(from: ColorMath.rgb(fromOKLCH: l, chroma: c, hue: h), fallbackHue: 0, alpha: a) }
 	}
 
 	/// Non-linear (gamma encoded) sRGB, each channel from 0 to 1.
@@ -143,20 +154,43 @@ enum ColorMath {
 		return text + ")"
 	}
 
-	static func oklchText(_ color: HSLA) -> String {
-		let lch = oklch(from: rgb(from: color))
-		var text = String(format: "oklch(%.1f%% %.3f %.1f", clamp(lch.l) * 100, lch.c, lch.h)
-		if hasAlpha(color) { text += " / \(alphaText(color.a))" }
+	static func oklchText(_ color: LCHA) -> String {
+		var text = String(format: "oklch(%.1f%% %.3f %.1f", clamp(color.l) * 100, max(color.c, 0), wrapHue(color.h))
+		if (clamp(color.a) * 100).rounded() < 100 { text += " / \(alphaText(color.a))" }
 		return text + ")"
 	}
 
 	// MARK: Parsing
 
-	/// Reads "#rgb", "#rgba", "#rrggbb", "#rrggbbaa", "hsl(…)", "hsla(…)" and "oklch(…)", with spaces or
-	/// commas between the numbers. `fallbackHue` is the hue for grays.
+	/// `parse` in OKLCH. oklch() text is kept as written (no trip through sRGB); grays keep `fallbackHue`.
+	static func parseLCH(_ text: String, fallbackHue: Double = 0) -> LCHA? {
+		let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+		if trimmed.hasPrefix("oklch") {
+			guard let open = trimmed.firstIndex(of: "("), let close = trimmed.lastIndex(of: ")"), open < close else { return nil }
+			let inside = String(trimmed[trimmed.index(after: open)..<close].map { ",/".contains($0) ? " " : $0 })
+			let parts = inside.split(whereSeparator: \.isWhitespace).map(String.init)
+			guard parts.count == 3 || parts.count == 4, var lightness = number(parts[0], percentOf: 1),
+						let chroma = number(parts[1], percentOf: 0.4), let h = hue(parts[2]) else { return nil }
+			// A bare number above 1 is a percent ("62.7").
+			if !parts[0].hasSuffix("%"), lightness > 1 { lightness /= 100 }
+			var alpha = 1.0
+			if parts.count == 4 {
+				guard let value = number(parts[3], percentOf: 1) else { return nil }
+				alpha = clamp(value)
+			}
+			return LCHA(l: clamp(lightness), c: max(chroma, 0), h: h, a: alpha)
+		}
+		guard let hsla = parse(trimmed) else { return nil }
+		let lch = oklch(from: rgb(from: hsla))
+		return LCHA(l: clamp(lch.l), c: lch.c, h: lch.c < 1e-4 ? fallbackHue : lch.h, a: hsla.a)
+	}
+
+	/// Reads "#rgb", "#rgba", "#rrggbb", "#rrggbbaa" (6 or 8 digits also without "#"), "hsl(…)",
+	/// "hsla(…)" and "oklch(…)", with spaces or commas between the numbers. `fallbackHue` is the hue for grays.
 	static func parse(_ text: String, fallbackHue: Double = 0) -> HSLA? {
 		let text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 		if text.hasPrefix("#") { return parseHex(String(text.dropFirst()), fallbackHue: fallbackHue) }
+		if text.count == 6 || text.count == 8, text.allSatisfy(\.isHexDigit) { return parseHex(text, fallbackHue: fallbackHue) }
 		guard let open = text.firstIndex(of: "("), let close = text.lastIndex(of: ")"), open < close else { return nil }
 		let name = text[..<open].trimmingCharacters(in: .whitespaces)
 		let inside = String(text[text.index(after: open)..<close].map { ",/".contains($0) ? " " : $0 })
@@ -313,14 +347,16 @@ final class ColorPageView: UIView {
 		return UIColor(patternImage: image)
 	}()
 
-	private var color = ColorMath.HSLA(h: 0, s: 0, l: 0, a: 1)
+	private var color = ColorMath.LCHA(l: 0, c: 0, h: 0, a: 1)
+	/// The most chroma the C slider offers.
+	private static let maxChroma = 0.4
 	/// Never fully clear: iOS drops still taps where a keyboard draws nothing.
 	private let backing = UIView()
 	private let swatchChecker = UIView()
 	private let swatchColor = UIView()
 	private let sliders = [GradientSlider(checkered: false), GradientSlider(checkered: false),
 												 GradientSlider(checkered: false), GradientSlider(checkered: true)]
-	private let sliderLabels = ["H", "S", "L", "A"].map { name -> UILabel in
+	private let sliderLabels = ["L", "C", "H", "A"].map { name -> UILabel in
 		let label = UILabel()
 		label.text = name
 		label.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -342,7 +378,7 @@ final class ColorPageView: UIView {
 		swatchChecker.addSubview(swatchColor)
 		addSubview(swatchChecker)
 
-		let names = ["Hue", "Saturation", "Lightness", "Alpha"]
+		let names = ["Lightness", "Chroma", "Hue", "Alpha"]
 		for (index, slider) in sliders.enumerated() {
 			slider.accessibilityLabel = names[index]
 			slider.onChange = { [weak self] value in self?.sliderMoved(index, to: Double(value)) }
@@ -360,9 +396,6 @@ final class ColorPageView: UIView {
 			button.addAction(UIAction { [weak self] _ in self?.insert(index) }, for: .touchUpInside)
 			addSubview(button)
 		}
-		sliders[0].setColors(stride(from: 0.0, through: 360, by: 60).map {
-			UIColor(color: ColorMath.HSLA(h: $0, s: 1, l: 0.5, a: 1))
-		})
 		updateColors()
 		load(from: "#9370db")
 	}
@@ -372,7 +405,7 @@ final class ColorPageView: UIView {
 	/// Sets the picker from a color written as "#rgb", "#rrggbb", "#rrggbbaa", "hsl(…)", "hsla(…)" or
 	/// "oklch(…)". Returns false, leaving the picker as it was, if the text isn't one of those.
 	@discardableResult func load(from text: String) -> Bool {
-		guard let parsed = ColorMath.parse(text, fallbackHue: color.h) else { return false }
+		guard let parsed = ColorMath.parseLCH(text, fallbackHue: color.h) else { return false }
 		color = parsed
 		refresh(movingSliders: true)
 		return true
@@ -424,9 +457,9 @@ final class ColorPageView: UIView {
 
 	private func sliderMoved(_ index: Int, to value: Double) {
 		switch index {
-		case 0: color.h = value * 360
-		case 1: color.s = value
-		case 2: color.l = value
+		case 0: color.l = value
+		case 1: color.c = value * Self.maxChroma
+		case 2: color.h = value * 360
 		default: color.a = value
 		}
 		refresh(movingSliders: false)
@@ -435,20 +468,23 @@ final class ColorPageView: UIView {
 	/// Redraws the swatch, the tracks and the buttons for `color`.
 	private func refresh(movingSliders: Bool) {
 		if movingSliders {
-			sliders[0].value = CGFloat(color.h / 360)
-			sliders[1].value = CGFloat(color.s)
-			sliders[2].value = CGFloat(color.l)
+			sliders[0].value = CGFloat(color.l)
+			sliders[1].value = CGFloat(min(color.c / Self.maxChroma, 1))
+			sliders[2].value = CGFloat(color.h / 360)
 			sliders[3].value = CGFloat(color.a)
 		}
-		func with(s: Double? = nil, l: Double? = nil, a: Double? = nil) -> UIColor {
-			UIColor(color: ColorMath.HSLA(h: color.h, s: s ?? color.s, l: l ?? color.l, a: a ?? color.a))
+		func with(l: Double? = nil, c: Double? = nil, h: Double? = nil, a: Double? = nil) -> UIColor {
+			UIColor(color: ColorMath.LCHA(l: l ?? color.l, c: c ?? color.c, h: h ?? color.h, a: a ?? color.a).hsla)
 		}
-		sliders[1].setColors([with(s: 0), with(s: 1)])
-		sliders[2].setColors([with(l: 0), with(l: 0.5), with(l: 1)])
+		// Several stops per track: OKLCH steps aren't straight lines in sRGB.
+		sliders[0].setColors(stride(from: 0.0, through: 1, by: 0.125).map { with(l: $0, a: 1) })
+		sliders[1].setColors(stride(from: 0.0, through: Self.maxChroma, by: Self.maxChroma / 8).map { with(c: $0, a: 1) })
+		sliders[2].setColors(stride(from: 0.0, through: 360, by: 30).map { with(c: max(color.c, 0.12), h: $0, a: 1) })  // grays still show the hues
 		sliders[3].setColors([with(a: 0), with(a: 1)])
 		swatchColor.backgroundColor = with()
-		buttons[0].setTitle(ColorMath.hexText(color), for: .normal)
-		buttons[1].setTitle(ColorMath.hslText(color), for: .normal)
+		let hsla = color.hsla
+		buttons[0].setTitle(ColorMath.hexText(hsla), for: .normal)
+		buttons[1].setTitle(ColorMath.hslText(hsla), for: .normal)
 		buttons[2].setTitle(ColorMath.oklchText(color), for: .normal)
 	}
 

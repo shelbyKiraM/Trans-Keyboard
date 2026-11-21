@@ -529,6 +529,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			lastPick = nil
 		}
 		showSuggestionsForWordAtCaret()
+		// On the color page, selecting a color ("#9370db", "hsl(…)", "oklch(…)") loads it.
+		if layer == .color, let selected = textDocumentProxy.selectedText { colorPage.load(from: selected) }
 	}
 	
 	private func showSuggestionsForWordAtCaret() {
