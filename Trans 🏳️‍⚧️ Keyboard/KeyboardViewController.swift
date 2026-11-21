@@ -49,6 +49,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private let glassContainer = UIVisualEffectView(effect: UIGlassContainerEffect())
 	private let touchSurface = TouchSurface()
 	private let suggestionBar = UIStackView()
+	/// Hairline under the suggestion bar, where bar taps end and the keys begin.
+	private let barLine = FadedLine()
 	private let alternatesView = AlternatesView()
 	private let keyPopup = KeyPopupView()
 	private let glideTrail = GlideTrailView()
@@ -229,6 +231,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		topLine.frame = CGRect(x: view.bounds.width * 0.1, y: 0, width: view.bounds.width * 0.8, height: pixel)
 		topLine.autoresizingMask = [.flexibleWidth, .flexibleLeftMargin, .flexibleRightMargin, .flexibleBottomMargin]
 		view.addSubview(topLine)
+		barLine.backgroundColor = UIColor.label.withAlphaComponent(0.22)
+		barLine.isUserInteractionEnabled = false
+		view.addSubview(barLine)
 		view.addSubview(alternatesView)
 		
 		let height = view.heightAnchor.constraint(equalToConstant: Self.portraitHeight)
@@ -476,6 +481,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			.map { viewRect($0.frame).maxX + 4 } ?? 8
 		suggestionBar.frame = CGRect(x: barX, y: 0, width: view.bounds.width - 8 - barX,
 																 height: keysTop * scale.y)
+		// Full width, just above the keys' top edge, where bar taps end.
+		let pixel = 1 / max(traitCollection.displayScale, 1)
+		barLine.frame = CGRect(x: 0, y: suggestionBar.frame.maxY - pixel, width: view.bounds.width, height: pixel)
 		// The surface also covers the bar: bar taps are handled here like key taps
 		// (see handleBarTouch), not by the buttons themselves.
 		touchSurface.frame = view.bounds
