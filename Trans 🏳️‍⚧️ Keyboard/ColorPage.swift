@@ -113,6 +113,12 @@ enum ColorMath {
 		return (lightness, chroma, hue)
 	}
 
+	/// An sRGB color in OKLCH; grays keep `fallbackHue` (degrees).
+	static func lcha(from rgb: RGB, alpha: Double, fallbackHue: Double) -> LCHA {
+		let lch = oklch(from: rgb)
+		return LCHA(l: clamp(lch.l), c: lch.c, h: lch.c < 1e-4 ? fallbackHue : lch.h, a: alpha)
+	}
+
 	/// Colors outside sRGB are clamped channel by channel.
 	static func rgb(fromOKLCH lightness: Double, chroma: Double, hue: Double) -> RGB {
 		let radians = hue * .pi / 180
@@ -182,8 +188,7 @@ enum ColorMath {
 			return LCHA(l: clamp(lightness), c: max(chroma, 0), h: h, a: alpha)
 		}
 		guard let hsla = parse(trimmed) else { return nil }
-		let lch = oklch(from: rgb(from: hsla))
-		return LCHA(l: clamp(lch.l), c: lch.c, h: lch.c < 1e-4 ? fallbackHue : lch.h, a: hsla.a)
+		return lcha(from: rgb(from: hsla), alpha: hsla.a, fallbackHue: fallbackHue)
 	}
 
 	/// Reads "#rgb", "#rgba", "#rrggbb", "#rrggbbaa" (6 or 8 digits also without "#"), "hsl(…)",
@@ -353,35 +358,94 @@ final class ColorPageView: UIView {
 		return UIColor(patternImage: image)
 	}()
 
-	private var color = ColorMath.LCHA(l: 0, c: 0, h: 0, a: 1)
+	/// What the four sliders set. Each mode reads and writes `values`, four numbers from 0 to 1
+	/// (alpha always last); the color itself is kept as OKLCH.
+	enum Mode: Int, CaseIterable {
+		case oklch, hsl, rgb
+
+		var title: String { ["OKLCH", "HSL", "RGB"][rawValue] }
+		var labels: [String] { [["L", "C", "H", "A"], ["H", "S", "L", "A"], ["R", "G", "B", "A"]][rawValue] }
+		var names: [String] {
+			[["Lightness", "Chroma", "Hue", "Alpha"], ["Hue", "Saturation", "Lightness", "Alpha"],
+			 ["Red", "Green", "Blue", "Alpha"]][rawValue]
+		}
+		/// The slider that wraps around (hue), if any.
+		var hueIndex: Int? { [2, 0, nil][rawValue] }
+		/// One ‹ › step per slider, in slider units: 0.5% L, 0.002 C, 1° H, 1% S, L and alpha, 1/255 RGB.
+		var steps: [Double] {
+			let degree: Double = 1.0 / 360, byte: Double = 1.0 / 255
+			switch self {
+			case .oklch: return [0.005, 0.002 / ColorPageView.maxChroma, degree, 0.01]
+			case .hsl: return [degree, 0.01, 0.01, 0.01]
+			case .rgb: return [byte, byte, byte, 0.01]
+			}
+		}
+
+		func values(of color: ColorMath.LCHA, hueFallback: Double) -> [Double] {
+			switch self {
+			case .oklch:
+				return [color.l, min(color.c / ColorPageView.maxChroma, 1), ColorMath.wrapHue(color.h) / 360, color.a]
+			case .hsl:
+				let hsla = ColorMath.hsl(from: ColorMath.rgb(fromOKLCH: color.l, chroma: color.c, hue: color.h),
+																 fallbackHue: hueFallback * 360, alpha: color.a)
+				return [hsla.h / 360, hsla.s, hsla.l, hsla.a]
+			case .rgb:
+				let rgb = ColorMath.rgb(fromOKLCH: color.l, chroma: color.c, hue: color.h)
+				return [rgb.r, rgb.g, rgb.b, color.a]
+			}
+		}
+
+		/// `hueFallback` (degrees) is the hue grays keep.
+		func color(from values: [Double], hueFallback: Double) -> ColorMath.LCHA {
+			switch self {
+			case .oklch:
+				return ColorMath.LCHA(l: values[0], c: values[1] * ColorPageView.maxChroma, h: values[2] * 360, a: values[3])
+			case .hsl:
+				let hsla = ColorMath.HSLA(h: values[0] * 360, s: values[1], l: values[2], a: values[3])
+				return ColorMath.lcha(from: ColorMath.rgb(from: hsla), alpha: values[3], fallbackHue: hueFallback)
+			case .rgb:
+				return ColorMath.lcha(from: ColorMath.RGB(r: values[0], g: values[1], b: values[2]), alpha: values[3],
+															fallbackHue: hueFallback)
+			}
+		}
+	}
+
 	/// The most chroma the C slider offers.
-	private static let maxChroma = 0.4
+	static let maxChroma = 0.4
+	private var color = ColorMath.LCHA(l: 0, c: 0, h: 0, a: 1)
+	private var mode = Mode.oklch
+	/// The sliders' values in `mode`, kept apart from `color` so grays keep their HSL hue.
+	private var values: [Double] = [0, 0, 0, 1]
 	/// Never fully clear: iOS drops still taps where a keyboard draws nothing.
 	private let backing = UIView()
+	private let modeControl = UISegmentedControl(items: Mode.allCases.map(\.title))
 	private let swatchChecker = UIView()
 	private let swatchColor = UIView()
 	private let sliders = [GradientSlider(checkered: false), GradientSlider(checkered: false),
 												 GradientSlider(checkered: false), GradientSlider(checkered: true)]
-	private let sliderLabels = ["L", "C", "H", "A"].map { name -> UILabel in
+	private let sliderLabels = (0..<4).map { _ -> UILabel in
 		let label = UILabel()
-		label.text = name
 		label.font = .systemFont(ofSize: 12, weight: .semibold)
 		label.textAlignment = .center
+		label.isUserInteractionEnabled = false
 		return label
 	}
-
 	/// ‹ and › beside each slider: a tap nudges it one step, holding repeats faster and faster.
 	private let nudgeButtons: [(down: UIButton, up: UIButton)] = (0..<4).map { _ in
 		(UIButton(type: .system), UIButton(type: .system))
 	}
-	/// One step per slider, in slider units (0 to 1): 0.5% L, 0.002 C, 1° H, 1% alpha.
-	private static let nudgeSteps: [Double] = [0.005, 0.002 / 0.4, 1.0 / 360, 0.01]
 	private var nudgeTimer: Timer?
 
 	override init(frame: CGRect) {
 		super.init(frame: frame)
 		backing.backgroundColor = UIColor.black.withAlphaComponent(0.01)
 		addSubview(backing)
+		modeControl.selectedSegmentIndex = mode.rawValue
+		modeControl.addAction(UIAction { [weak self] _ in
+			guard let self, let mode = Mode(rawValue: modeControl.selectedSegmentIndex) else { return }
+			setMode(mode)
+		}, for: .valueChanged)
+		addSubview(modeControl)
 		swatchChecker.backgroundColor = Self.checkerboard
 		swatchChecker.layer.cornerRadius = 10
 		swatchChecker.layer.masksToBounds = true
@@ -391,16 +455,12 @@ final class ColorPageView: UIView {
 		swatchChecker.addSubview(swatchColor)
 		addSubview(swatchChecker)
 
-		let names = ["Lightness", "Chroma", "Hue", "Alpha"]
 		for (index, slider) in sliders.enumerated() {
-			slider.accessibilityLabel = names[index]
 			slider.onChange = { [weak self] value in self?.sliderMoved(index, to: Double(value)) }
-			sliderLabels[index].isUserInteractionEnabled = false
 			addSubview(sliderLabels[index])
 			addSubview(slider)
 			for (button, direction) in [(nudgeButtons[index].down, -1.0), (nudgeButtons[index].up, 1.0)] {
 				button.setImage(UIImage(systemName: direction < 0 ? "chevron.left" : "chevron.right"), for: .normal)
-				button.accessibilityLabel = "\(names[index]) \(direction < 0 ? "down" : "up")"
 				button.addAction(UIAction { [weak self] _ in self?.startNudging(index, direction: direction) }, for: .touchDown)
 				for event: UIControl.Event in [.touchUpInside, .touchUpOutside, .touchCancel] {
 					button.addAction(UIAction { [weak self] _ in self?.stopNudging() }, for: event)
@@ -409,6 +469,7 @@ final class ColorPageView: UIView {
 			}
 		}
 		updateColors()
+		setMode(.oklch)
 		load(from: "#9370db")
 	}
 
@@ -419,8 +480,24 @@ final class ColorPageView: UIView {
 	@discardableResult func load(from text: String) -> Bool {
 		guard let parsed = ColorMath.parseLCH(text, fallbackHue: color.h) else { return false }
 		color = parsed
-		refresh(movingSliders: true)
+		values = mode.values(of: color, hueFallback: mode == .hsl ? values[0] : 0)
+		refresh()
 		return true
+	}
+
+	/// Shows `mode`'s sliders, set from the current color.
+	private func setMode(_ mode: Mode) {
+		let hueFallback = self.mode == .hsl ? values[0] : ColorMath.wrapHue(color.h) / 360
+		self.mode = mode
+		modeControl.selectedSegmentIndex = mode.rawValue
+		values = mode.values(of: color, hueFallback: hueFallback)
+		for index in sliders.indices {
+			sliderLabels[index].text = mode.labels[index]
+			sliders[index].accessibilityLabel = mode.names[index]
+			nudgeButtons[index].down.accessibilityLabel = "\(mode.names[index]) down"
+			nudgeButtons[index].up.accessibilityLabel = "\(mode.names[index]) up"
+		}
+		refresh()
 	}
 
 	// MARK: Touches
@@ -438,16 +515,19 @@ final class ColorPageView: UIView {
 		let area = controlsFrame.insetBy(dx: 10, dy: 6)
 		guard area.width > 0, area.height > 0 else { return }
 		let gap: CGFloat = 8
-		let top = area.height
+		let modeHeight = min(30, area.height / 6)
+		modeControl.frame = CGRect(x: area.minX, y: area.minY, width: area.width, height: modeHeight)
+		let top = area.minY + modeHeight + gap
+		let height = area.maxY - top
 		let swatchWidth = min(72, area.width / 5)
-		swatchChecker.frame = CGRect(x: area.minX, y: area.minY, width: swatchWidth, height: top)
+		swatchChecker.frame = CGRect(x: area.minX, y: top, width: swatchWidth, height: height)
 		swatchColor.frame = swatchChecker.bounds
 		let labelWidth: CGFloat = 14
+		let nudgeWidth = min(44, area.width / 10)
 		let sliderX = swatchChecker.frame.maxX + gap
-		let rowHeight = top / CGFloat(sliders.count)
+		let rowHeight = height / CGFloat(sliders.count)
 		for (index, slider) in sliders.enumerated() {
-			let y = area.minY + CGFloat(index) * rowHeight
-			let nudgeWidth = min(44, area.width / 10)
+			let y = top + CGFloat(index) * rowHeight
 			sliderLabels[index].frame = CGRect(x: sliderX, y: y, width: labelWidth, height: rowHeight)
 			nudgeButtons[index].down.frame = CGRect(x: sliderX + labelWidth, y: y, width: nudgeWidth, height: rowHeight)
 			nudgeButtons[index].up.frame = CGRect(x: area.maxX - nudgeWidth, y: y, width: nudgeWidth, height: rowHeight)
@@ -461,18 +541,22 @@ final class ColorPageView: UIView {
 	private func updateColors() {
 		sliderLabels.forEach { $0.textColor = labelColor.withAlphaComponent(0.7) }
 		for pair in nudgeButtons { [pair.down, pair.up].forEach { $0.tintColor = labelColor } }
+		modeControl.setTitleTextAttributes([.foregroundColor: labelColor], for: .normal)
 	}
 
 	/// One step now; after a short hold, repeats that grow up to 10 steps each.
 	private func startNudging(_ index: Int, direction: Double) {
 		stopNudging()
-		nudge(index, by: direction * Self.nudgeSteps[index])
+		nudge(index, by: direction * mode.steps[index])
 		var ticks = 0
 		nudgeTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
-			self?.nudgeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
-				MainActor.assumeIsolated {
-					ticks += 1
-					self?.nudge(index, by: direction * Self.nudgeSteps[index] * min(1 + Double(ticks) / 8, 10))
+			MainActor.assumeIsolated {
+				self?.nudgeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+					MainActor.assumeIsolated {
+						guard let self else { return }
+						ticks += 1
+						self.nudge(index, by: direction * self.mode.steps[index] * min(1 + Double(ticks) / 8, 10))
+					}
 				}
 			}
 		}
@@ -485,42 +569,45 @@ final class ColorPageView: UIView {
 
 	/// Moves slider `index` by `delta` (slider units); hue wraps around, the others stop at the ends.
 	private func nudge(_ index: Int, by delta: Double) {
-		var value = Double(sliders[index].value) + delta
-		value = index == 2 ? value - floor(value) : min(max(value, 0), 1)
-		sliders[index].value = CGFloat(value)
-		sliderMoved(index, to: value)
+		let value = values[index] + delta
+		sliderMoved(index, to: index == mode.hueIndex ? value - floor(value) : min(max(value, 0), 1))
 	}
 
 	private func sliderMoved(_ index: Int, to value: Double) {
-		switch index {
-		case 0: color.l = value
-		case 1: color.c = value * Self.maxChroma
-		case 2: color.h = value * 360
-		default: color.a = value
-		}
-		refresh(movingSliders: false)
+		values[index] = value
+		color = mode.color(from: values, hueFallback: color.h)
+		refresh()
 	}
 
-	/// Redraws the swatch, the tracks and the buttons for `color`.
-	private func refresh(movingSliders: Bool) {
-		if movingSliders {
-			sliders[0].value = CGFloat(color.l)
-			sliders[1].value = CGFloat(min(color.c / Self.maxChroma, 1))
-			sliders[2].value = CGFloat(color.h / 360)
-			sliders[3].value = CGFloat(color.a)
+	/// Redraws the sliders, their tracks and the swatch for `values`, and reports the new formats.
+	private func refresh() {
+		for index in sliders.indices {
+			sliders[index].value = CGFloat(values[index])
+			sliders[index].setColors(trackColors(index))
 		}
-		func with(l: Double? = nil, c: Double? = nil, h: Double? = nil, a: Double? = nil) -> UIColor {
-			UIColor(color: ColorMath.LCHA(l: l ?? color.l, c: c ?? color.c, h: h ?? color.h, a: a ?? color.a).hsla)
-		}
-		// Several stops per track: OKLCH steps aren't straight lines in sRGB.
-		sliders[0].setColors(stride(from: 0.0, through: 1, by: 0.125).map { with(l: $0, a: 1) })
-		sliders[1].setColors(stride(from: 0.0, through: Self.maxChroma, by: Self.maxChroma / 8).map { with(c: $0, a: 1) })
-		sliders[2].setColors(stride(from: 0.0, through: 360, by: 30).map { with(c: max(color.c, 0.12), h: $0, a: 1) })  // grays still show the hues
-		sliders[3].setColors([with(a: 0), with(a: 1)])
-		swatchColor.backgroundColor = with()
+		swatchColor.backgroundColor = UIColor(color: color.hsla)
 		onChange?(formats)
 	}
 
+	/// Slider `index`'s track: the color with that value swept from 0 to 1 (opaque, except on the
+	/// alpha track). Several stops, since OKLCH and HSL steps aren't straight lines in sRGB. Hue
+	/// tracks show colorful hues even for grays.
+	private func trackColors(_ index: Int) -> [UIColor] {
+		let stops = index == mode.hueIndex ? 12 : (index == 3 ? 1 : 8)
+		return (0...stops).map { stop in
+			var swept = values
+			swept[index] = Double(stop) / Double(stops)
+			if index != 3 { swept[3] = 1 }
+			if index == mode.hueIndex {
+				switch mode {
+				case .oklch: swept[1] = max(swept[1], 0.3)
+				case .hsl: swept[1] = max(swept[1], 0.5); swept[2] = min(max(swept[2], 0.25), 0.75)
+				case .rgb: break
+				}
+			}
+			return UIColor(color: mode.color(from: swept, hueFallback: color.h).hsla)
+		}
+	}
 }
 
 private extension UIColor {
