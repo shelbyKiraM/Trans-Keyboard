@@ -142,6 +142,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// `learnedWords` by lowercase spelling, for lookups that ignore case (glide, tap model).
 	private var learnedWordsLowercased: [String: Int] = [:]
 	private var missedWords: [String: Int] = [:]
+	/// Words removed from suggestions by holding them in the bar (lowercase).
+	private var blockedWords: Set<String> = []
 	/// A glided word the user just backspaced away; the word typed instead teaches glide.
 	private var rejectedGlide: String?
 	/// The tap aim of `aimLayout`, the layout on screen.
@@ -394,6 +396,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		learnedPairs = SharedSettings.learnedPairs
 		learnedWords = SharedSettings.learnedWords
 		missedWords = SharedSettings.missedWords
+		blockedWords = Set(SharedSettings.blockedWords)
 		aimLayout = currentAimLayout
 		keyAim = SharedSettings.keyAim(aimLayout)
 		aimChangesSinceSave = 0
@@ -892,6 +895,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var barTouches: [ObjectIdentifier: UIButton?] = [:]
 	/// When each bar touch began, so a held code key ("(") can flip auto-close.
 	private var barTouchStarts: [ObjectIdentifier: TimeInterval] = [:]
+	/// Holding a suggestion 0.5 s offers to remove it, like Gboard.
+	private var barHolds: [ObjectIdentifier: DispatchWorkItem] = [:]
 	/// Bar touches that started on the scrolling emoji results: the row and the last x.
 	/// Slides along a scrolling bar row: where the finger was and when, how far it went, and its
 	/// speed (points per second, smoothed) so the row can coast on after release.
@@ -916,6 +921,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				barDrags[id] = (row, point.x, 0, touch.timestamp, 0)
 			}
 			debugLog("bar down \(button?.configuration?.title ?? "-")")
+			if let word = (button as? SuggestionButton)?.removableWord {
+				let hold = DispatchWorkItem { [weak self] in
+					guard let self, barTouches[id] != nil, (barDrags[id]?.moved ?? 0) < 10 else { return }
+					// The release no longer picks the word.
+					barTouches[id] = .some(nil)
+					showRemoveSuggestion(word)
+				}
+				barHolds[id] = hold
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: hold)
+			}
 			return true
 		}
 		guard let button = barTouches[id] else { return false }
@@ -935,6 +950,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		switch phase {
 		case .ended:
 			barTouches[id] = nil
+			barHolds.removeValue(forKey: id)?.cancel()
 			defer { barTouchStarts[id] = nil }
 			let drag = barDrags.removeValue(forKey: id)
 			if touch.location(in: view).y < 0 {
@@ -953,6 +969,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		case .cancelled:
 			barTouches[id] = nil
+			barHolds.removeValue(forKey: id)?.cancel()
 			barTouchStarts[id] = nil
 			barDrags[id] = nil
 		default:
@@ -2018,7 +2035,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let before = (beforeInput ?? "").trimmingCharacters(in: .whitespaces)
 		let sentenceStart = word == nil && (before.isEmpty || ".!?\n".contains(before.last!))
 		let previous = sentenceStart ? nil : word ?? wordsBeforeCaret.last
-		let words = predictor.predict(after: previous, learned: learnedPairs, limit: slots)
+		let words = predictor.predict(after: previous, learned: learnedPairs, limit: slots + blockedWords.count)
+			.filter { !blockedWords.contains($0.lowercased()) }.prefix(slots)
 			.map { styled($0, capitalized: shift != .off) }
 		// The previous word's emoji stay up after its space; none once one follows the word.
 		showSuggestions(words, emoji: before.last?.isLetter == true ? emoji(for: previous) : [])
@@ -2252,7 +2270,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			+ (textChecker.guesses(forWordRange: range, in: word, language: language) ?? [])
 		: completions
 		var result: [String] = devRow ? [] : Self.monthAlternate(word).map { [$0] } ?? []
-		for candidate in (contraction(for: word).map { [$0] } ?? []) + custom + checker where !result.contains(candidate) && candidate != word {
+		for candidate in (contraction(for: word).map { [$0] } ?? []) + custom + checker
+					where !result.contains(candidate) && candidate != word && !blockedWords.contains(candidate.lowercased()) {
 			result.append(styled(candidate, capitalized: word.first?.isUppercase == true))
 		}
 		return Array(result.prefix(slots))
@@ -2400,7 +2419,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				attributes.font = .systemFont(ofSize: long ? 13 : 17, weight: isSelected ? .bold : .regular)
 				return attributes
 			}
-			let button = UIButton(configuration: configuration)
+			let button = SuggestionButton(configuration: configuration)
+			// The word as typed ("word" in quotes) and code keys can't be removed.
+			if !devRow && !word.hasPrefix("\"") && shownReplacements[word] == nil { button.removableWord = word }
 			button.titleLabel?.numberOfLines = 2
 			button.titleLabel?.textAlignment = .center
 			button.addAction(UIAction { [weak self] _ in self?.debugLog("down \(word)") }, for: .touchDown)
@@ -2756,6 +2777,74 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Replaces the word before the caret, with no space after it. The bar stays up with
 	/// the picked word highlighted, so tapping another option swaps it again.
 	/// Tap feedback: the tapped word grows and fades while the bar fades in its new words.
+	/// Gboard's remove-suggestion dialog: covers the keyboard in the accent color and asks
+	/// "Stop suggesting 'word'?" with Cancel and OK.
+	private func showRemoveSuggestion(_ word: String) {
+		let overlay = UIView(frame: view.bounds)
+		overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+		overlay.backgroundColor = UIColor(rgba: theme.accent ?? KeyboardTheme.defaultAccent).withAlphaComponent(0.97)
+		let title = UILabel()
+		title.text = "Stop suggesting '\(word)'?"
+		title.font = .systemFont(ofSize: 21, weight: .semibold)
+		let detail = UILabel()
+		detail.text = "Delete it from blockedWords in the app to undo."
+		detail.font = .systemFont(ofSize: 15)
+		for label in [title, detail] {
+			label.textColor = .white
+			label.textAlignment = .center
+			label.numberOfLines = 2
+			label.adjustsFontSizeToFitWidth = true
+			label.minimumScaleFactor = 0.6
+		}
+		func button(_ text: String, action: @escaping () -> Void) -> UIButton {
+			var configuration = UIButton.Configuration.plain()
+			configuration.title = text
+			configuration.baseForegroundColor = .white
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 24, bottom: 12, trailing: 24)
+			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+				var attributes = attributes
+				attributes.font = .systemFont(ofSize: 16, weight: .semibold)
+				return attributes
+			}
+			let button = UIButton(configuration: configuration)
+			button.addAction(UIAction { [weak overlay] _ in
+				overlay?.removeFromSuperview()
+				action()
+			}, for: .touchUpInside)
+			return button
+		}
+		let buttons = UIStackView(arrangedSubviews: [button("CANCEL") {}, button("OK") { [weak self] in self?.removeSuggestion(word) }])
+		buttons.distribution = .fillEqually
+		let stack = UIStackView(arrangedSubviews: [title, detail, buttons])
+		stack.axis = .vertical
+		stack.spacing = 10
+		stack.setCustomSpacing(36, after: detail)
+		stack.translatesAutoresizingMaskIntoConstraints = false
+		overlay.addSubview(stack)
+		NSLayoutConstraint.activate([
+			stack.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
+			stack.leadingAnchor.constraint(equalTo: overlay.leadingAnchor, constant: 24),
+			stack.trailingAnchor.constraint(equalTo: overlay.trailingAnchor, constant: -24),
+		])
+		view.addSubview(overlay)
+		UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+	}
+	
+	/// Never suggests `word` again, and forgets it: learned and custom words, and pairs ending in it.
+	private func removeSuggestion(_ word: String) {
+		let lower = word.lowercased()
+		debugLog("remove suggestion \(lower)")
+		blockedWords.insert(lower)
+		SharedSettings.blockedWords = blockedWords.sorted()
+		learnedWords = learnedWords.filter { $0.key.lowercased() != lower }
+		SharedSettings.learnedWords = learnedWords
+		learnedPairs = learnedPairs.filter { $0.key.split(separator: " ").last?.lowercased() != lower }
+		SharedSettings.learnedPairs = learnedPairs
+		SharedSettings.customWords = SharedSettings.customWords.filter { $0.lowercased() != lower }
+		customWords.remove(lower)
+		currentWord.isEmpty ? showPredictions() : showTypingSuggestions()
+	}
+	
 	private func pulse(_ button: UIView?) {
 		guard let slot = button?.superview, let snapshot = slot.snapshotView(afterScreenUpdates: false) else { return }
 		snapshot.frame = slot.convert(slot.bounds, to: view)
@@ -3504,4 +3593,9 @@ final class FadedLine: UIView {
 		super.layoutSubviews()
 		fade.frame = bounds
 	}
+}
+
+/// A suggestion bar word; `removableWord` is set when holding it may remove it from suggestions.
+final class SuggestionButton: UIButton {
+	var removableWord: String?
 }

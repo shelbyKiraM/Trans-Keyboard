@@ -702,7 +702,7 @@ struct ContentView: View {
 		} header: {
 			Text("Learned data")
 		} footer: {
-			Text("Tap a list to browse, add, rename or delete entries. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim: the tap aim picture and each layout's learned tap targets. recentEmoji: the emoji page's recents, newest first; drag to reorder. Share exports everything, settings and the format script (as transformScript) too, as one file. Import restores all of it.")
+			Text("Tap a list to browse, add, rename or delete entries. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. blockedWords: words you removed by holding them in the suggestion bar; never suggested again (delete one here to bring it back). keyAim: the tap aim picture and each layout's learned tap targets. recentEmoji: the emoji page's recents, newest first; drag to reorder. Share exports everything, settings and the format script (as transformScript) too, as one file. Import restores all of it.")
 		}
 		.onAppear { if learnedTexts.isEmpty { loadLearnedJSON() } }
 		.onChange(of: learnedTexts) { learnedDirty = learnedTexts != savedLearnedTexts }

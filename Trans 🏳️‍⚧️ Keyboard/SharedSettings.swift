@@ -204,6 +204,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "missedWords") }
 	}
 	
+	/// Words removed from suggestions (held in the bar, like Gboard), lowercase. Never suggested.
+	static var blockedWords: [String] {
+		get { defaults?.stringArray(forKey: "blockedWords") ?? [] }
+		set { defaults?.set(newValue, forKey: "blockedWords") }
+	}
+	
 	/// Where the user taps each key, learned from typing, one set per layout.
 	static func keyAim(_ layout: KeyAim.Layout) -> KeyAim {
 		defaults?.data(forKey: layout.key).flatMap { try? JSONDecoder().decode(KeyAim.self, from: $0) } ?? KeyAim()
@@ -420,6 +426,8 @@ nonisolated struct LearnedData: Codable {
 	var learnedWords: [String: Int]
 	var learnedPairs: [String: Int]
 	var missedWords: [String: Int]
+	/// Words removed from suggestions; never suggested again.
+	var blockedWords: [String] = []
 	/// Tap aim in portrait without side panels; the other layouts have their own.
 	var keyAim: KeyAim
 	var keyAimSidePanels = KeyAim()
@@ -428,7 +436,7 @@ nonisolated struct LearnedData: Codable {
 	
 	/// The fields, each edited on its own in the app.
 	enum Part: String, CaseIterable, Hashable {
-		case customWords, learnedWords, learnedPairs, missedWords, keyAim, keyAimSidePanels, keyAimLandscape, recentEmoji
+		case customWords, learnedWords, learnedPairs, missedWords, blockedWords, keyAim, keyAimSidePanels, keyAimLandscape, recentEmoji
 		
 		/// The layout whose tap aim this part holds.
 		var aimLayout: KeyAim.Layout? { KeyAim.Layout.allCases.first { $0.key == rawValue } }
@@ -459,6 +467,7 @@ nonisolated struct LearnedData: Codable {
 		var data = LearnedData(customWords: SharedSettings.customWords, learnedWords: SharedSettings.learnedWords,
 													 learnedPairs: SharedSettings.learnedPairs, missedWords: SharedSettings.missedWords,
 													 keyAim: KeyAim(), recentEmoji: SharedSettings.recentEmoji)
+		data.blockedWords = SharedSettings.blockedWords
 		for layout in KeyAim.Layout.allCases { data[aim: layout] = SharedSettings.keyAim(layout) }
 		return data
 	}
@@ -468,6 +477,7 @@ nonisolated struct LearnedData: Codable {
 		SharedSettings.learnedWords = learnedWords
 		SharedSettings.learnedPairs = learnedPairs
 		SharedSettings.missedWords = missedWords
+		SharedSettings.blockedWords = blockedWords
 		for layout in KeyAim.Layout.allCases { SharedSettings.setKeyAim(self[aim: layout], for: layout) }
 		SharedSettings.recentEmoji = recentEmoji
 	}
@@ -486,6 +496,7 @@ nonisolated struct LearnedData: Codable {
 			.learnedWords: Self.lines(learnedWords),
 			.learnedPairs: Self.lines(learnedPairs),
 			.missedWords: Self.lines(missedWords),
+			.blockedWords: blockedWords.joined(separator: "\n"),
 			.recentEmoji: recentEmoji.joined(separator: "\n"),
 		]
 		for part in Part.allCases {
@@ -547,6 +558,7 @@ nonisolated struct LearnedData: Codable {
 		self.init(customWords: try words(.customWords), learnedWords: try counts(.learnedWords),
 							learnedPairs: try counts(.learnedPairs), missedWords: try counts(.missedWords),
 							keyAim: KeyAim(), recentEmoji: try words(.recentEmoji))
+		blockedWords = try words(.blockedWords).map { $0.lowercased() }
 		for part in Part.allCases {
 			guard let layout = part.aimLayout else { continue }
 			// A missing field (older copies of the app) keeps that layout empty.
@@ -573,6 +585,7 @@ nonisolated struct LearnedData: Codable {
 		learnedWords = try container.decode([String: Int].self, forKey: .learnedWords)
 		learnedPairs = try container.decode([String: Int].self, forKey: .learnedPairs)
 		missedWords = try container.decode([String: Int].self, forKey: .missedWords)
+		blockedWords = try container.decodeIfPresent([String].self, forKey: .blockedWords) ?? []
 		keyAim = try container.decode(KeyAim.self, forKey: .keyAim)
 		keyAimSidePanels = try container.decodeIfPresent(KeyAim.self, forKey: .keyAimSidePanels) ?? KeyAim()
 		keyAimLandscape = try container.decodeIfPresent(KeyAim.self, forKey: .keyAimLandscape) ?? KeyAim()
