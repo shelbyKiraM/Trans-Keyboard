@@ -2170,7 +2170,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let endings = Self.emailEndings.filter { $0.hasPrefix(typed.lowercased()) && $0 != typed.lowercased() }
 		shownReplacements = Dictionary(uniqueKeysWithValues: endings.map { ($0, typed) })
 		pendingCorrection = nil
-		showSuggestions(endings)
+		showSuggestions(endings, all: true)
 		return true
 	}
 	
@@ -2288,10 +2288,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Shows up to 3 words. A `selected` word goes in the middle in bold, like the stock
 	/// keyboard's current pick. `emoji` share the last slot, leaving two for words.
-	private func showSuggestions(_ words: [String], selected: String? = nil, emoji: [String] = []) {
+	/// `all` shows every word instead, each in an equal share of the bar (email endings).
+	private func showSuggestions(_ words: [String], selected: String? = nil, emoji: [String] = [], all: Bool = false) {
 		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
 		barShowsPredictions = false
-		redrawBar = { [weak self] in self?.showSuggestions(words, selected: selected, emoji: emoji) }
+		redrawBar = { [weak self] in self?.showSuggestions(words, selected: selected, emoji: emoji, all: all) }
 		// The emoji page has a search field instead of suggestions; searching shows results.
 		if layer == .emoji { return showEmojiSearchField() }
 		if layer == .color { return showColorFormats() }
@@ -2300,7 +2301,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			showDevKeys()
 			return
 		}
-		var ordered = Array(words.prefix(emoji.isEmpty ? 3 : 2))
+		var ordered = all ? words : Array(words.prefix(emoji.isEmpty ? 3 : 2))
 		if shift == .locked {
 			// Caps lock: every suggestion in capitals, as it would be typed.
 			ordered = ordered.map { $0.isWebAddress ? $0 : $0.uppercased() }
@@ -2365,7 +2366,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			suggestionBar.addArrangedSubview(slot)
 		}
 		// Always three equal slots (a third of the width each); one word sits in the middle.
-		if emoji.isEmpty {
+		if all {
+			// Equal shares, no padding slots.
+		} else if emoji.isEmpty {
 			if ordered.count == 1 { suggestionBar.insertArrangedSubview(placeholderSlot(), at: 0) }
 			if (1...2).contains(ordered.count) { suggestionBar.addArrangedSubview(placeholderSlot()) }
 		} else {
