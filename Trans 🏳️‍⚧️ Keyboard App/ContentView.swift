@@ -663,16 +663,21 @@ struct ContentView: View {
 				KeyAimPicture(aim: keyAims[aimLayout] ?? KeyAim(), accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
 			}
 			ForEach(LearnedData.Part.allCases, id: \.self) { part in
-				VStack(alignment: .leading, spacing: 4) {
-					HStack {
-						Text(part.rawValue).font(.caption.monospaced()).foregroundStyle(.secondary)
-						Spacer()
-						if part.aimLayout == nil {
-							Button("Browse A–Z") { browsingPart = part }
-								.font(.caption)
-								.buttonStyle(.borderless)
+				if part.aimLayout == nil {
+					// Word lists open as a browsable list rather than a text field.
+					Button { browsingPart = part } label: {
+						LabeledContent {
+							Text("\((learnedTexts[part] ?? "").split(whereSeparator: \.isNewline).count)")
+								.monospacedDigit()
+							Image(systemName: "chevron.forward").font(.footnote).foregroundStyle(.tertiary)
+						} label: {
+							Text(part.rawValue).font(.body.monospaced())
 						}
 					}
+					.foregroundStyle(.primary)
+				} else {
+				VStack(alignment: .leading, spacing: 4) {
+					Text(part.rawValue).font(.caption.monospaced()).foregroundStyle(.secondary)
 					PlainTextEditor(text: learnedText(part), monospaced: true, plain: true) { editing in
 						if editing { learnedFocus = part } else if learnedFocus == part { learnedFocus = nil }
 					}
@@ -680,6 +685,7 @@ struct ContentView: View {
 						.onScrollVisibilityChange { visible in
 							if visible { visibleLearnedParts.insert(part) } else { visibleLearnedParts.remove(part) }
 						}
+				}
 				}
 			}
 			if let learnedError {
@@ -706,7 +712,7 @@ struct ContentView: View {
 		} header: {
 			Text("Learned data")
 		} footer: {
-			Text("One entry per line. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim, keyAimSidePanels, keyAimLandscape (JSON): each letter's tap target in portrait, portrait with side panels, and landscape, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). recentEmoji: the emoji page's recents. Share exports everything, settings and the format script (as transformScript) too, as one file. Import, or pasting such a file into any field, restores all of it.")
+			Text("Tap a list to browse, add, rename or delete entries. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim, keyAimSidePanels, keyAimLandscape (JSON): each letter's tap target in portrait, portrait with side panels, and landscape, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). recentEmoji: the emoji page's recents, newest first; drag to reorder. Share exports everything, settings and the format script (as transformScript) too, as one file. Import, or pasting such a file into a keyAim field, restores all of it.")
 		}
 		.navigationDestination(item: $browsingPart) { part in
 			WordListView(title: part.rawValue, text: Binding { learnedTexts[part] ?? "" } set: { learnedTexts[part] = $0 },
