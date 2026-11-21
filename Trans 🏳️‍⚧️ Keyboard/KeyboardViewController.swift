@@ -3407,7 +3407,7 @@ final class EmojiResultsRow: UIView {
 	}
 }
 
-/// A line that fades in from its left end and out at its right: opacity 0, 100, 100, 100, 0%
+/// A line that fades in from its left end and out at its right: opacity 0, 80, 80, 80, 0%
 /// at evenly spaced stops.
 final class FadedLine: UIView {
 	private let fade = CAGradientLayer()
@@ -3416,7 +3416,8 @@ final class FadedLine: UIView {
 		super.init(frame: frame)
 		fade.startPoint = CGPoint(x: 0, y: 0.5)
 		fade.endPoint = CGPoint(x: 1, y: 0.5)
-		fade.colors = [UIColor.clear, .black, .black, .black, .clear].map(\.cgColor)
+		let middle = UIColor.black.withAlphaComponent(0.8)
+		fade.colors = [UIColor.clear, middle, middle, middle, .clear].map(\.cgColor)
 		layer.mask = fade
 	}
 
