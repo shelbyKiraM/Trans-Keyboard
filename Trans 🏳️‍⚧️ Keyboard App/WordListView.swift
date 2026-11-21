@@ -25,6 +25,8 @@ struct WordListView: View {
 	@State private var editMode = EditMode.inactive
 	@State private var selection: Set<Int> = []
 	@State private var newEntry = ""
+	/// The count a new entry starts with, for counted parts.
+	@State private var newCount = 1
 	/// The entry being renamed (its line number).
 	@FocusState private var editing: Int?
 	/// The order shown when renaming started (letter, line numbers), kept until it ends so rows
@@ -86,19 +88,9 @@ struct WordListView: View {
 	}
 
 	var body: some View {
-		List(selection: $selection) {
-			ForEach(groups, id: \.letter) { group in
-				Section(group.letter) {
-					ForEach(group.entries) { entry in
-						row(entry)
-					}
-					.onDelete { offsets in delete(offsets.map { group.entries[$0].id }) }
-					.onMove(perform: ordered && query.isEmpty ? { from, to in move(group.entries, from: from, to: to) } : nil)
-				}
-				.sectionIndexLabel(group.letter)
-			}
+		ScrollViewReader { proxy in
+			list.safeAreaInset(edge: .top) { addBar(proxy) }
 		}
-		.safeAreaInset(edge: .top) { addBar }
 		.onChange(of: editing) { old, new in
 			// Leaving a field (return, another field, keyboard dismissed) applies and re-sorts.
 			if old != nil {
@@ -133,6 +125,24 @@ struct WordListView: View {
 		.navigationBarBackButtonHidden(editMode.isEditing)
 	}
 
+	private var list: some View {
+		List(selection: $selection) {
+			ForEach(groups, id: \.letter) { group in
+				Section(group.letter) {
+					ForEach(group.entries) { entry in
+						row(entry)
+					}
+					.onDelete { offsets in delete(offsets.map { group.entries[$0].id }) }
+					.onMove(perform: ordered && query.isEmpty ? { from, to in move(group.entries, from: from, to: to) } : nil)
+				}
+				.sectionIndexLabel(group.letter)
+			}
+		}
+	}
+
+	/// Whether entries carry a use count (learnedWords, pairs, misses).
+	private var counted: Bool { entries.contains { $0.count != nil } }
+
 	private func row(_ entry: Entry) -> some View {
 		HStack(spacing: 12) {
 			TextField("entry", text: Binding { entry.word } set: { rename(entry, to: $0) })
@@ -154,32 +164,46 @@ struct WordListView: View {
 		.buttonStyle(.borderless)
 	}
 
-	/// Pinned above the list: types a new entry, added on return or the + button.
-	private var addBar: some View {
-		HStack {
+	/// Pinned above the list: types a new entry (with − and + for its count in counted lists),
+	/// added on return or the add button, then scrolled to the middle of the screen.
+	private func addBar(_ proxy: ScrollViewProxy) -> some View {
+		HStack(spacing: 12) {
 			TextField("Add an entry", text: $newEntry)
 				.font(.system(.body, design: .monospaced))
 				.textInputAutocapitalization(.never)
 				.autocorrectionDisabled()
-				.onSubmit(add)
-			Button(action: add) { Image(systemName: "plus.circle.fill").font(.title2) }
+				.onSubmit { add(proxy) }
+			if counted {
+				Text("\(newCount)").monospacedDigit().foregroundStyle(.secondary)
+				Button { newCount -= 1 } label: { Image(systemName: "minus.circle") }
+					.disabled(newCount <= 1)
+				Button { newCount += 1 } label: { Image(systemName: "plus.circle") }
+			}
+			Button { add(proxy) } label: { Image(systemName: "plus.circle.fill").font(.title2) }
 				.disabled(newEntry.trimmingCharacters(in: .whitespaces).isEmpty)
 		}
+		.buttonStyle(.borderless)
 		.padding(.horizontal, 16)
 		.padding(.vertical, 8)
 		.background(.bar)
 		.disabled(editMode.isEditing)
 	}
 
-	/// Adds `newEntry` as a new line (with a count of 1 when the list's entries are counted).
-	private func add() {
+	/// Adds `newEntry` as a new line (with `newCount` when the list's entries are counted) and
+	/// scrolls it to the middle of the screen.
+	private func add(_ proxy: ScrollViewProxy) {
 		let word = newEntry.trimmingCharacters(in: .whitespaces)
 		guard !word.isEmpty else { return }
-		let counted = entries.contains { $0.count != nil }
-		let line = counted ? "\(word) 1" : word
+		let line = counted ? "\(word) \(newCount)" : word
 		text = text.isEmpty ? line : ordered ? line + "\n" + text : text + "\n" + line
+		let id = ordered ? 0 : lines.count - 1  // the new line's number, the row's id
 		newEntry = ""
+		newCount = 1
 		onEdit()
+		// After the list has the new row.
+		DispatchQueue.main.async {
+			withAnimation { proxy.scrollTo(id, anchor: .center) }
+		}
 	}
 
 	private func stopSelecting() {
