@@ -20,11 +20,8 @@ struct ToolLayoutView: View {
 			ForEach(ToolLayout.Area.allCases, id: \.self) { area in
 				let problems = ToolLayout.parse(texts[area] ?? "").problems
 				Section {
-					TextEditor(text: binding(area))
-						.font(.system(.footnote, design: .monospaced))
-						.autocorrectionDisabled()
-						.textInputAutocapitalization(.never)
-						.frame(minHeight: 110)
+					PlainTextEditor(text: binding(area), monospaced: true, plain: true)
+						.frame(height: 130)
 					if !problems.isEmpty {
 						Text("Skipped: " + problems.joined(separator: ", "))
 							.font(.footnote).foregroundStyle(.red)

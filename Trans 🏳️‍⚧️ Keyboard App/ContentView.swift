@@ -66,7 +66,8 @@ struct ContentView: View {
 	@State private var visibleLearnedParts: Set<LearnedData.Part> = []
 	@State private var keyAims = LearnedData.load().keyAims
 	@State private var aimLayout = KeyAim.Layout.portrait
-	@FocusState private var learnedFocus: LearnedData.Part?
+	/// The learned-data editor being edited, if any.
+	@State private var learnedFocus: LearnedData.Part?
 	/// The learned-data list open in its A–Z browser.
 	@State private var browsingPart: LearnedData.Part?
 	@FocusState private var testFieldFocused: Bool
@@ -672,12 +673,10 @@ struct ContentView: View {
 								.buttonStyle(.borderless)
 						}
 					}
-					TextEditor(text: learnedText(part))
-						.font(.system(.footnote, design: .monospaced))
-						.autocorrectionDisabled()
-						.textInputAutocapitalization(.never)
-						.frame(minHeight: 80, maxHeight: 260)
-						.focused($learnedFocus, equals: part)
+					PlainTextEditor(text: learnedText(part), monospaced: true, plain: true) { editing in
+						if editing { learnedFocus = part } else if learnedFocus == part { learnedFocus = nil }
+					}
+						.frame(height: 180)
 						.onScrollVisibilityChange { visible in
 							if visible { visibleLearnedParts.insert(part) } else { visibleLearnedParts.remove(part) }
 						}

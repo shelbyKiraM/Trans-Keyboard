@@ -88,15 +88,14 @@ struct NotesSection: View {
 	@State private var picking = false
 	@State private var moving = false
 	@State private var saveTask: Task<Void, Never>?
-	@FocusState private var focused: Bool
+	@State private var focused = false
 	@Environment(\.scenePhase) private var scenePhase
 
 	var body: some View {
 		Section {
-			TextEditor(text: $text)
+			PlainTextEditor(text: $text) { focused = $0 }
 				// A fixed height: a growing editor redrew its lines over each other while typing.
 				.frame(height: 260)
-				.focused($focused)
 			LabeledContent("File", value: location)
 			if !NotesFile.isPicked {
 				Button("Move to iCloud Drive…") { save(); moving = true }
