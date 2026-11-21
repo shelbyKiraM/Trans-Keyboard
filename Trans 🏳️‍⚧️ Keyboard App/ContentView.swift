@@ -70,6 +70,8 @@ struct ContentView: View {
 	@State private var learnedFocus: LearnedData.Part?
 	/// The learned-data list open in its A–Z browser.
 	@State private var browsingPart: LearnedData.Part?
+	/// The tap aim page (picture and the three keyAim fields) is open.
+	@State private var showingKeyAim = false
 	@FocusState private var testFieldFocused: Bool
 	@State private var testKeyboardType = UIKeyboardType.default
 	@State private var testReturnKey = TestReturnKey.return
@@ -137,7 +139,7 @@ struct ContentView: View {
 						WordListView(title: part.rawValue, text: Binding { learnedTexts[part] ?? "" } set: { learnedTexts[part] = $0 },
 												 ordered: part == .recentEmoji, onEdit: applyLearnedJSON)
 					}
-					.safeAreaInset(edge: .top, spacing: 0) { learnedApplyBar }
+					.navigationDestination(isPresented: $showingKeyAim) { keyAimPage }
 					.navigationTitle("Advanced")
 				}
 			}
@@ -656,42 +658,24 @@ struct ContentView: View {
 	/// All learned data, a field per part. Edits apply when a field loses focus, or with Apply.
 	private var learnedDataSection: some View {
 		Section {
-			VStack(alignment: .leading, spacing: 6) {
-				Text("Tap aim: gray is each key, purple is where the keyboard now thinks you aim for it. Each layout learns its own.")
-					.font(.footnote).foregroundStyle(.secondary)
-				Picker("Layout", selection: $aimLayout) {
-					Text("Portrait").tag(KeyAim.Layout.portrait)
-					Text("Side panels").tag(KeyAim.Layout.sidePanels)
-					Text("Landscape").tag(KeyAim.Layout.landscape)
-				}
-				.pickerStyle(.segmented)
-				KeyAimPicture(aim: keyAims[aimLayout] ?? KeyAim(), accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
-			}
 			ForEach(LearnedData.Part.allCases, id: \.self) { part in
-				if part.aimLayout == nil {
-					// Word lists open as a browsable list rather than a text field.
-					Button { browsingPart = part } label: {
+				// Word lists open as a browsable list; the three keyAim parts share one page.
+				if part.aimLayout == nil || part.aimLayout == .portrait {
+					Button {
+						if part.aimLayout == nil { browsingPart = part } else { showingKeyAim = true }
+					} label: {
 						HStack {
 							Text(part.rawValue).font(.body.monospaced())
 							Spacer()
-							Text("\((learnedTexts[part] ?? "").split(whereSeparator: \.isNewline).count)")
-								.monospacedDigit().foregroundStyle(.secondary)
+							if part.aimLayout == nil {
+								Text("\((learnedTexts[part] ?? "").split(whereSeparator: \.isNewline).count)")
+									.monospacedDigit().foregroundStyle(.secondary)
+							}
 							Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
 						}
 						.contentShape(Rectangle())
 					}
 					.foregroundStyle(.primary)
-				} else {
-				VStack(alignment: .leading, spacing: 4) {
-					Text(part.rawValue).font(.caption.monospaced()).foregroundStyle(.secondary)
-					PlainTextEditor(text: learnedText(part), monospaced: true, plain: true) { editing in
-						if editing { learnedFocus = part } else if learnedFocus == part { learnedFocus = nil }
-					}
-						.frame(height: 180)
-						.onScrollVisibilityChange { visible in
-							if visible { visibleLearnedParts.insert(part) } else { visibleLearnedParts.remove(part) }
-						}
-				}
 				}
 			}
 			if let learnedError {
@@ -718,11 +702,46 @@ struct ContentView: View {
 		} header: {
 			Text("Learned data")
 		} footer: {
-			Text("Tap a list to browse, add, rename or delete entries. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim, keyAimSidePanels, keyAimLandscape (JSON): each letter's tap target in portrait, portrait with side panels, and landscape, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). recentEmoji: the emoji page's recents, newest first; drag to reorder. Share exports everything, settings and the format script (as transformScript) too, as one file. Import, or pasting such a file into a keyAim field, restores all of it.")
+			Text("Tap a list to browse, add, rename or delete entries. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim: the tap aim picture and each layout's learned tap targets. recentEmoji: the emoji page's recents, newest first; drag to reorder. Share exports everything, settings and the format script (as transformScript) too, as one file. Import restores all of it.")
 		}
 		.onAppear { if learnedTexts.isEmpty { loadLearnedJSON() } }
 		.onChange(of: learnedTexts) { learnedDirty = learnedTexts != savedLearnedTexts }
+	}
+	
+	/// Tap aim: the picture for each layout and its keyAim field as JSON.
+	private var keyAimPage: some View {
+		Form {
+			Section {
+				Picker("Layout", selection: $aimLayout) {
+					Text("Portrait").tag(KeyAim.Layout.portrait)
+					Text("Side panels").tag(KeyAim.Layout.sidePanels)
+					Text("Landscape").tag(KeyAim.Layout.landscape)
+				}
+				.pickerStyle(.segmented)
+				KeyAimPicture(aim: keyAims[aimLayout] ?? KeyAim(), accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
+			} footer: {
+				Text("Gray is each key, purple is where the keyboard now thinks you aim for it. Each layout learns its own.")
+			}
+			ForEach(LearnedData.Part.allCases.filter { $0.aimLayout != nil }, id: \.self) { part in
+				Section(part.rawValue) {
+					PlainTextEditor(text: learnedText(part), monospaced: true, plain: true) { editing in
+						if editing { learnedFocus = part } else if learnedFocus == part { learnedFocus = nil }
+					}
+					.frame(height: 180)
+					.onScrollVisibilityChange { visible in
+						if visible { visibleLearnedParts.insert(part) } else { visibleLearnedParts.remove(part) }
+					}
+				}
+			}
+			Section {
+				Text("Each letter's tap target in portrait, portrait with side panels, and landscape, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). Edits apply when you leave a field. Pasting a shared backup file into a field restores all of it.")
+					.font(.footnote).foregroundStyle(.secondary)
+			}
+		}
+		.safeAreaInset(edge: .top, spacing: 0) { learnedApplyBar }
 		.onChange(of: learnedFocus) { old, _ in if old != nil && learnedDirty { applyLearnedJSON() } }
+		.navigationTitle("keyAim")
+		.navigationBarTitleDisplayMode(.inline)
 	}
 	
 	/// A part's text. A whole shared file pasted into any field is spread over all of them.
