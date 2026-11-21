@@ -400,8 +400,13 @@ enum KeyboardLayout {
 	}
 	
 	/// What holding `character` offers, and the option picked if the finger doesn't move.
+	/// Characters auto-close pairs ("(" types "()"). Holding one types it with auto-close flipped,
+	/// so they all hold a popup, if only of themselves.
+	static let pairOpeners: Set<Character> = ["(", "[", "{", "\"", "`", "'"]
+	
 	private static func alternates(for character: Character) -> ([String], Int?) {
 		var alternates = heldAlternates[character] ?? []
+		if alternates.isEmpty && pairOpeners.contains(character) { return ([String(character)], 0) }
 		if !character.isLetter && !alternates.isEmpty {
 			// Symbols offer themselves first and start on it, like the stock keyboard.
 			alternates.insert(String(character), at: 0)

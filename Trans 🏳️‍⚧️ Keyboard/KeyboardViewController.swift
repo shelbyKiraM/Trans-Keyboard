@@ -76,6 +76,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var toolsKeySide = ToolsKeySide.right
 	private var devRow = false
 	private var autoPair = false
+	/// Set while a held opener ("(" from its popup or the code keys) is typed: auto-close does
+	/// the opposite of `autoPair` for it.
+	private var flipPairing = false
 	/// The style letters and digits type in. Back to Regular each time the keyboard appears.
 	private var textStyle = TextStyle.regular {
 		didSet {
@@ -875,6 +878,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Touches that began on the suggestion bar, and the bar button under each.
 	private var barTouches: [ObjectIdentifier: UIButton?] = [:]
+	/// When each bar touch began, so a held code key ("(") can flip auto-close.
+	private var barTouchStarts: [ObjectIdentifier: TimeInterval] = [:]
 	/// Bar touches that started on the scrolling emoji results: the row and the last x.
 	/// Slides along a scrolling bar row: where the finger was and when, how far it went, and its
 	/// speed (points per second, smoothed) so the row can coast on after release.
@@ -891,6 +896,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			guard point.y < suggestionBar.frame.maxY, point.x >= suggestionBar.frame.minX else { return false }
 			let button = barButton(at: point)
 			barTouches[id] = button
+			barTouchStarts[id] = touch.timestamp
 			var ancestor = button?.superview
 			while let view = ancestor, !(view is EmojiResultsRow) { ancestor = view.superview }
 			if let row = ancestor as? EmojiResultsRow {
@@ -917,18 +923,25 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		switch phase {
 		case .ended:
 			barTouches[id] = nil
+			defer { barTouchStarts[id] = nil }
 			let drag = barDrags.removeValue(forKey: id)
 			if touch.location(in: view).y < 0 {
 				// Slid up off the keyboard: the suggestion is not picked.
 				debugLog("bar up above keyboard: cancelled")
 			} else if (drag?.moved ?? 0) < 10 {
+				// A code key opener held 0.35 s types with auto-close flipped.
+				let held = touch.timestamp - (barTouchStarts[id] ?? touch.timestamp) >= 0.35
+				let title = button?.configuration?.title ?? ""
+				flipPairing = held && devRow && title.count == 1 && KeyboardLayout.pairOpeners.contains(Character(title))
 				button?.sendActions(for: .touchUpInside)
+				flipPairing = false
 			} else if let drag, touch.timestamp - drag.time < 0.08 {
 				// Released while moving: the row coasts on and slows, like a scroll view.
 				drag.row.coast(velocity: drag.velocity)
 			}
 		case .cancelled:
 			barTouches[id] = nil
+			barTouchStarts[id] = nil
 			barDrags[id] = nil
 		default:
 			break
@@ -1168,7 +1181,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		case .alternates:
 			if let character = alternatesView.selected {
+				// A held opener, picked as itself, types with auto-close flipped.
+				let own = keys.indices.contains(active.key) && keys[active.key].action == .character(character)
+				flipPairing = own && character.count == 1 && KeyboardLayout.pairOpeners.contains(Character(character))
 				perform(.character(character))
+				flipPairing = false
 			}
 			alternatesView.isHidden = true
 		case .glide:
@@ -1319,7 +1336,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				 beforeInput?.last?.isWhitespace != true {
 				history.insert(" ")
 			}
-			if !(autoPair && insertPaired(character)) {
+			if !(autoPair != flipPairing && insertPaired(character)) {
 				history.insert(shift == .off ? character : character.uppercased())
 			}
 			if shift == .on { shift = .off; refreshLabels() }
