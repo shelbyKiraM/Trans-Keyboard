@@ -25,6 +25,22 @@ nonisolated enum SharedSettings {
 	
 	/// Darwin notification the keyboard posts after flipping a toggle on its tools page,
 	/// so the app's switches follow.
+	/// The app asks the keyboard to show a page (`requestedPage`), when one of its own fields
+	/// wants one: the emoji field of Emoji for words gets the emoji page.
+	static let pageRequestNotification = appGroup + ".pageRequest"
+	
+	/// "letters" or "emoji".
+	static var requestedPage: String? {
+		get { defaults?.string(forKey: "requestedPage") }
+		set { defaults?.set(newValue, forKey: "requestedPage") }
+	}
+	
+	static func requestPage(_ page: String) {
+		requestedPage = page
+		CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+																				 CFNotificationName(pageRequestNotification as CFString), nil, nil, true)
+	}
+	
 	static let keyboardChangedNotification = appGroup + ".keyboardChanged"
 	
 	static func postKeyboardChange() {
@@ -51,6 +67,21 @@ nonisolated enum SharedSettings {
 	}
 	
 	/// Where the bottom row's tools key sits beside space. Right unless changed.
+	/// A side panel's width in design px (the keyboard is 1320 wide); 250 unless changed.
+	static func sidePanelWidth(right: Bool) -> Double {
+		defaults?.object(forKey: right ? "rightPanelWidth" : "leftPanelWidth") as? Double ?? 250
+	}
+	
+	static func setSidePanelWidth(_ width: Double, right: Bool) {
+		defaults?.set(width, forKey: right ? "rightPanelWidth" : "leftPanelWidth")
+	}
+	
+	/// Leaving emoji search (its ✕, or return) goes to the letters instead of back to the emoji.
+	static var emojiSearchExitsToLetters: Bool {
+		get { defaults?.object(forKey: "emojiSearchExitsToLetters") as? Bool ?? true }
+		set { defaults?.set(newValue, forKey: "emojiSearchExitsToLetters") }
+	}
+	
 	static var toolsKeySide: ToolsKeySide {
 		get { defaults?.string(forKey: "toolsKeySide").flatMap(ToolsKeySide.init) ?? .right }
 		set { defaults?.set(newValue.rawValue, forKey: "toolsKeySide") }
@@ -270,7 +301,7 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	/// Outline thickness in points, per border. `nil` uses `defaultBorderWidth`.
 	var borderWidth: Double?
 	var specialBorderWidth: Double?
-	/// Tool keys (arrows, copy, paste…). `nil` fields follow the letter keys.
+	/// Tool keys (arrows, copy, paste…). `nil` fields follow the special keys.
 	var toolKey: RGBA?
 	var toolBorder: RGBA?
 	var toolBorderWidth: Double?
@@ -282,7 +313,7 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 		switch kind {
 		case .letter: letterKey
 		case .special: specialKey
-		case .tool: toolKey ?? letterKey
+		case .tool: toolKey ?? specialKey
 		}
 	}
 	
@@ -290,7 +321,7 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 		switch kind {
 		case .letter: border
 		case .special: specialBorder
-		case .tool: toolBorder ?? border
+		case .tool: toolBorder ?? specialBorder
 		}
 	}
 	
@@ -298,7 +329,7 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 		let width = switch kind {
 		case .letter: borderWidth
 		case .special: specialBorderWidth
-		case .tool: toolBorderWidth ?? borderWidth
+		case .tool: toolBorderWidth ?? specialBorderWidth
 		}
 		return width ?? Self.defaultBorderWidth
 	}
@@ -307,6 +338,9 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	
 	/// Background of the picked option in a held key's popup (".com", accents). `nil` uses `defaultAccent`.
 	var accent: RGBA?
+	/// Background of key popups: the held key's options and the tap preview. `nil` keeps the
+	/// system material (held keys) and the letter-key color (tap preview).
+	var popup: RGBA?
 	/// The bar's tools button: an SF Symbol name, or one character of text. `nil` uses `defaultToolsIcon`.
 	var toolsIcon: String?
 	/// The theme's name, shown in the app and saved in theme files ("Catppuccin Mocha").

@@ -15,6 +15,8 @@ enum KeyboardLayer {
 	case numpad
 	/// Our own emoji grid (keyboards can't open the Emoji keyboard); only ABC and ⌫ are keys.
 	case emoji
+	/// The color picker (ColorPageView), opened from the tools; only ABC and ⌫ are keys.
+	case color
 }
 
 /// What the focused field is for. URL and email fields get a few keys of their own.
@@ -36,6 +38,8 @@ enum Tool: Equatable {
 	case copy, cut, paste, format, undo, redo, openApp, dismiss, devKeys, autoPair, sidePanels
 	/// Tap: Regular ↔ Writer. Hold: pick any `TextStyle`.
 	case textStyle
+	/// Opens the color picker page.
+	case colorPicker
 }
 
 enum KeyAction: Equatable {
@@ -60,6 +64,8 @@ struct KeySpec {
 	var hint: String?
 	/// Drawn in the special-key color although it types a character (the bottom row's ".").
 	var specialTint = false
+	/// A tools-layout key marked ":R": a tap goes back to the letters afterwards.
+	var returnsToLetters = false
 	/// The alternate picked when the finger doesn't move: the digit on top-row letters, "?" on ".".
 	var defaultAlternate: Int?
 	
@@ -78,10 +84,10 @@ enum KeyboardLayout {
 	static let designSize = CGSize(width: 1320, height: 813)
 	/// Horizontal distance between neighbouring letter keys.
 	static let pitch: CGFloat = 130
-	/// Widths of the side panels; their keys sit left of 0 and right of `designSize.width`. The
-	/// left one (3 narrow columns) is narrower than the right one (2 columns of arrows and edits).
-	static let leftPanelWidth: CGFloat = 250
-	static let rightPanelWidth: CGFloat = 330
+	/// Widths of the side panels; their keys sit left of 0 and right of `designSize.width`.
+	/// Set from the app's Tools layout settings (`SharedSettings.sidePanelWidth`).
+	static var leftPanelWidth: CGFloat = 250
+	static var rightPanelWidth: CGFloat = 250
 	/// Top of the first key row. The area above holds the suggestion bar.
 	static let keysTop: CGFloat = 153
 	/// Height of the four key rows, from the first row's top to the keyboard's bottom.
@@ -93,7 +99,7 @@ enum KeyboardLayout {
 	private static let rowTops: [CGFloat] = [153, 322.5, 492, 661.5]
 	private static let keyHeight: CGFloat = 151.5
 	
-	/// The emoji page's grid over the top three rows, and its category buttons between ABC
+	/// The emoji page's grid (and the color picker) over the top three rows, and its category buttons between ABC
 	/// and ⌫, before the `top` offset.
 	static let emojiGridFrame = CGRect(x: 0, y: rowTops[0], width: designSize.width,
 																		 height: rowTops[2] + keyHeight - rowTops[0])
@@ -113,7 +119,7 @@ enum KeyboardLayout {
 			spec.frame = spec.frame.offsetBy(dx: 0, dy: top - keysTop)
 			return spec
 		}
-		if layer != .numpad && layer != .emoji {
+		if layer != .numpad && layer != .emoji && layer != .color {
 			keys.append(KeySpec(action: .layer(.tools), frame: toolsButtonFrame(top: top, sidePanels: sidePanels)))
 		}
 		return keys
@@ -143,11 +149,11 @@ enum KeyboardLayout {
 		var keys: [KeySpec] = []
 		for (row, names) in rows.prefix(4).enumerated() {
 			// "gap" takes up its width like a key but draws nothing (action nil).
-			let entries: [(name: String, action: KeyAction?, weight: CGFloat)] = names
+			let entries: [(name: String, action: KeyAction?, weight: CGFloat, returnsToLetters: Bool)] = names
 				.filter { $0.name != "globe" || showsGlobe }
 				.compactMap { entry in
-					if entry.name == "gap" { return (entry.name, nil, CGFloat(entry.weight)) }
-					return action(named: entry.name).map { (entry.name, $0, CGFloat(entry.weight)) }
+					if entry.name == "gap" { return (entry.name, nil, CGFloat(entry.weight), false) }
+					return action(named: entry.name).map { (entry.name, $0, CGFloat(entry.weight), entry.returnsToLetters) }
 				}
 			guard entries.contains(where: { $0.action != nil }) else { continue }
 			let unit = (maxX - minX - gap * CGFloat(entries.count - 1)) / entries.reduce(0) { $0 + $1.weight }
@@ -156,6 +162,11 @@ enum KeyboardLayout {
 				if let action = entry.action {
 					var spec = key(action, x: x, width: unit * entry.weight, row: row)
 					spec.specialTint = action == .character("\t")  // tab is a tool here, not a character key
+					spec.returnsToLetters = entry.returnsToLetters
+					if entry.name.count == 1, let character = entry.name.first {
+						// A character key holds the same options as on the letter and 123 pages ("/" offers \\).
+						(spec.alternates, spec.defaultAlternate) = alternates(for: character)
+					}
 					if entry.name == "longDot" {
 						// The letters page's "." key: special tint, hold for punctuation ("?" default).
 						spec.specialTint = true
@@ -175,6 +186,7 @@ enum KeyboardLayout {
 		"wordStart": .wordStart, "wordEnd": .wordEnd, "deleteForward": .deleteForward, "copy": .copy, "cut": .cut,
 		"paste": .paste, "format": .format, "undo": .undo, "redo": .redo, "openApp": .openApp, "dismiss": .dismiss,
 		"devKeys": .devKeys, "autoPair": .autoPair, "sidePanels": .sidePanels, "textStyle": .textStyle,
+		"colorPicker": .colorPicker,
 	]
 	
 	/// The key a `ToolLayout` name stands for; any other single character types itself.
@@ -200,12 +212,12 @@ enum KeyboardLayout {
 	private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind,
 															 toolsKey: ToolsKeySide) -> [KeySpec] {
 		if layer == .numpad { return numpadKeys }
-		if layer == .emoji {
+		if layer == .emoji || layer == .color {
 			return [key(.layer(.letters), x: 20, width: 190, row: 3), key(.backspace, x: 1150, width: sideKeyWidth, row: 3)]
 		}
 		var keys: [KeySpec] = []
 		switch layer {
-		case .numpad, .emoji:
+		case .numpad, .emoji, .color:
 			break
 		case .letters:
 			keys += row("qwertyuiop", x: 19, row: 0)
@@ -346,16 +358,21 @@ enum KeyboardLayout {
 													width: CGFloat = keyWidth, pitch: CGFloat = pitch) -> [KeySpec] {
 		characters.enumerated().map { index, character in
 			var spec = key(.character(String(character)), x: x + CGFloat(index) * pitch, width: width, row: row)
-			spec.alternates = heldAlternates[character] ?? []
+			(spec.alternates, spec.defaultAlternate) = alternates(for: character)
 			spec.hint = digitHints[character]
-			if !character.isLetter && !spec.alternates.isEmpty {
-				// Symbols offer themselves first and start on it, like the stock keyboard.
-				spec.alternates.insert(String(character), at: 0)
-			}
-			// The digit on top-row letters, the plain letter on the rest, the symbol itself on symbols.
-			if !spec.alternates.isEmpty { spec.defaultAlternate = 0 }
 			return spec
 		}
+	}
+	
+	/// What holding `character` offers, and the option picked if the finger doesn't move.
+	private static func alternates(for character: Character) -> ([String], Int?) {
+		var alternates = heldAlternates[character] ?? []
+		if !character.isLetter && !alternates.isEmpty {
+			// Symbols offer themselves first and start on it, like the stock keyboard.
+			alternates.insert(String(character), at: 0)
+		}
+		// The digit on top-row letters, the plain letter on the rest, the symbol itself on symbols.
+		return (alternates, alternates.isEmpty ? nil : 0)
 	}
 	
 	private static func key(_ action: KeyAction, x: CGFloat, width: CGFloat, row: Int) -> KeySpec {

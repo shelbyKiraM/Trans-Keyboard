@@ -3,7 +3,8 @@
 //  Trans 🏳️‍⚧️ Keyboard App
 //
 //  Edits the tools page and side panels as text: one line per key row, keys by name, with
-//  ":2" (or any number) to make a key wider than the others in its row.
+//  ":2" (or any number) to make a key wider than the others in its row and ":R" to go back
+//  to the letters after a tap. The side panels' widths are set here too.
 //
 
 import SwiftUI
@@ -11,6 +12,8 @@ import SwiftUI
 struct ToolLayoutView: View {
 	@State private var texts: [ToolLayout.Area: String] = Dictionary(uniqueKeysWithValues:
 		ToolLayout.Area.allCases.map { ($0, SharedSettings.toolLayout[$0.rawValue] ?? $0.defaultText) })
+	@State private var leftWidth = SharedSettings.sidePanelWidth(right: false)
+	@State private var rightWidth = SharedSettings.sidePanelWidth(right: true)
 
 	var body: some View {
 		Form {
@@ -25,6 +28,19 @@ struct ToolLayoutView: View {
 					if !problems.isEmpty {
 						Text("Skipped: " + problems.joined(separator: ", "))
 							.font(.footnote).foregroundStyle(.red)
+					}
+					if area != .toolsPage {
+						let right = area == .rightPanel
+						let width = right ? $rightWidth : $leftWidth
+						VStack(alignment: .leading) {
+							// Design px: the keyboard is 1320 wide and a letter key 112.
+							Text("Width: \(Int(width.wrappedValue)) (a letter key is 112)")
+							Slider(value: width, in: 130...450, step: 10) { editing in
+								guard !editing else { return }
+								SharedSettings.setSidePanelWidth(width.wrappedValue, right: right)
+								SharedSettings.postChange()
+							}
+						}
 					}
 					Button("Reset to default") { texts[area] = area.defaultText }
 						.disabled(texts[area] == area.defaultText)
@@ -56,5 +72,5 @@ struct ToolLayoutView: View {
 
 extension ToolLayout {
 	/// How the layout text works, shown under the editor's link.
-	static let help = "One line per key row, up to 4. Keys by name, a space apart; name:2 makes a key twice as wide as a plain one in its row; name:. is the plain width. gap is empty space (gap:0.5 for half a key). longDot is the letters page's period, held for punctuation. Any other single character types itself. Empty means the default."
+	static let help = "One line per key row, up to 4. Keys by name, a space apart, in any case; the first letters of a name do when no other name starts with them (lo for longDot). name:2 makes a key twice as wide as a plain one in its row; name:. is the plain width. name:R goes back to ABC after a tap and combines with a width in either order (longDot:1.2:R). gap is empty space (gap:0.5 for half a key). longDot is the letters page's period, held for punctuation. colorPicker opens the color picker. Any other single character types itself and holds the same options as on the letter and 123 pages (/ offers \\). Empty means the default; the tools page's default puts format where the tools key sits beside space."
 }

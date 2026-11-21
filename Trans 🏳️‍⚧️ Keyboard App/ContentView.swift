@@ -41,6 +41,7 @@ struct ContentView: View {
 	@State private var autoPair = SharedSettings.autoPair
 	@State private var sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 	@State private var skinTone = SharedSettings.skinTone
+	@AppStorage("emojiSearchExitsToLetters", store: SharedSettings.defaults) private var emojiSearchExitsToLetters = true
 	@State private var keyboardHasFullAccess = SharedSettings.keyboardHasFullAccess
 	@State private var dictionaryLanguage = SharedSettings.dictionaryLanguage
 	@State private var debugLogging = SharedSettings.debugLogging
@@ -464,7 +465,7 @@ struct ContentView: View {
 		} header: {
 			Text("Theme file")
 		} footer: {
-			Text("A JSON file of the settings above, with its name. Colors are hex codes: \"#1e1e2e\" is opaque, \"#1e1e2e88\" adds alpha (00 clear to ff opaque). Fields left out of an imported file take their defaults. Keys: letterKey, specialKey, toolKey, label, trail, accent, border, specialBorder, toolBorder (colors); glass (regular, clear, flat); borderWidth, specialBorderWidth, toolBorderWidth, trailWidth, keySize (numbers); name (text).")
+			Text("A JSON file of the settings above, with its name. Colors are hex codes: \"#1e1e2e\" is opaque, \"#1e1e2e88\" adds alpha (00 clear to ff opaque). Fields left out of an imported file take their defaults. Keys: letterKey, specialKey, toolKey, label, trail, accent, popup, border, specialBorder, toolBorder (colors); glass (regular, clear, flat); borderWidth, specialBorderWidth, toolBorderWidth, trailWidth, keySize (numbers); name (text).")
 		}
 	}
 	
@@ -478,18 +479,19 @@ struct ContentView: View {
 			keyPreview
 			colorRow("Letter keys", \.letterKey, fallback: .white.opacity(0.2))
 			colorRow("Special keys", \.specialKey, fallback: .white.opacity(0.2))
-			colorRow("Tool keys (follow letter keys when off)", \.toolKey,
-							 fallback: theme.letterKey.map(Color.init(rgba:)) ?? .white.opacity(0.2))
+			colorRow("Tool keys (follow special keys when off)", \.toolKey,
+							 fallback: theme.specialKey.map(Color.init(rgba:)) ?? .white.opacity(0.2))
 			colorRow("Labels", \.label, fallback: .primary)
 			colorRow("Glide trail", \.trail, fallback: trailFallback)
 			colorRow("Accent (held key's picked option)", \.accent, fallback: Color(rgba: KeyboardTheme.defaultAccent))
+			colorRow("Key popups (held keys, tap preview)", \.popup, fallback: .gray.opacity(0.5))
 			if theme.glass == .flat {
 				colorRow("Letter key borders", \.border, fallback: .white.opacity(0.35))
 				if theme.border != nil { borderWidthRow("Letter border width", \.borderWidth) }
 				colorRow("Special key borders", \.specialBorder, fallback: .white.opacity(0.35))
 				if theme.specialBorder != nil { borderWidthRow("Special border width", \.specialBorderWidth) }
-				colorRow("Tool key borders (follow letter keys when off)", \.toolBorder,
-								 fallback: theme.border.map(Color.init(rgba:)) ?? .white.opacity(0.35))
+				colorRow("Tool key borders (follow special keys when off)", \.toolBorder,
+								 fallback: theme.specialBorder.map(Color.init(rgba:)) ?? .white.opacity(0.35))
 				if theme.toolBorder != nil { borderWidthRow("Tool border width", \.toolBorderWidth) }
 			}
 			VStack(alignment: .leading) {
@@ -839,6 +841,8 @@ struct ContentView: View {
 				}
 			}
 			NavigationLink("Emoji for words") { EmojiWordsView() }
+			Toggle("Leaving emoji search goes to ABC", isOn: $emojiSearchExitsToLetters)
+				.onChange(of: emojiSearchExitsToLetters) { SharedSettings.postChange() }
 			Button("Clear recent emoji", role: .destructive) {
 				SharedSettings.recentEmoji = []
 				SharedSettings.postChange()

@@ -12,7 +12,9 @@ struct EmojiWordsView: View {
 	@State private var newWord = ""
 	@State private var newEmoji = ""
 	@State private var query = ""
-	@FocusState private var emojiFocused: Bool
+	@FocusState private var focus: Field?
+	
+	private enum Field { case word, emoji }
 
 	var body: some View {
 		List {
@@ -21,8 +23,9 @@ struct EmojiWordsView: View {
 					TextField("word", text: $newWord)
 						.textInputAutocapitalization(.never)
 						.autocorrectionDisabled()
+						.focused($focus, equals: .word)
 					TextField("emoji", text: $newEmoji)
-						.focused($emojiFocused)
+						.focused($focus, equals: .emoji)
 						.onSubmit(add)
 					Button("Add", action: add)
 						.buttonStyle(.borderless)
@@ -42,7 +45,7 @@ struct EmojiWordsView: View {
 			}
 			Section {
 				ForEach(builtInWords, id: \.self) { word in
-					Button { newWord = word; emojiFocused = true } label: {
+					Button { newWord = word; focus = .emoji } label: {
 						row(word, EmojiWords.builtIn[word] ?? [])
 					}
 					.buttonStyle(.plain)
@@ -56,6 +59,10 @@ struct EmojiWordsView: View {
 		.searchable(text: $query)
 		.navigationTitle("Emoji for words")
 		.onChange(of: custom) { SharedSettings.customEmoji = custom; SharedSettings.postChange() }
+		// Our keyboard follows the field: letters for the word, its emoji page for the emoji.
+		.onChange(of: focus) {
+			if let focus { SharedSettings.requestPage(focus == .emoji ? "emoji" : "letters") }
+		}
 	}
 
 	private var word: String { newWord.trimmingCharacters(in: .whitespaces).lowercased() }

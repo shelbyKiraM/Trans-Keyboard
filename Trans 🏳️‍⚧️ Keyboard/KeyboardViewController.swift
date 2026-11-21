@@ -53,6 +53,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private let keyPopup = KeyPopupView()
 	private let glideTrail = GlideTrailView()
 	private let emojiPage = EmojiPageView()
+	private let colorPage = ColorPageView()
 	/// The emoji search typed so far, while the letter keys type into it instead of the text.
 	private var emojiSearch: String?
 	/// The word just glided into the search; backspace removes it whole, like a glided word.
@@ -206,6 +207,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		emojiPage.onPick = { [weak self] emoji in self?.typeEmoji(emoji) }
 		emojiPage.onSwitch = { [weak self] in self?.showSymbols(!(self?.showsSymbols ?? false)) }
 		glassContainer.contentView.addSubview(emojiPage)
+		// Above the touch surface too, which gets ABC and ⌫ below it.
+		colorPage.isHidden = true
+		colorPage.onInsert = { [weak self] text in
+			self?.history.begin(.other)
+			self?.history.insert(text)
+			self?.history.endGroup()
+		}
+		glassContainer.contentView.addSubview(colorPage)
 		alternatesView.isHidden = true
 		glideTrail.frame = view.bounds
 		glideTrail.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -361,6 +370,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		theme = KeyboardTheme.current(dark: appearsDark)
 		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
 		toolsKeySide = SharedSettings.toolsKeySide
+		KeyboardLayout.leftPanelWidth = SharedSettings.sidePanelWidth(right: false)
+		KeyboardLayout.rightPanelWidth = SharedSettings.sidePanelWidth(right: true)
 		devRow = SharedSettings.devRow
 		autoPair = SharedSettings.autoPair
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
@@ -392,15 +403,28 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private func observeSettingChanges() {
 		let observer = Unmanaged.passUnretained(self).toOpaque()
-		CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), observer, { _, observer, _, _, _ in
+		let callback: CFNotificationCallback = { _, observer, name, _, _ in
 			guard let observer else { return }
 			let controller = Unmanaged<KeyboardViewController>.fromOpaque(observer).takeUnretainedValue()
+			let pageRequest = name?.rawValue as String? == SharedSettings.pageRequestNotification
 			Task { @MainActor in
 				// Give the app's write a moment to reach the shared store before reading it.
 				try? await Task.sleep(for: .milliseconds(120))
-				controller.reloadSettings()
+				if pageRequest { controller.showRequestedPage() } else { controller.reloadSettings() }
 			}
-		}, SharedSettings.changedNotification as CFString, nil, .deliverImmediately)
+		}
+		for name in [SharedSettings.changedNotification, SharedSettings.pageRequestNotification] {
+			CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), observer, callback,
+																			name as CFString, nil, .deliverImmediately)
+		}
+	}
+	
+	/// The app's field asked for a page: emoji for an emoji field, letters for a word field.
+	private func showRequestedPage() {
+		let target: KeyboardLayer = SharedSettings.requestedPage == "emoji" ? .emoji : .letters
+		debugLog("page request \(target)")
+		emojiSearch = nil
+		if layer != target { switchLayer(target) }
 	}
 	
 	deinit {
@@ -461,6 +485,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let emojiOffset = keysTop - KeyboardLayout.keysTop
 		emojiPage.gridFrame = viewRect(KeyboardLayout.emojiGridFrame.offsetBy(dx: 0, dy: emojiOffset))
 		emojiPage.categoryFrame = viewRect(KeyboardLayout.emojiCategoryFrame.offsetBy(dx: 0, dy: emojiOffset))
+		colorPage.frame = view.bounds
+		colorPage.controlsFrame = viewRect(KeyboardLayout.emojiGridFrame.offsetBy(dx: 0, dy: emojiOffset))
 		let radius = 9 * min(scale.x, scale.y) * 3
 		for (index, key) in keys.enumerated() {
 			keyViews[index].frame = viewRect(key.frame)
@@ -609,6 +635,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			emojiPage.showStart()
 		}
 		emojiPage.isHidden = !showsEmoji
+		if layer == .color && colorPage.isHidden {
+			// A selected color ("#9370db", "hsl(…)", "oklch(…)") opens in the picker.
+			if let selected = textDocumentProxy.selectedText { colorPage.load(from: selected) }
+		}
+		colorPage.isHidden = layer != .color
 		applyAppearance()
 		view.setNeedsLayout()
 	}
@@ -661,6 +692,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		
 		let labelColor = theme.label.map(UIColor.init(rgba:)) ?? .label
 		emojiPage.labelColor = barTextColor
+		colorPage.labelColor = barTextColor
 		for (index, key) in keys.enumerated() {
 			keyViews[index].configure(style: theme.glass, tint: theme.keyColor(key.kind).map(UIColor.init(rgba:)),
 																flatColor: flatColor(key.kind), labelColor: labelColor,
@@ -674,8 +706,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				button.configuration?.baseForegroundColor = barTextColor
 			}
 		}
-		keyPopup.configure(style: theme.glass, tint: theme.letterKey.map(UIColor.init(rgba:)),
-											 flatColor: flatColor(.letter), labelColor: labelColor)
+		// The theme's popup color makes both popups solid; without one they keep their own looks.
+		let popup = theme.popup.map(UIColor.init(rgba:))
+		keyPopup.configure(style: popup == nil ? theme.glass : .flat, tint: theme.letterKey.map(UIColor.init(rgba:)),
+											 flatColor: popup ?? flatColor(.letter), labelColor: labelColor)
+		alternatesView.setBackground(popup, labelColor: popup == nil ? .label : labelColor)
 		glideTrail.color = theme.trail.map(UIColor.init(rgba:))
 		?? theme.specialKey.map { UIColor(rgba: KeyboardTheme.RGBA(red: $0.red, green: $0.green, blue: $0.blue, alpha: 1)) }
 		?? view.tintColor
@@ -763,6 +798,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			case .sidePanels:
 				keyView.show(symbol: "rectangle.split.3x1")
 				showToggle(sidePanelsInPortrait, on: keyView)
+			case .colorPicker: keyView.show(symbol: "eyedropper")
 			case .textStyle:
 				keyView.show(text: textStyle == .regular ? "𝙰𝓑𝑪" : textStyle.apply("Aa"), size: 18)
 				showToggle(textStyle != .regular, on: keyView)
@@ -1082,6 +1118,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			debugLog("end above keyboard: cancelled")
 			return
 		}
+		// ":R" keys from the tools layout go back to the letters once they've done their job.
+		let returnsToLetters = keys.indices.contains(active.key) && keys[active.key].returnsToLetters
+		defer {
+			if returnsToLetters, layer != .letters, active.mode == .tap || active.mode == .alternates {
+				switchLayer(.letters)
+			}
+		}
 		switch active.mode {
 		case .tap:
 			let action = keys[active.key].action
@@ -1183,13 +1226,22 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let mirrored = rows == 1 && key.frame.midX > KeyboardLayout.designSize.width / 2
 		func column(_ index: Int) -> Int { mirrored ? columns - 1 - index % columns : index % columns }
 		// The default option sits right above the finger: a held letter's digit or plain letter, "?" on ".".
-		let defaultIndex = key.defaultAlternate
+		var defaultIndex = key.defaultAlternate
+		let margin = AlternatesView.padding
+		if rows == 2 && !long {
+			// Two rows of characters (the "." key's punctuation, also in the side panels and tools
+			// page): the popup runs away from the nearer edge, its corner right above the key. Left
+			// of center that's the bottom row's first (";"), right of it the last ("?"). In the top
+			// row there's no room for two rows above, so the top row's corner is picked ("&" or "@").
+			let onRight = key.frame.midX > KeyboardLayout.designSize.width / 2
+			let fitsAbove = key.frame.minY - cell.height * 2 - 12 >= margin
+			defaultIndex = min((fitsAbove ? columns : 0) + (onRight ? columns - 1 : 0), key.alternates.count - 1)
+		}
 		let anchorX = defaultIndex.map { key.frame.midX - (CGFloat(column($0)) + 0.5) * cell.width }
 		?? key.frame.midX - width / 2
 		// iOS clips a keyboard at its top edge (tested 2026-11-14), so popups stay inside it.
-		// The pad's margin (AlternatesView.padding) must fit inside the keyboard too.
-		let margin = AlternatesView.padding
-		let origin = CGPoint(x: min(max(margin, anchorX), 1320 - margin - width),
+		// The pad's margin (AlternatesView.padding) must fit inside the keyboard too, side panels included.
+		let origin = CGPoint(x: min(max(designMinX + margin, anchorX), designMaxX - margin - width),
 												 y: max(margin, key.frame.minY - cell.height * CGFloat(rows) - 12))
 		let options = key.alternates.map { shift == .off || $0.count > 1 ? $0 : $0.uppercased() }
 		var frames: [CGRect] = []
@@ -1304,7 +1356,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 			rejectedGlide = nil
 			history.insert(" ")
-			if layer != .letters { switchLayer(.letters) }
+			// Space leaves the other pages, except the tools page in code mode (indenting, arrows).
+			if layer != .letters, !(devRow && layer == .tools) { switchLayer(.letters) }
 			showPredictions()
 		case .returnKey:
 			if !justPicked { applyTextReplacement(symbols: true) }
@@ -1423,6 +1476,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			} else {
 				showPredictions()
 			}
+		case .colorPicker:
+			switchLayer(.color)
 		case .textStyle:
 			// Tap: Regular to Writer, any other style back to Regular. Hold for every style.
 			pickTextStyle(textStyle == .regular ? .writer : .regular)
@@ -2091,7 +2146,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			emoji.append(candidate)
 		}
 		emoji = Array(emoji.prefix(3))
-		if unique.isEmpty && emoji.isEmpty { return showSuggestions([]) }
+		// Nothing found: the bar still shows the word as typed, so it never looks stuck.
+		if unique.isEmpty && emoji.isEmpty && word.isEmpty { return showSuggestions([]) }
 		// A typed symbol shortcut has no “typed” slot: there is no word to keep.
 		let typed = word.isEmpty ? [] : ["\u{201C}\(word)\u{201D}"]
 		showSuggestions(typed + unique.prefix((emoji.isEmpty ? 3 : 2) - typed.count), selected: picked, emoji: emoji)
@@ -2111,9 +2167,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let range = NSRange(location: 0, length: word.utf16.count)
 		let custom = customWords.filter { $0.hasPrefix(word.lowercased()) && $0 != word.lowercased() }.sorted()
 		let misspelled = isMisspelled(word)
+		let completions = textChecker.completions(forPartialWordRange: range, in: word, language: language) ?? []
+		// A longer unknown word may be a word being typed ("epilep"): its completions come
+		// before spelling guesses ("pileup"). Shorter ones are likelier typos ("helo" → hello).
 		let checker = misspelled
-		? textChecker.guesses(forWordRange: range, in: word, language: language) ?? []
-		: textChecker.completions(forPartialWordRange: range, in: word, language: language) ?? []
+		? (word.count >= 5 ? Array(completions.prefix(2)) : [])
+			+ (textChecker.guesses(forWordRange: range, in: word, language: language) ?? [])
+		: completions
 		var result: [String] = devRow ? [] : Self.monthAlternate(word).map { [$0] } ?? []
 		for candidate in (contraction(for: word).map { [$0] } ?? []) + custom + checker where !result.contains(candidate) && candidate != word {
 			result.append(styled(candidate, capitalized: word.first?.isUppercase == true))
@@ -2222,8 +2282,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if shift == .locked {
 			// Caps lock: every suggestion in capitals, as it would be typed.
 			ordered = ordered.map { $0.isWebAddress ? $0 : $0.uppercased() }
-		} else if !devRow && atSentenceStart {
-			// The first word of a sentence or paragraph is offered capitalized.
+		} else if !devRow && atSentenceStart
+								&& (shift != .off || currentWord.first?.isUppercase == true || lastPick?.word.first?.isUppercase == true) {
+			// The first word of a sentence or paragraph is offered capitalized, unless shift was
+			// turned off there (then the words stay lowercase).
 			ordered = ordered.map { $0.capitalizedFirst }
 		}
 		// Casing can make two options the same ("may", "May" at a sentence start).
@@ -2472,7 +2534,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private func endEmojiSearch() {
 		emojiSearch = nil
-		switchLayer(.emoji)
+		switchLayer(SharedSettings.emojiSearchExitsToLetters ? .letters : .emoji)
 		showSuggestions([])
 	}
 	
@@ -2511,7 +2573,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		switch action {
 		case .character(let character): emojiSearch?.append(character.lowercased())
 		case .space: emojiSearch?.append(" ")
-		case .returnKey, .nextKeyboard: endEmojiSearch(); return true
+		case .returnKey: endEmojiSearch(); return true
+		case .nextKeyboard:
+			emojiSearch = nil
+			switchLayer(.emoji)
+			return true
 		default: return false
 		}
 		showSuggestions([])
@@ -3082,6 +3148,7 @@ final class AlternatesView: UIVisualEffectView {
 	private var options: [String] = []
 	private var accent: UIColor = .tintColor
 	private var selectedIndex: Int?
+	private var labelColor: UIColor = .label
 	private let haptic = UIImpactFeedbackGenerator(style: .light)
 	var selected: String? { selectedIndex.map { options[$0] } }
 	
@@ -3094,8 +3161,15 @@ final class AlternatesView: UIVisualEffectView {
 	
 	required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 	
+	/// A solid background from the theme, or the system material when `nil`.
+	func setBackground(_ color: UIColor?, labelColor: UIColor) {
+		effect = color == nil ? UIBlurEffect(style: .systemChromeMaterial) : nil
+		contentView.backgroundColor = color
+		self.labelColor = labelColor
+	}
+	
 	/// `frames` are in design space; `toView` converts them to points. Labels use the system
-	/// label color, not the theme's key label color: they sit on the material, not on a key.
+	/// label color on the material, or the theme's label color on a theme popup color.
 	func show(_ options: [String], frames: [CGRect], toView: (CGRect) -> CGRect, accent: UIColor) {
 		self.options = options
 		self.accent = accent
@@ -3109,7 +3183,7 @@ final class AlternatesView: UIVisualEffectView {
 			label.text = option
 			label.textAlignment = .center
 			label.font = .systemFont(ofSize: 26)
-			label.textColor = .label
+			label.textColor = labelColor
 			let cellFrame = toView(cell)
 			label.frame = cellFrame.offsetBy(dx: -frame.minX, dy: -frame.minY).insetBy(dx: 4, dy: 6)
 			label.adjustsFontSizeToFitWidth = true
@@ -3137,7 +3211,7 @@ final class AlternatesView: UIVisualEffectView {
 		selectedIndex = index
 		for (i, label) in labels.enumerated() {
 			label.backgroundColor = i == index ? accent : .clear
-			label.textColor = i == index ? .white : .label
+			label.textColor = i == index ? .white : labelColor
 		}
 	}
 }
@@ -3154,9 +3228,12 @@ extension String {
 }
 
 extension StringProtocol {
-	/// Starts with http:// or https://, which stay lowercase at a sentence start or in caps lock.
+	/// Starts with http:// or https://, or is an email address ("name@host.tld"): these keep
+	/// their own case at a sentence start or in caps lock.
 	var isWebAddress: Bool {
 		let lower = lowercased()
+		if let at = lower.firstIndex(of: "@"), at != lower.startIndex, lower[at...].contains("."),
+			 !lower.contains(where: \.isWhitespace) { return true }
 		return lower.hasPrefix("http://") || lower.hasPrefix("https://")
 	}
 	

@@ -2,9 +2,11 @@
 //  ToolLayout.swift
 //  Trans 🏳️‍⚧️ Keyboard
 //
-//  The tools page and side panels as editable text: one line per key row, keys by name, each
-//  optionally followed by ":weight" (its width relative to the others, default 1). Shared with
-//  the app, which edits it; the keyboard turns names into keys (KeyboardLayout.toolKeys).
+//  The tools page and side panels as editable text: one line per key row, keys by name (any
+//  case, or the first letters that name only one key), each optionally followed by ":weight"
+//  (its width relative to the others, default 1) and ":R" (back to the letters after a tap), in
+//  either order. Shared with the app, which edits it; the keyboard turns names into keys
+//  (KeyboardLayout.toolKeys).
 //
 
 import Foundation
@@ -21,18 +23,21 @@ nonisolated enum ToolLayout {
 			}
 		}
 
-		/// The default: the layout tuned on the phone on 2026-11-14.
+		/// The default: the layout tuned on the phone on 2026-11-14. The tools page's bottom row
+		/// puts format where the letters page has its tools key (`SharedSettings.toolsKeySide`).
 		var defaultText: String {
 			switch self {
 			case .toolsPage:
 				"""
-				format:2 textStyle:2 copy:1 paste:1 openApp:1 devKeys:1 autoPair:2 sidePanels:2 dismiss:2.5
+				format:2:R textStyle:2 copy:R paste:R openApp:1 devKeys:1 autoPair:2 sidePanels:2 colorPicker:1 dismiss:2.5
 
-				tab:1.5 undo:1 lineStart:1 wordStart up:3 wordEnd lineEnd redo deleteForward:1.4
+				tab:1.5 undo:R lineStart:1 wordStart up:3 wordEnd lineEnd redo:R deleteForward:1.4
 
 				123:1.1 left:2 down:2 right:2 backspace:1
 
-				abc:1.7 emoji:.95 format space:3 .:1 return:2.8
+				\(SharedSettings.toolsKeySide == .right
+					? "abc:1.7 emoji:.95 space:3 format:R longDot:1 return:2.8"
+					: "abc:1.7 emoji:.95 format:R space:3 longDot:1 return:2.8")
 				"""
 			case .leftPanel:
 				"""
@@ -63,12 +68,24 @@ nonisolated enum ToolLayout {
 		"left", "right", "up", "down", "lineStart", "lineEnd", "wordStart", "wordEnd", "deleteForward",
 		"copy", "cut", "paste", "format", "undo", "redo", "openApp", "dismiss", "devKeys", "autoPair",
 		"sidePanels", "textStyle", "abc", "123", "symbols", "tools", "emoji", "globe", "tab",
-		"backspace", "space", "return", "gap", "longDot",
+		"backspace", "space", "return", "gap", "longDot", "colorPicker",
 	]
 
 	struct Key: Equatable {
 		let name: String
 		let weight: Double
+		/// ":R": the keyboard goes back to the letters after the key is tapped.
+		var returnsToLetters = false
+	}
+
+	/// The key name `typed` stands for: a name in any case, or the start (2+ letters) of exactly
+	/// one name ("lo" → longDot, "l" types l). A single character stands for itself.
+	static func name(for typed: String) -> String? {
+		if typed.count == 1 { return typed }
+		let lower = typed.lowercased()
+		if let exact = names.first(where: { $0.lowercased() == lower }) { return exact }
+		let matches = names.filter { $0.lowercased().hasPrefix(lower) }
+		return matches.count == 1 ? matches[0] : nil
 	}
 
 	/// The area's rows: the saved text, or the default when none is saved or it has no keys.
@@ -83,20 +100,32 @@ nonisolated enum ToolLayout {
 		var problems: [String] = []
 		for line in text.split(whereSeparator: \.isNewline) {
 			var row: [Key] = []
-			for token in line.split(whereSeparator: \.isWhitespace).map(String.init) {
+			tokens: for token in line.split(whereSeparator: \.isWhitespace).map(String.init) {
 				// "name:2" sets a weight; "name:." (or "name:") keeps the default 1, handy while
-				// trying widths. A lone ":" is a character key.
-				var name = token, weight = 1.0
-				if token.count > 1, let colon = token.lastIndex(of: ":"), colon != token.startIndex {
-					let given = token[token.index(after: colon)...]
-					if given != "." && !given.isEmpty {
-						guard let value = Double(given), value > 0 else { problems.append(token); continue }
-						weight = value
-					}
-					name = String(token[..<colon])
+				// trying widths; ":R" returns to the letters. A lone ":" is a character key ("::2").
+				let typed: String
+				let options: [Substring]
+				if token.hasPrefix(":") {
+					typed = ":"
+					options = Array(token.dropFirst().split(separator: ":", omittingEmptySubsequences: false).dropFirst())
+				} else {
+					let parts = token.split(separator: ":", omittingEmptySubsequences: false)
+					typed = String(parts[0])
+					options = Array(parts.dropFirst())
 				}
-				guard names.contains(name) || name.count == 1 else { problems.append(token); continue }
-				row.append(Key(name: name, weight: weight))
+				var weight = 1.0, returns = false
+				for option in options where option != "." && !option.isEmpty {
+					if option.lowercased() == "r" {
+						returns = true
+					} else if let value = Double(option), value > 0 {
+						weight = value
+					} else {
+						problems.append(token)
+						continue tokens
+					}
+				}
+				guard let name = name(for: typed) else { problems.append(token); continue }
+				row.append(Key(name: name, weight: weight, returnsToLetters: returns))
 			}
 			if !row.isEmpty { rows.append(row) }
 		}
