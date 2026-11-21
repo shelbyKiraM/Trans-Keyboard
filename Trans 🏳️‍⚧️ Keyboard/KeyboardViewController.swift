@@ -222,7 +222,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		
 		// Hairline along the top: taps above it land in the app, not the suggestion bar.
 		let pixel = 1 / max(traitCollection.displayScale, 1)
-		let topLine = UIView()
+		let topLine = FadedLine()
 		topLine.backgroundColor = UIColor.label.withAlphaComponent(0.22)
 		topLine.isUserInteractionEnabled = false
 		// 80% wide, centered; resizing keeps the 10% margins.
@@ -3396,5 +3396,26 @@ final class EmojiResultsRow: UIView {
 		fade.colors = [left ? UIColor.clear : .black, UIColor.black, .black, right ? .clear : .black].map(\.cgColor)
 		fade.locations = [0, 0.15, 0.82, 1]
 		CATransaction.commit()
+	}
+}
+
+/// A line that fades in from its left end and out at its right: opacity 0, 100, 100, 100, 0%
+/// at evenly spaced stops.
+final class FadedLine: UIView {
+	private let fade = CAGradientLayer()
+
+	override init(frame: CGRect) {
+		super.init(frame: frame)
+		fade.startPoint = CGPoint(x: 0, y: 0.5)
+		fade.endPoint = CGPoint(x: 1, y: 0.5)
+		fade.colors = [UIColor.clear, .black, .black, .black, .clear].map(\.cgColor)
+		layer.mask = fade
+	}
+
+	required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+	override func layoutSubviews() {
+		super.layoutSubviews()
+		fade.frame = bounds
 	}
 }
