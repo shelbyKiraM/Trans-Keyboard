@@ -70,6 +70,22 @@ enum EmojiWords {
 		"art": ["🎨"], "paint": ["🎨"], "shopping": ["🛍️"],
 		"shower": ["🚿", "🧼", "🛁"], "bath": ["🛁", "🧼", "🫧"], "soap": ["🧼", "🫧"], "wash": ["🧼", "🚿"],
 		"clean": ["🧼", "✨", "🫧"], "bubbles": ["🫧"], "hundred": ["💯"], "perfect": ["💯", "👌"],
+		// Sports
+		"ball": ["⚽", "🏀", "🏈"], "balls": ["⚽", "🏀", "🏈"], "sports": ["⚽", "🏀", "🏆"], "sport": ["⚽", "🏀", "🏆"],
+		"soccer": ["⚽", "🥅"], "football": ["🏈", "⚽"], "basketball": ["🏀", "⛹️‍♀️"], "baseball": ["⚾", "🧢"],
+		"softball": ["🥎"], "tennis": ["🎾", "🏸"], "volleyball": ["🏐"], "rugby": ["🏉"], "golf": ["⛳", "🏌️‍♀️"],
+		"bowling": ["🎳"], "pool": ["🎱", "🏊‍♀️"], "billiards": ["🎱"], "hockey": ["🏒", "🏑", "🥅"], "ski": ["🎿", "⛷️", "🏂"],
+		"swim": ["🏊‍♀️", "🏊", "🌊"], "swimming": ["🏊‍♀️", "🏊"], "bike": ["🚲", "🚴‍♀️", "🚵‍♀️"], "bicycle": ["🚲", "🚴‍♀️"],
+		"cricket": ["🏏", "🦗"], "pingpong": ["🏓"], "badminton": ["🏸"], "skate": ["⛸️", "🛹", "🛼"], "surf": ["🏄‍♀️", "🌊"],
+		"trophy": ["🏆", "🥇"], "win": ["🏆", "🥇", "🎉"], "winner": ["🏆", "🥇", "👑"], "medal": ["🏅", "🥇"], "champion": ["🏆", "👑"],
+		// More everyday words
+		"snowman": ["⛄", "☃️"], "fireworks": ["🎆", "🎇"], "sparkler": ["🎇"], "sunflower": ["🌻"], "earth": ["🌍", "🌎", "🌏"],
+		"globe": ["🌍", "🌎", "🌐"], "planet": ["🪐", "🌍"], "cheese": ["🧀", "🍕"], "bread": ["🍞", "🥖", "🥐"], "toast": ["🍞", "🥂"],
+		"egg": ["🥚", "🍳"], "eggs": ["🥚", "🍳"], "water": ["💧", "🌊", "🚰"], "laptop": ["💻"], "balloon": ["🎈"], "balloons": ["🎈", "🎉"],
+		"confetti": ["🎊", "🎉"], "bicycles": ["🚲", "🚴‍♀️"], "tennis ball": ["🎾"], "eight": ["🎱", "8️⃣"], "crystal": ["🔮", "💎"],
+		"fortune": ["🔮", "🥠"], "disco": ["🪩", "🕺"], "ballet": ["🩰", "🧑‍🩰"], "cart": ["🛒"], "bag": ["👜", "🛍️", "🎒"],
+		"bags": ["🛍️", "👜"], "bottle": ["🍾", "🧴"], "champagne": ["🍾", "🥂"], "cheers": ["🥂", "🍻"], "camp": ["🏕️", "⛺"],
+		"camping": ["🏕️", "⛺"], "tent": ["⛺", "🏕️"], "bicep": ["💪"], "sunglasses": ["😎", "🕶️"], "ping": ["🏓"],
 	]
 
 	/// Emoticons and numbers typed on the 123 pages, and the emoji offered for them.

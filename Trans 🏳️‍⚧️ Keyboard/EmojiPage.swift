@@ -61,21 +61,37 @@ enum EmojiCatalog {
 	}()
 	
 	/// Emoji for a search: the suggestion words' emoji for the whole query first, then every
-	/// emoji whose name has a word starting with each query word ("sh wo" finds 🤷‍♀️).
+	/// emoji whose name has a word starting with each query word ("sh wo" finds 🤷‍♀️). After
+	/// those come names that only contain a query word of 3+ letters inside a longer one,
+	/// so "ball" also finds basketball and volleyball.
 	/// `in` searches other categories (the symbols) by name only.
 	static func search(_ query: String, tone: Int, in searched: [Category]? = nil) -> [String] {
 		let words = query.lowercased().split(whereSeparator: \.isWhitespace)
 		guard !words.isEmpty else { return [] }
 		var results = searched == nil ? EmojiWords.emoji(for: query.trimmingCharacters(in: .whitespaces), tone: tone) : []
+		var inside: [String] = []
+		var seen = Set(results)
 		for category in searched ?? categories {
 			for emoji in category.emoji {
 				let nameWords = emoji.name.split { !$0.isLetter && !$0.isNumber }
-				guard words.allSatisfy({ word in nameWords.contains { $0.hasPrefix(word) } }) else { continue }
+				var prefixOnly = true
+				var matches = true
+				for word in words {
+					if nameWords.contains(where: { $0.hasPrefix(word) }) { continue }
+					if word.count >= 3, nameWords.contains(where: { $0.contains(word) }) {
+						prefixOnly = false
+					} else {
+						matches = false
+						break
+					}
+				}
+				guard matches else { continue }
 				let text = emoji.toned(tone)
-				if !results.contains(text) { results.append(text) }
+				guard seen.insert(text).inserted else { continue }
+				if prefixOnly { results.append(text) } else { inside.append(text) }
 			}
 		}
-		return results
+		return results + inside
 	}
 }
 
