@@ -1343,7 +1343,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				for _ in correction.typed { history.deleteBackward() }
 				history.insert(correction.fix)
 				// Backspacing back to the fix offers the word as typed again.
-				rememberBar(correction.fix, options: ["\u{201C}\(correction.typed)\u{201D}", correction.fix])
+				rememberBar(correction.fix, options: ["\"\(correction.typed)\"", correction.fix])
 			}
 			let finished = currentWord
 			if !finished.isEmpty && !justPicked {
@@ -2095,7 +2095,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		return matches.filter { seen.insert($0.phrase).inserted }.map { ($0.typed, $0.phrase, $0.exact) }
 	}
 	
-	/// Shows suggestions for the word being typed, always as “typed” | middle | other.
+	/// Shows suggestions for the word being typed, always as "typed" | middle | other.
 	/// The middle is picked (bold) when space will apply it: a misspelling's fix, or the
 	/// phrase of a text replacement whose shortcut is the word. Emoji phrases of other
 	/// matching shortcuts ("hu" → 🫂, "huf" → 🥵) all show in the emoji slot.
@@ -2152,8 +2152,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		emoji = Array(emoji.prefix(3))
 		// Nothing found: the bar still shows the word as typed, so it never looks stuck.
 		if unique.isEmpty && emoji.isEmpty && word.isEmpty { return showSuggestions([]) }
-		// A typed symbol shortcut has no “typed” slot: there is no word to keep.
-		let typed = word.isEmpty ? [] : ["\u{201C}\(word)\u{201D}"]
+		// A typed symbol shortcut has no "typed" slot: there is no word to keep.
+		let typed = word.isEmpty ? [] : ["\"\(word)\""]
 		showSuggestions(typed + unique.prefix((emoji.isEmpty ? 3 : 2) - typed.count), selected: picked, emoji: emoji)
 	}
 	
@@ -2730,8 +2730,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private func acceptSuggestion(_ tapped: String) {
 		debugLog("accept \(tapped) current=\(currentWord) predictions=\(barShowsPredictions) pick=\(lastPick?.word ?? "-")")
-		// “typed” keeps the word as typed and learns it, so it is not corrected again.
-		let quotes = CharacterSet(charactersIn: "\u{201C}\u{201D}")
+		// "typed" (straight quotes) keeps the word as typed and learns it, so it is not corrected again.
+		let quotes = CharacterSet(charactersIn: "\"")
 		let word = tapped.trimmingCharacters(in: quotes)
 		if word != tapped { learnWord(word) }
 		pendingCorrection = nil
