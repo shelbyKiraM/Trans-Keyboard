@@ -370,6 +370,14 @@ final class ColorPageView: UIView {
 		return label
 	}
 
+	/// ‹ and › beside each slider: a tap nudges it one step, holding repeats faster and faster.
+	private let nudgeButtons: [(down: UIButton, up: UIButton)] = (0..<4).map { _ in
+		(UIButton(type: .system), UIButton(type: .system))
+	}
+	/// One step per slider, in slider units (0 to 1): 0.5% L, 0.002 C, 1° H, 1% alpha.
+	private static let nudgeSteps: [Double] = [0.005, 0.002 / 0.4, 1.0 / 360, 0.01]
+	private var nudgeTimer: Timer?
+
 	override init(frame: CGRect) {
 		super.init(frame: frame)
 		backing.backgroundColor = UIColor.black.withAlphaComponent(0.01)
@@ -390,6 +398,15 @@ final class ColorPageView: UIView {
 			sliderLabels[index].isUserInteractionEnabled = false
 			addSubview(sliderLabels[index])
 			addSubview(slider)
+			for (button, direction) in [(nudgeButtons[index].down, -1.0), (nudgeButtons[index].up, 1.0)] {
+				button.setImage(UIImage(systemName: direction < 0 ? "chevron.left" : "chevron.right"), for: .normal)
+				button.accessibilityLabel = "\(names[index]) \(direction < 0 ? "down" : "up")"
+				button.addAction(UIAction { [weak self] _ in self?.startNudging(index, direction: direction) }, for: .touchDown)
+				for event: UIControl.Event in [.touchUpInside, .touchUpOutside, .touchCancel] {
+					button.addAction(UIAction { [weak self] _ in self?.stopNudging() }, for: event)
+				}
+				addSubview(button)
+			}
 		}
 		updateColors()
 		load(from: "#9370db")
@@ -430,8 +447,12 @@ final class ColorPageView: UIView {
 		let rowHeight = top / CGFloat(sliders.count)
 		for (index, slider) in sliders.enumerated() {
 			let y = area.minY + CGFloat(index) * rowHeight
+			let nudgeWidth = min(44, area.width / 10)
 			sliderLabels[index].frame = CGRect(x: sliderX, y: y, width: labelWidth, height: rowHeight)
-			slider.frame = CGRect(x: sliderX + labelWidth, y: y, width: area.maxX - sliderX - labelWidth, height: rowHeight)
+			nudgeButtons[index].down.frame = CGRect(x: sliderX + labelWidth, y: y, width: nudgeWidth, height: rowHeight)
+			nudgeButtons[index].up.frame = CGRect(x: area.maxX - nudgeWidth, y: y, width: nudgeWidth, height: rowHeight)
+			slider.frame = CGRect(x: sliderX + labelWidth + nudgeWidth, y: y,
+														width: area.maxX - sliderX - labelWidth - 2 * nudgeWidth, height: rowHeight)
 		}
 	}
 
@@ -439,6 +460,35 @@ final class ColorPageView: UIView {
 
 	private func updateColors() {
 		sliderLabels.forEach { $0.textColor = labelColor.withAlphaComponent(0.7) }
+		for pair in nudgeButtons { [pair.down, pair.up].forEach { $0.tintColor = labelColor } }
+	}
+
+	/// One step now; after a short hold, repeats that grow up to 10 steps each.
+	private func startNudging(_ index: Int, direction: Double) {
+		stopNudging()
+		nudge(index, by: direction * Self.nudgeSteps[index])
+		var ticks = 0
+		nudgeTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+			self?.nudgeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+				MainActor.assumeIsolated {
+					ticks += 1
+					self?.nudge(index, by: direction * Self.nudgeSteps[index] * min(1 + Double(ticks) / 8, 10))
+				}
+			}
+		}
+	}
+
+	private func stopNudging() {
+		nudgeTimer?.invalidate()
+		nudgeTimer = nil
+	}
+
+	/// Moves slider `index` by `delta` (slider units); hue wraps around, the others stop at the ends.
+	private func nudge(_ index: Int, by delta: Double) {
+		var value = Double(sliders[index].value) + delta
+		value = index == 2 ? value - floor(value) : min(max(value, 0), 1)
+		sliders[index].value = CGFloat(value)
+		sliderMoved(index, to: value)
 	}
 
 	private func sliderMoved(_ index: Int, to value: Double) {
