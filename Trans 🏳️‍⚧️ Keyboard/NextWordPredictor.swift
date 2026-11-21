@@ -13,7 +13,7 @@ import Foundation
 
 final class NextWordPredictor: Sendable {
 	/// Shown at the start of a sentence, where the pair list has nothing useful.
-	private static let sentenceStarters = ["I", "The", "Thanks"]
+	private static let sentenceStarters = ["I", "The", "Thanks", "Hi", "So"]
 	/// Used after words the pair lists know nothing about, so the bar never goes blank.
 	private static let commonNext = ["and", "the", "I"]
 	
@@ -31,9 +31,9 @@ final class NextWordPredictor: Sendable {
 		self.base = base
 	}
 	
-	/// Up to 3 words to follow `word`. `nil` means the start of a sentence.
-	func predict(after word: String?, learned: [String: Int]) -> [String] {
-		guard let word = word?.lowercased() else { return Self.sentenceStarters }
+	/// Up to `limit` words to follow `word`. `nil` means the start of a sentence.
+	func predict(after word: String?, learned: [String: Int], limit: Int = 3) -> [String] {
+		guard let word = word?.lowercased() else { return Array(Self.sentenceStarters.prefix(limit)) }
 		let prefix = word + " "
 		// Keys may hold capitals and more than two words when edited in the app ("Shelby Kira
 		// Marvell"): the first word matches in any case, and the rest is offered as one phrase.
@@ -44,7 +44,7 @@ final class NextWordPredictor: Sendable {
 		var result: [String] = []
 		for candidate in mine + (base[word] ?? []) + Self.commonNext where !result.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
 			result.append(candidate == "i" ? "I" : candidate)
-			if result.count == 3 { break }
+			if result.count == limit { break }
 		}
 		return result
 	}

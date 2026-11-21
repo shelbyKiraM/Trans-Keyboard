@@ -42,6 +42,7 @@ struct ContentView: View {
 	@State private var sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 	@State private var skinTone = SharedSettings.skinTone
 	@AppStorage("emojiSearchExitsToLetters", store: SharedSettings.defaults) private var emojiSearchExitsToLetters = true
+	@AppStorage("suggestionCount", store: SharedSettings.defaults) private var suggestionCount = 3
 	@State private var keyboardHasFullAccess = SharedSettings.keyboardHasFullAccess
 	@State private var dictionaryLanguage = SharedSettings.dictionaryLanguage
 	@State private var debugLogging = SharedSettings.debugLogging
@@ -281,6 +282,8 @@ struct ContentView: View {
 					Text("The keyboard's height stays the same, so bigger keys make the suggestion bar slimmer.")
 						.font(.footnote).foregroundStyle(.secondary)
 				}
+				Stepper("Suggestions shown: \(suggestionCount)", value: $suggestionCount, in: 3...5)
+					.onChange(of: suggestionCount) { SharedSettings.postChange() }
 				Toggle("\".\" shortcut (double-tap space)", isOn: $doubleSpacePeriod)
 				Toggle("Developer mode (code keys and completions)", isOn: $devRow)
 				Toggle("Auto-close brackets and quotes", isOn: $autoPair)

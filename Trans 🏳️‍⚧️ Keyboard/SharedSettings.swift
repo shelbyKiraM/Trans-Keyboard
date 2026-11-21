@@ -82,6 +82,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "emojiSearchExitsToLetters") }
 	}
 	
+	/// How many suggestions the bar shows, 3 (Gboard's) to 5.
+	static var suggestionCount: Int {
+		get { min(max(defaults?.object(forKey: "suggestionCount") as? Int ?? 3, 3), 5) }
+		set { defaults?.set(newValue, forKey: "suggestionCount") }
+	}
+	
 	static var toolsKeySide: ToolsKeySide {
 		get { defaults?.string(forKey: "toolsKeySide").flatMap(ToolsKeySide.init) ?? .right }
 		set { defaults?.set(newValue.rawValue, forKey: "toolsKeySide") }

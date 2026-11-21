@@ -49,6 +49,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private let glassContainer = UIVisualEffectView(effect: UIGlassContainerEffect())
 	private let touchSurface = TouchSurface()
 	private let suggestionBar = UIStackView()
+	/// How many suggestions the bar shows (`SharedSettings.suggestionCount`, 3 to 5).
+	private var slots = 3
 	private let alternatesView = AlternatesView()
 	private let keyPopup = KeyPopupView()
 	private let glideTrail = GlideTrailView()
@@ -368,6 +370,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		theme = KeyboardTheme.current(dark: appearsDark)
 		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
 		toolsKeySide = SharedSettings.toolsKeySide
+		slots = SharedSettings.suggestionCount
 		KeyboardLayout.leftPanelWidth = SharedSettings.sidePanelWidth(right: false)
 		KeyboardLayout.rightPanelWidth = SharedSettings.sidePanelWidth(right: true)
 		devRow = SharedSettings.devRow
@@ -1174,12 +1177,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			// The decoder knows the letter keys without the developer row: shift the path to match.
 			let offset = keysTop - KeyboardLayout.keysTop
 			let path = active.path.map { CGPoint(x: $0.x, y: $0.y - offset) }
-			let personal = learnedWordsLowercased, missed = missedWords
+			let personal = learnedWordsLowercased, missed = missedWords, limit = max(4, slots + 1)
 			rejectedGlide = nil
 			debugLog("glide end")
 			Task { [weak self] in
 				let words = await Task.detached(priority: .userInitiated) {
-					decoder.decode(path, personal: personal, missed: missed)
+					decoder.decode(path, personal: personal, missed: missed, limit: limit)
 				}.value
 				self?.debugLog("glide decoded \(words.first ?? "-")")
 				self?.commitGlide(words)
@@ -1962,7 +1965,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let before = (beforeInput ?? "").trimmingCharacters(in: .whitespaces)
 		let sentenceStart = word == nil && (before.isEmpty || ".!?\n".contains(before.last!))
 		let previous = sentenceStart ? nil : word ?? wordsBeforeCaret.last
-		let words = predictor.predict(after: previous, learned: learnedPairs)
+		let words = predictor.predict(after: previous, learned: learnedPairs, limit: slots)
 			.map { styled($0, capitalized: shift != .off) }
 		// The previous word's emoji stay up after its space; none once one follows the word.
 		showSuggestions(words, emoji: before.last?.isLetter == true ? emoji(for: previous) : [])
@@ -2154,7 +2157,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if unique.isEmpty && emoji.isEmpty && word.isEmpty { return showSuggestions([]) }
 		// A typed symbol shortcut has no "typed" slot: there is no word to keep.
 		let typed = word.isEmpty ? [] : ["\"\(word)\""]
-		showSuggestions(typed + unique.prefix((emoji.isEmpty ? 3 : 2) - typed.count), selected: picked, emoji: emoji)
+		showSuggestions(typed + unique.prefix((emoji.isEmpty ? slots : slots - 1) - typed.count), selected: picked, emoji: emoji)
 	}
 	
 	/// Domain endings offered while an address's domain is typed ("a@g." or "a@g.co").
@@ -2199,7 +2202,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		for candidate in (contraction(for: word).map { [$0] } ?? []) + custom + checker where !result.contains(candidate) && candidate != word {
 			result.append(styled(candidate, capitalized: word.first?.isUppercase == true))
 		}
-		return Array(result.prefix(3))
+		return Array(result.prefix(slots))
 	}
 	
 	// MARK: - Glide typing
@@ -2263,12 +2266,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					where !options.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
 			options.append(candidate)
 		}
-		options = Array(options.prefix(3))
+		options = Array(options.prefix(slots))
 		if !devRow, let other = Self.monthAlternate(word) {
 			// "may" and "May" both: the other case goes beside the pick.
 			options.removeAll { $0 == other }
 			options.insert(other, at: min(1, options.count))
-			options = Array(options.prefix(3))
+			options = Array(options.prefix(slots))
 		}
 		lastPick = Pick(word: word, options: options)
 		rememberBar(word, options: options)
@@ -2301,7 +2304,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			showDevKeys()
 			return
 		}
-		var ordered = all ? words : Array(words.prefix(emoji.isEmpty ? 3 : 2))
+		var ordered = all ? words : Array(words.prefix(emoji.isEmpty ? slots : slots - 1))
+		// The pick goes in the middle slot.
+		let middle = (slots - 1) / 2
 		if shift == .locked {
 			// Caps lock: every suggestion in capitals, as it would be typed.
 			ordered = ordered.map { $0.isWebAddress ? $0 : $0.uppercased() }
@@ -2319,9 +2324,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		if let selectedIndex {
 			let pick = ordered.remove(at: selectedIndex)
-			ordered.insert(pick, at: min(1, ordered.count))
+			ordered.insert(pick, at: min(middle, ordered.count))
 		}
-		let selectedWord = selectedIndex.map { _ in ordered[min(1, ordered.count - 1)] }
+		let selectedWord = selectedIndex.map { _ in ordered[min(middle, ordered.count - 1)] }
 		shownSuggestions = ordered + emoji
 		shownWords = ordered
 		let color = barTextColor
@@ -2329,7 +2334,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			let isSelected = word == selectedWord
 			var configuration = UIButton.Configuration.plain()
 			// Long ones (emails, links) take two centered lines, breaking before "@" when that fits.
-			let long = word.count > 14
+			// The cutoff shrinks with narrower slots (14 letters at 3 slots, 8 at 5).
+			let long = word.count > 42 / max(slots, 3)
 			configuration.title = textStyle.apply(word).replacingOccurrences(of: "@", with: "\u{200B}@")
 			configuration.titleAlignment = .center
 			configuration.titleLineBreakMode = .byWordWrapping
@@ -2365,14 +2371,18 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			slot.tag = isSelected ? Self.selectedSlotTag : 0
 			suggestionBar.addArrangedSubview(slot)
 		}
-		// Always three equal slots (a third of the width each); one word sits in the middle.
 		if all {
 			// Equal shares, no padding slots.
 		} else if emoji.isEmpty {
-			if ordered.count == 1 { suggestionBar.insertArrangedSubview(placeholderSlot(), at: 0) }
-			if (1...2).contains(ordered.count) { suggestionBar.addArrangedSubview(placeholderSlot()) }
+			// Always `slots` equal slots; one word sits in the middle, more fill from the left.
+			if ordered.count == 1 {
+				for _ in 0..<middle { suggestionBar.insertArrangedSubview(placeholderSlot(), at: 0) }
+			}
+			while !ordered.isEmpty && suggestionBar.arrangedSubviews.count < slots {
+				suggestionBar.addArrangedSubview(placeholderSlot())
+			}
 		} else {
-			while suggestionBar.arrangedSubviews.count < 2 { suggestionBar.addArrangedSubview(placeholderSlot()) }
+			while suggestionBar.arrangedSubviews.count < slots - 1 { suggestionBar.addArrangedSubview(placeholderSlot()) }
 			suggestionBar.addArrangedSubview(emojiSlot(emoji, color: color))
 		}
 		addDividers(to: suggestionBar, color: color)
