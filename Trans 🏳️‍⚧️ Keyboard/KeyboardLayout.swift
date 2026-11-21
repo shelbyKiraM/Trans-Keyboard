@@ -119,7 +119,7 @@ enum KeyboardLayout {
 			spec.frame = spec.frame.offsetBy(dx: 0, dy: top - keysTop)
 			return spec
 		}
-		if layer != .numpad && layer != .emoji && layer != .color {
+		if layer != .numpad && layer != .emoji {
 			keys.append(KeySpec(action: .layer(.tools), frame: toolsButtonFrame(top: top, sidePanels: sidePanels)))
 		}
 		return keys

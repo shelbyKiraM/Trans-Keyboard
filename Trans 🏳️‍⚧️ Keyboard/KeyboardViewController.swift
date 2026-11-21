@@ -209,10 +209,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		glassContainer.contentView.addSubview(emojiPage)
 		// Above the touch surface too, which gets ABC and ⌫ below it.
 		colorPage.isHidden = true
-		colorPage.onInsert = { [weak self] text in
-			self?.history.begin(.other)
-			self?.history.insert(text)
-			self?.history.endGroup()
+		colorPage.onChange = { [weak self] _ in
+			if self?.layer == .color { self?.showSuggestions([]) }
 		}
 		glassContainer.contentView.addSubview(colorPage)
 		alternatesView.isHidden = true
@@ -1654,10 +1652,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if target == .tools && previous != .tools { layerBeforeTools = previous }
 		layer = target
 		rebuildKeys()
-		if target == .emoji || previous == .emoji {
-			// The emoji page's bar is its search field; leaving it brings suggestions back.
+		if target == .emoji || previous == .emoji || target == .color || previous == .color {
+			// The emoji page's bar is its search field and the color page's its color formats;
+			// leaving them brings suggestions back.
 			showSuggestions([])
-			if target != .emoji { showStartPredictionsIfAtWordStart() }
+			if target != .emoji && target != .color { showStartPredictionsIfAtWordStart() }
 			return
 		}
 		// Keyboards cannot open Settings, so the tools page says where the switch is.
@@ -2276,6 +2275,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		redrawBar = { [weak self] in self?.showSuggestions(words, selected: selected, emoji: emoji) }
 		// The emoji page has a search field instead of suggestions; searching shows results.
 		if layer == .emoji { return showEmojiSearchField() }
+		if layer == .color { return showColorFormats() }
 		if let emojiSearch { return showEmojiSearch(emojiSearch) }
 		if words.isEmpty && devRow {
 			showDevKeys()
@@ -2408,6 +2408,45 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				divider.heightAnchor.constraint(equalToConstant: 20),
 			])
 		}
+	}
+	
+	/// The color page's bar: the picked color as hex, hsl() and oklch(); a tap types it
+	/// (replacing a selected color).
+	private func showColorFormats() {
+		shownSuggestions = []
+		let color = barTextColor
+		for text in colorPage.formats {
+			var configuration = UIButton.Configuration.plain()
+			configuration.title = text
+			configuration.baseForegroundColor = color
+			configuration.titleLineBreakMode = .byTruncatingTail
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 8, trailing: 2)
+			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+				var attributes = attributes
+				attributes.font = .monospacedSystemFont(ofSize: 13, weight: .semibold)
+				return attributes
+			}
+			let button = UIButton(configuration: configuration)
+			button.titleLabel?.adjustsFontSizeToFitWidth = true
+			button.titleLabel?.minimumScaleFactor = 0.6
+			button.addAction(UIAction { [weak self] action in
+				self?.pulse(action.sender as? UIView)
+				self?.history.begin(.other)
+				self?.history.insert(text)
+				self?.history.endGroup()
+			}, for: .touchUpInside)
+			let slot = UIView()
+			button.translatesAutoresizingMaskIntoConstraints = false
+			slot.addSubview(button)
+			NSLayoutConstraint.activate([
+				button.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
+				button.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
+				button.topAnchor.constraint(equalTo: slot.topAnchor),
+				button.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
+			])
+			suggestionBar.addArrangedSubview(slot)
+		}
+		addDividers(to: suggestionBar, color: color)
 	}
 	
 	// MARK: Emoji search

@@ -3,7 +3,8 @@
 //  Trans 🏳️‍⚧️ Keyboard
 //
 //  The keyboard's color picker page, shown in place of its keys: a preview swatch, OKLCH sliders
-//  (lightness, chroma, hue, alpha), and three buttons that type the color as hex, hsl() or oklch().
+//  (lightness, chroma, hue, alpha). The keyboard shows the color as hex, hsl() and oklch() in its
+//  suggestion bar (`formats`), where a tap types it.
 //
 
 import UIKit
@@ -327,8 +328,13 @@ final class GradientSlider: UIControl {
 /// The color picker page. The keyboard puts a full-size touch view underneath, so this view only
 /// takes touches inside `controlsFrame`; the keyboard's own keys, such as ABC, work everywhere else.
 final class ColorPageView: UIView {
-	/// A format button was tapped. Called with the text to type.
-	var onInsert: ((String) -> Void)?
+	/// The color changed. Called with `formats`.
+	var onChange: (([String]) -> Void)?
+	/// The color as hex, hsl() and oklch() text.
+	var formats: [String] {
+		let hsla = color.hsla
+		return [ColorMath.hexText(hsla), ColorMath.hslText(hsla), ColorMath.oklchText(color)]
+	}
 	/// Text color for the labels and buttons.
 	var labelColor: UIColor = .label { didSet { updateColors() } }
 	/// Where the page's controls go, in this view: the key area above the bottom row.
@@ -363,7 +369,6 @@ final class ColorPageView: UIView {
 		label.textAlignment = .center
 		return label
 	}
-	private let buttons = (0..<3).map { _ in UIButton(type: .system) }
 
 	override init(frame: CGRect) {
 		super.init(frame: frame)
@@ -385,16 +390,6 @@ final class ColorPageView: UIView {
 			sliderLabels[index].isUserInteractionEnabled = false
 			addSubview(sliderLabels[index])
 			addSubview(slider)
-		}
-		for (index, button) in buttons.enumerated() {
-			button.titleLabel?.font = .monospacedSystemFont(ofSize: 12, weight: .semibold)
-			button.titleLabel?.adjustsFontSizeToFitWidth = true
-			button.titleLabel?.minimumScaleFactor = 0.5
-			button.titleLabel?.numberOfLines = 1
-			button.titleLabel?.lineBreakMode = .byClipping
-			button.layer.cornerRadius = 8
-			button.addAction(UIAction { [weak self] _ in self?.insert(index) }, for: .touchUpInside)
-			addSubview(button)
 		}
 		updateColors()
 		load(from: "#9370db")
@@ -425,8 +420,8 @@ final class ColorPageView: UIView {
 		backing.frame = controlsFrame
 		let area = controlsFrame.insetBy(dx: 10, dy: 6)
 		guard area.width > 0, area.height > 0 else { return }
-		let buttonHeight: CGFloat = 34, gap: CGFloat = 8
-		let top = area.height - buttonHeight - gap
+		let gap: CGFloat = 8
+		let top = area.height
 		let swatchWidth = min(72, area.width / 5)
 		swatchChecker.frame = CGRect(x: area.minX, y: area.minY, width: swatchWidth, height: top)
 		swatchColor.frame = swatchChecker.bounds
@@ -438,21 +433,12 @@ final class ColorPageView: UIView {
 			sliderLabels[index].frame = CGRect(x: sliderX, y: y, width: labelWidth, height: rowHeight)
 			slider.frame = CGRect(x: sliderX + labelWidth, y: y, width: area.maxX - sliderX - labelWidth, height: rowHeight)
 		}
-		let buttonWidth = (area.width - 2 * gap) / CGFloat(buttons.count)
-		for (index, button) in buttons.enumerated() {
-			button.frame = CGRect(x: area.minX + CGFloat(index) * (buttonWidth + gap), y: area.maxY - buttonHeight,
-														width: buttonWidth, height: buttonHeight)
-		}
 	}
 
 	// MARK: Updating
 
 	private func updateColors() {
 		sliderLabels.forEach { $0.textColor = labelColor.withAlphaComponent(0.7) }
-		for button in buttons {
-			button.setTitleColor(labelColor, for: .normal)
-			button.backgroundColor = labelColor.withAlphaComponent(0.12)
-		}
 	}
 
 	private func sliderMoved(_ index: Int, to value: Double) {
@@ -482,15 +468,9 @@ final class ColorPageView: UIView {
 		sliders[2].setColors(stride(from: 0.0, through: 360, by: 30).map { with(c: max(color.c, 0.12), h: $0, a: 1) })  // grays still show the hues
 		sliders[3].setColors([with(a: 0), with(a: 1)])
 		swatchColor.backgroundColor = with()
-		let hsla = color.hsla
-		buttons[0].setTitle(ColorMath.hexText(hsla), for: .normal)
-		buttons[1].setTitle(ColorMath.hslText(hsla), for: .normal)
-		buttons[2].setTitle(ColorMath.oklchText(color), for: .normal)
+		onChange?(formats)
 	}
 
-	private func insert(_ index: Int) {
-		if let text = buttons[index].currentTitle { onInsert?(text) }
-	}
 }
 
 private extension UIColor {
