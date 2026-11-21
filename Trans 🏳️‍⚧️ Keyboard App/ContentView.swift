@@ -710,7 +710,7 @@ struct ContentView: View {
 		}
 		.navigationDestination(item: $browsingPart) { part in
 			WordListView(title: part.rawValue, text: Binding { learnedTexts[part] ?? "" } set: { learnedTexts[part] = $0 },
-									 onEdit: applyLearnedJSON)
+									 ordered: part == .recentEmoji, onEdit: applyLearnedJSON)
 		}
 		.onAppear { if learnedTexts.isEmpty { loadLearnedJSON() } }
 		.onChange(of: learnedTexts) { learnedDirty = learnedTexts != savedLearnedTexts }

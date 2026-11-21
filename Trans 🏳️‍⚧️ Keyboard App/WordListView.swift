@@ -3,9 +3,12 @@
 //  Trans 🏳️‍⚧️ Keyboard App
 //
 //  A long learned-data list (one entry per line) as a sorted list with an A–Z index down the
-//  side, like Contacts, plus search. Entries can be renamed in place; counted entries show
-//  their count with − and + buttons. Select picks entries to delete (drag along the checks
-//  to pick many); swipe to delete one.
+//  side, like Contacts, plus search and a field at the top to add one. Entries can be renamed
+//  in place; the list keeps its order while you type and sorts again once editing ends (return,
+//  another field, or the keyboard going away). Counted entries show their count with − and +
+//  buttons. Select picks entries to delete (drag along the checks to pick many); swipe to delete one.
+//  An `ordered` list (recent emoji) keeps its own order instead, newest first, and its entries
+//  can be dragged into a new order.
 //
 
 import SwiftUI
@@ -14,11 +17,19 @@ struct WordListView: View {
 	let title: String
 	/// The part's text, one entry per line, as the learned-data field holds it.
 	@Binding var text: String
+	/// Keep the lines' order (no A–Z sections); entries can be dragged, and new ones go first.
+	var ordered = false
 	/// Called after an edit, to apply the edited text.
 	let onEdit: () -> Void
 	@State private var query = ""
 	@State private var editMode = EditMode.inactive
 	@State private var selection: Set<Int> = []
+	@State private var newEntry = ""
+	/// The entry being renamed (its line number).
+	@FocusState private var editing: Int?
+	/// The order shown when renaming started (letter, line numbers), kept until it ends so rows
+	/// don't jump while you type.
+	@State private var frozenOrder: [(letter: String, ids: [Int])]?
 
 	private struct Entry: Identifiable {
 		let id: Int  // line number in `text`
@@ -52,8 +63,19 @@ struct WordListView: View {
 			.map { Entry(id: $0.id, line: $0.line) }
 	}
 
-	/// Entries under their first letter (anything else under #), each group sorted.
+	/// `sortedGroups`, or the order frozen while an entry is renamed.
 	private var groups: [(letter: String, entries: [Entry])] {
+		if ordered {
+			let shown = query.isEmpty ? entries : entries.filter { $0.word.localizedCaseInsensitiveContains(query) }
+			return shown.isEmpty ? [] : [("", shown)]
+		}
+		guard let frozenOrder else { return sortedGroups }
+		let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+		return frozenOrder.map { group in (group.letter, group.ids.compactMap { byID[$0] }) }.filter { !$0.entries.isEmpty }
+	}
+
+	/// Entries under their first letter (anything else under #), each group sorted.
+	private var sortedGroups: [(letter: String, entries: [Entry])] {
 		let shown = query.isEmpty ? entries : entries.filter { $0.word.localizedCaseInsensitiveContains(query) }
 		let grouped = Dictionary(grouping: shown) { entry in
 			entry.word.first.map { $0.isLetter ? String($0).uppercased() : "#" } ?? "#"
@@ -71,12 +93,22 @@ struct WordListView: View {
 						row(entry)
 					}
 					.onDelete { offsets in delete(offsets.map { group.entries[$0].id }) }
+					.onMove(perform: ordered && query.isEmpty ? { from, to in move(group.entries, from: from, to: to) } : nil)
 				}
 				.sectionIndexLabel(group.letter)
 			}
 		}
+		.safeAreaInset(edge: .top) { addBar }
+		.onChange(of: editing) { old, new in
+			// Leaving a field (return, another field, keyboard dismissed) applies and re-sorts.
+			if old != nil {
+				frozenOrder = nil
+				onEdit()
+			}
+			if new != nil { frozenOrder = sortedGroups.map { ($0.letter, $0.entries.map(\.id)) } }
+		}
 		.environment(\.editMode, $editMode)
-		.listSectionIndexVisibility(.visible)
+		.listSectionIndexVisibility(ordered ? .hidden : .visible)
 		.searchable(text: $query)
 		.navigationTitle(title)
 		.toolbar {
@@ -107,7 +139,7 @@ struct WordListView: View {
 				.font(.system(.body, design: .monospaced))
 				.textInputAutocapitalization(.never)
 				.autocorrectionDisabled()
-				.onSubmit(onEdit)
+				.focused($editing, equals: entry.id)
 				.disabled(editMode.isEditing)
 			if let count = entry.count {
 				Spacer(minLength: 0)
@@ -122,12 +154,40 @@ struct WordListView: View {
 		.buttonStyle(.borderless)
 	}
 
+	/// Pinned above the list: types a new entry, added on return or the + button.
+	private var addBar: some View {
+		HStack {
+			TextField("Add an entry", text: $newEntry)
+				.font(.system(.body, design: .monospaced))
+				.textInputAutocapitalization(.never)
+				.autocorrectionDisabled()
+				.onSubmit(add)
+			Button(action: add) { Image(systemName: "plus.circle.fill").font(.title2) }
+				.disabled(newEntry.trimmingCharacters(in: .whitespaces).isEmpty)
+		}
+		.padding(.horizontal, 16)
+		.padding(.vertical, 8)
+		.background(.bar)
+		.disabled(editMode.isEditing)
+	}
+
+	/// Adds `newEntry` as a new line (with a count of 1 when the list's entries are counted).
+	private func add() {
+		let word = newEntry.trimmingCharacters(in: .whitespaces)
+		guard !word.isEmpty else { return }
+		let counted = entries.contains { $0.count != nil }
+		let line = counted ? "\(word) 1" : word
+		text = text.isEmpty ? line : ordered ? line + "\n" + text : text + "\n" + line
+		newEntry = ""
+		onEdit()
+	}
+
 	private func stopSelecting() {
 		withAnimation { editMode = .inactive }
 		selection = []
 	}
 
-	/// Edits one line without applying yet: applied on return, like the other fields.
+	/// Edits one line without applying yet: applied once editing ends.
 	private func rename(_ entry: Entry, to word: String) {
 		set(Entry(id: entry.id, line: entry.count.map { "\(word) \($0)" } ?? word), at: entry.id)
 	}
@@ -143,6 +203,14 @@ struct WordListView: View {
 		guard lines.indices.contains(lineNumber) else { return }
 		lines[lineNumber] = entry.line
 		text = lines.joined(separator: "\n")
+	}
+
+	/// Drags entries to a new place (ordered lists): rewrites the lines in the new order.
+	private func move(_ shown: [Entry], from source: IndexSet, to destination: Int) {
+		var reordered = shown
+		reordered.move(fromOffsets: source, toOffset: destination)
+		text = reordered.map(\.line).joined(separator: "\n")
+		onEdit()
 	}
 
 	private func delete(_ lineNumbers: [Int]) {
