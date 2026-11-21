@@ -132,6 +132,11 @@ struct ContentView: View {
 								.foregroundStyle(.secondary)
 						}
 					}
+					// On the Form, not the section: there it merged the whole section into one row.
+					.navigationDestination(item: $browsingPart) { part in
+						WordListView(title: part.rawValue, text: Binding { learnedTexts[part] ?? "" } set: { learnedTexts[part] = $0 },
+												 ordered: part == .recentEmoji, onEdit: applyLearnedJSON)
+					}
 					.safeAreaInset(edge: .top, spacing: 0) { learnedApplyBar }
 					.navigationTitle("Advanced")
 				}
@@ -666,13 +671,14 @@ struct ContentView: View {
 				if part.aimLayout == nil {
 					// Word lists open as a browsable list rather than a text field.
 					Button { browsingPart = part } label: {
-						LabeledContent {
-							Text("\((learnedTexts[part] ?? "").split(whereSeparator: \.isNewline).count)")
-								.monospacedDigit()
-							Image(systemName: "chevron.forward").font(.footnote).foregroundStyle(.tertiary)
-						} label: {
+						HStack {
 							Text(part.rawValue).font(.body.monospaced())
+							Spacer()
+							Text("\((learnedTexts[part] ?? "").split(whereSeparator: \.isNewline).count)")
+								.monospacedDigit().foregroundStyle(.secondary)
+							Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
 						}
+						.contentShape(Rectangle())
 					}
 					.foregroundStyle(.primary)
 				} else {
@@ -713,10 +719,6 @@ struct ContentView: View {
 			Text("Learned data")
 		} footer: {
 			Text("Tap a list to browse, add, rename or delete entries. customWords: words you added. learnedWords: words you type, each followed by its use count; 3 or more makes a word glide-able and never marked misspelled, and higher counts don't change anything else yet. learnedPairs: word pairs and how often you typed them; higher counts rank that next word first. missedWords: glide results you corrected, ranked down a little. keyAim, keyAimSidePanels, keyAimLandscape (JSON): each letter's tap target in portrait, portrait with side panels, and landscape, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). recentEmoji: the emoji page's recents, newest first; drag to reorder. Share exports everything, settings and the format script (as transformScript) too, as one file. Import, or pasting such a file into a keyAim field, restores all of it.")
-		}
-		.navigationDestination(item: $browsingPart) { part in
-			WordListView(title: part.rawValue, text: Binding { learnedTexts[part] ?? "" } set: { learnedTexts[part] = $0 },
-									 ordered: part == .recentEmoji, onEdit: applyLearnedJSON)
 		}
 		.onAppear { if learnedTexts.isEmpty { loadLearnedJSON() } }
 		.onChange(of: learnedTexts) { learnedDirty = learnedTexts != savedLearnedTexts }
