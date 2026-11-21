@@ -112,7 +112,7 @@ enum KeyboardLayout {
 	static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
 									 sidePanels: Bool = false, toolsKeySide: ToolsKeySide = .off,
 									 top: CGFloat = keysTop) -> [KeySpec] {
-		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: sidePanels ? .off : toolsKeySide)
+		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: toolsKeySide)
 		if sidePanels { keys += sidePanelKeys }
 		keys = keys.map {
 			var spec = $0
@@ -144,10 +144,13 @@ enum KeyboardLayout {
 	}
 	
 	/// Keys for `ToolLayout` rows, each row spread between `minX` and `maxX` by weight.
+	/// `letterWidths` (the tools page) gives the keys the letters page also has its own widths there,
+	/// whatever their weight; the other keys share what is left.
 	private static func toolKeys(_ rows: [[ToolLayout.Key]], from minX: CGFloat, to maxX: CGFloat,
-															 gap: CGFloat, showsGlobe: Bool) -> [KeySpec] {
+															 gap: CGFloat, showsGlobe: Bool, letterWidths: Bool = false) -> [KeySpec] {
 		var keys: [KeySpec] = []
-		for (row, names) in rows.prefix(4).enumerated() {
+		let rows = Array(rows.prefix(4))
+		for (row, names) in rows.enumerated() {
 			// "gap" takes up its width like a key but draws nothing (action nil).
 			let entries: [(name: String, action: KeyAction?, weight: CGFloat, returnsToLetters: Bool)] = names
 				.filter { $0.name != "globe" || showsGlobe }
@@ -156,11 +159,26 @@ enum KeyboardLayout {
 					return action(named: entry.name).map { (entry.name, $0, CGFloat(entry.weight), entry.returnsToLetters) }
 				}
 			guard entries.contains(where: { $0.action != nil }) else { continue }
-			let unit = (maxX - minX - gap * CGFloat(entries.count - 1)) / entries.reduce(0) { $0 + $1.weight }
+			var fixed = entries.map { entry -> CGFloat? in
+				guard letterWidths else { return nil }
+				// format stands where the letters page's tools key is only in the bottom row.
+				if entry.name == "format" && row != rows.count - 1 { return nil }
+				if entry.name == "space" && entries.contains(where: { $0.name == "globe" }) { return 257 }
+				return letterPageWidths[entry.name]
+			}
+			let free = maxX - minX - gap * CGFloat(entries.count - 1) - fixed.reduce(0) { $0 + ($1 ?? 0) }
+			let freeWeight = zip(entries, fixed).reduce(0) { $0 + ($1.1 == nil ? $1.0.weight : 0) }
+			// Too many fixed keys to fit: fall back to weights for the whole row.
+			if free < 0 { fixed = fixed.map { _ in nil } }
+			let anyFixed = fixed.contains { $0 != nil }
+			let unit = anyFixed
+				? (freeWeight > 0 ? free / freeWeight : 0)
+				: (maxX - minX - gap * CGFloat(entries.count - 1)) / entries.reduce(0) { $0 + $1.weight }
 			var x = minX
-			for entry in entries {
+			for (entry, fixedWidth) in zip(entries, fixed) {
+				let width = fixedWidth ?? unit * entry.weight
 				if let action = entry.action {
-					var spec = key(action, x: x, width: unit * entry.weight, row: row)
+					var spec = key(action, x: x, width: width, row: row)
 					spec.specialTint = action == .character("\t")  // tab is a tool here, not a character key
 					spec.returnsToLetters = entry.returnsToLetters
 					if entry.name.count == 1, let character = entry.name.first {
@@ -175,11 +193,18 @@ enum KeyboardLayout {
 					}
 					keys.append(spec)
 				}
-				x += unit * entry.weight + gap
+				x += width + gap
 			}
 		}
 		return keys
 	}
+
+	/// Widths of the keys the letters page shares with the tools page (`baseKeys`): format
+	/// stands for the tools key beside space, and space is its width without a globe key.
+	private static let letterPageWidths: [String: CGFloat] = [
+		"abc": 190, "123": 190, "emoji": 130, "format": 112, "space": 387, "longDot": 112,
+		"return": 260, "backspace": sideKeyWidth,
+	]
 	
 	private static let toolsByName: [String: Tool] = [
 		"left": .left, "right": .right, "up": .up, "down": .down, "lineStart": .lineStart, "lineEnd": .lineEnd,
@@ -208,7 +233,8 @@ enum KeyboardLayout {
 		}
 	}
 	
-	/// `toolsKey` puts a second tools key beside space; off while the side panels hold every tool.
+	/// `toolsKey` puts a second tools key beside space (next to emoji or ".", by side), with or
+	/// without the side panels.
 	private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind,
 															 toolsKey: ToolsKeySide) -> [KeySpec] {
 		if layer == .numpad { return numpadKeys }
@@ -280,7 +306,7 @@ enum KeyboardLayout {
 	
 	/// The tools page, laid out from `ToolLayout` (editable in the app) across the full width.
 	private static func toolsPageKeys(showsGlobe: Bool) -> [KeySpec] {
-		toolKeys(ToolLayout.rows(.toolsPage), from: 20, to: 1301, gap: 18, showsGlobe: showsGlobe)
+		toolKeys(ToolLayout.rows(.toolsPage), from: 20, to: 1301, gap: 18, showsGlobe: showsGlobe, letterWidths: true)
 	}
 	
 	/// Accents and related characters offered when a key is held, like the stock keyboard.
