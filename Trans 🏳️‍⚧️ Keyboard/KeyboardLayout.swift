@@ -164,6 +164,8 @@ enum KeyboardLayout {
 				// format stands where the letters page's tools key is only in the bottom row.
 				if entry.name == "format" && row != rows.count - 1 { return nil }
 				if entry.name == "space" && entries.contains(where: { $0.name == "globe" }) { return 257 }
+				// Above the bottom row, 123 and ABC match shift (the key in their spot there).
+				if (entry.name == "123" || entry.name == "abc") && row != rows.count - 1 { return sideKeyWidth }
 				return letterPageWidths[entry.name]
 			}
 			let free = maxX - minX - gap * CGFloat(entries.count - 1) - fixed.reduce(0) { $0 + ($1 ?? 0) }
