@@ -1532,6 +1532,17 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		character.isLetter || character.isNumber || character == "'" || character == "_"
 	}
 	
+	/// An arrow as the sequence a hardware arrow sends (ESC [ A…D). ESC goes first on its own and
+	/// the rest on the next run-loop turn: Blink took the ESC of a single insert and dropped "[A",
+	/// and inserts in the same instant behaved the same. The gap stays as short as it can: zsh in
+	/// vi mode often waits only 10 ms (KEYTIMEOUT=1) before it reads a lone ESC as "command mode".
+	private func sendArrow(_ letter: Character) {
+		textDocumentProxy.insertText("\u{1B}")
+		DispatchQueue.main.async { [weak self] in
+			self?.textDocumentProxy.insertText("[" + String(letter))
+		}
+	}
+	
 	private func run(_ tool: Tool) {
 		let proxy = textDocumentProxy
 		if [.left, .right, .up, .down, .escape].contains(tool) {
@@ -1540,10 +1551,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if [.cut, .paste, .format].contains(tool) { history.begin(.other) }
 		switch tool {
 		// Terminal mode: arrows as the ANSI sequences a hardware keyboard's arrows send.
-		case .left where terminalMode: proxy.insertText("\u{1B}[D")
-		case .right where terminalMode: proxy.insertText("\u{1B}[C")
-		case .up where terminalMode: proxy.insertText("\u{1B}[A")
-		case .down where terminalMode: proxy.insertText("\u{1B}[B")
+		case .left where terminalMode: sendArrow("D")
+		case .right where terminalMode: sendArrow("C")
+		case .up where terminalMode: sendArrow("A")
+		case .down where terminalMode: sendArrow("B")
 		case .left: stepCharacter(forward: false)
 		case .right: stepCharacter(forward: true)
 		case .up: stepLine(down: false)
