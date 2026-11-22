@@ -44,6 +44,10 @@ struct ContentView: View {
 	@AppStorage("emojiSearchExitsToLetters", store: SharedSettings.defaults) private var emojiSearchExitsToLetters = true
 	@AppStorage("suggestionCount", store: SharedSettings.defaults) private var suggestionCount = 3
 	@AppStorage("backspaceSwipeDeletesForward", store: SharedSettings.defaults) private var backspaceSwipeDeletesForward = false
+	@AppStorage("keysFont", store: SharedSettings.defaults) private var keysFont = KeyFontChoice.default.font
+	@AppStorage("keysFontScale", store: SharedSettings.defaults) private var keysFontScale = 1.0
+	@AppStorage("barFont", store: SharedSettings.defaults) private var barFont = KeyFontChoice.default.font
+	@AppStorage("barFontScale", store: SharedSettings.defaults) private var barFontScale = 1.0
 	@State private var keyboardHasFullAccess = SharedSettings.keyboardHasFullAccess
 	@State private var dictionaryLanguage = SharedSettings.dictionaryLanguage
 	@State private var debugLogging = SharedSettings.debugLogging
@@ -314,6 +318,7 @@ struct ContentView: View {
 					}
 				}
 			}
+			fontsSection
 			emojiSection
 			Section {
 				Picker("English", selection: $dictionaryLanguage) {
@@ -324,6 +329,34 @@ struct ContentView: View {
 			} footer: {
 				Text("Spelling used for autocorrect and suggestions.")
 			}
+		}
+	}
+	
+	/// Font and text size for the keys and for the suggestion bar (`KeyFontChoice`).
+	private var fontsSection: some View {
+		Section {
+			fontRows("Keys", font: $keysFont, scale: $keysFontScale)
+			fontRows("Suggestions", font: $barFont, scale: $barFontScale)
+		} header: {
+			Text("Fonts")
+		} footer: {
+			Text("Source Code Pro comes with the app, so it needs no install. Characters a font lacks (symbols, emoji) use the system font.")
+		}
+	}
+	
+	@ViewBuilder
+	private func fontRows(_ title: String, font: Binding<KeyFont>, scale: Binding<Double>) -> some View {
+		Picker(title, selection: font) {
+			ForEach(KeyFont.allCases, id: \.self) { option in
+				Text(option.title).font(Font(option.font(ofSize: 17))).tag(option)
+			}
+		}
+		.onChange(of: font.wrappedValue) { SharedSettings.postChange() }
+		VStack(alignment: .leading) {
+			Text("\(title) text size: \(Int((scale.wrappedValue * 100).rounded()))%")
+				.font(Font(font.wrappedValue.font(ofSize: 17 * scale.wrappedValue)))
+			Slider(value: scale, in: 0.7...1.5, step: 0.05)
+				.onChange(of: scale.wrappedValue) { SharedSettings.postChange() }
 		}
 	}
 	

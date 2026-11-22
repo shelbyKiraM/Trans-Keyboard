@@ -381,6 +381,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Reads the app's settings: on appear, and live when the app posts a change.
 	private func reloadSettings() {
 		theme = KeyboardTheme.current(dark: appearsDark)
+		let oldBarFont = KeyboardFonts.bar
+		KeyboardFonts.keys = KeyFontChoice.load(.keys)
+		KeyboardFonts.bar = KeyFontChoice.load(.bar)
 		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
 		toolsKeySide = SharedSettings.toolsKeySide
 		slots = SharedSettings.suggestionCount
@@ -410,6 +413,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if shownSuggestions.isEmpty {
 			// Code mode turned off in the app: words again, not a blank bar.
 			if devRow { showSuggestions([]) } else { showStartPredictionsIfAtWordStart() }
+		} else if KeyboardFonts.bar != oldBarFont {
+			redrawBar?()
 		}
 		applyAppearance()
 		loadVocabulary()
@@ -1671,7 +1676,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let label = UILabel()
 		label.text = text
 		label.textAlignment = .center
-		label.font = .systemFont(ofSize: 15)
+		label.font = KeyboardFonts.bar.font(ofSize: 15)
 		label.textColor = .secondaryLabel
 		suggestionBar.addArrangedSubview(label)
 	}
@@ -2480,7 +2485,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 8, trailing: 2)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
-				attributes.font = .systemFont(ofSize: long ? 13 : 17, weight: isSelected ? .bold : .regular)
+				attributes.font = KeyboardFonts.bar.font(ofSize: long ? 13 : 17, weight: isSelected ? .bold : .regular)
 				return attributes
 			}
 			let button = SuggestionButton(configuration: configuration)
@@ -2665,7 +2670,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
-				attributes.font = .systemFont(ofSize: 14)
+				attributes.font = KeyboardFonts.bar.font(ofSize: 14)
 				return attributes
 			}
 			let button = UIButton(configuration: configuration)
@@ -2823,7 +2828,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
-				attributes.font = .systemFont(ofSize: 17, weight: .regular)
+				attributes.font = KeyboardFonts.bar.font(ofSize: 17)
 				return attributes
 			}
 			let button = UIButton(configuration: configuration)
@@ -3256,7 +3261,6 @@ final class KeyView: UIVisualEffectView {
 			subview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 			contentView.addSubview(subview)
 		}
-		hintLabel.font = .systemFont(ofSize: 10, weight: .medium)
 		hintLabel.textAlignment = .right
 		hintLabel.alpha = 0.55
 		hintLabel.frame = contentView.bounds.insetBy(dx: 4, dy: 2)
@@ -3289,12 +3293,12 @@ final class KeyView: UIVisualEffectView {
 		icon.contentMode = fits ? .center : .scaleAspectFit
 		// Stacked text: one character per line when the row is too narrow for it.
 		if let (text, size) = stackedText {
-			let font = UIFont.systemFont(ofSize: size)
+			let font = KeyboardFonts.keys.font(ofSize: size)
 			if (text as NSString).size(withAttributes: [.font: font]).width > inner.width {
 				let lines = text.map(String.init)
 				label.text = lines.joined(separator: "\n")
 				label.numberOfLines = 0
-				label.font = .systemFont(ofSize: min(size, inner.height / (CGFloat(lines.count) * 1.25)))
+				label.font = KeyboardFonts.keys.font(ofSize: min(size, inner.height / (CGFloat(lines.count) * 1.25 * KeyboardFonts.keys.scale)))
 			} else {
 				label.text = text
 				label.numberOfLines = 1
@@ -3308,6 +3312,7 @@ final class KeyView: UIVisualEffectView {
 	
 	/// Small top-right character, e.g. the digit a held top-row letter types.
 	func setHint(_ hint: String?) {
+		hintLabel.font = KeyboardFonts.keys.font(ofSize: 10, weight: .medium)
 		hintLabel.text = hint
 		hintLabel.sizeToFit()
 		hintLabel.frame = CGRect(x: contentView.bounds.width - hintLabel.bounds.width - 5, y: 3,
@@ -3336,7 +3341,7 @@ final class KeyView: UIVisualEffectView {
 		stackedText = stacked ? (text, size) : nil
 		label.text = text
 		label.numberOfLines = 1
-		label.font = .systemFont(ofSize: size)
+		label.font = KeyboardFonts.keys.font(ofSize: size)
 		icon.image = nil
 		// A reused key view keeps its frame, so lay out again for the new content.
 		setNeedsLayout()
@@ -3361,7 +3366,7 @@ final class KeyPopupView: UIVisualEffectView {
 		super.init(effect: UIGlassEffect())
 		isUserInteractionEnabled = false
 		label.textAlignment = .center
-		label.font = .systemFont(ofSize: 34)
+		label.font = KeyboardFonts.keys.font(ofSize: 34)
 		label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		contentView.addSubview(label)
 		cornerConfiguration = .corners(radius: .fixed(12))
@@ -3500,7 +3505,7 @@ final class AlternatesView: UIVisualEffectView {
 			let label = UILabel()
 			label.text = option
 			label.textAlignment = .center
-			label.font = .systemFont(ofSize: 26)
+			label.font = KeyboardFonts.keys.font(ofSize: 26)
 			label.textColor = labelColor
 			let cellFrame = toView(cell)
 			label.frame = cellFrame.offsetBy(dx: -frame.minX, dy: -frame.minY).insetBy(dx: 4, dy: 6)
@@ -3700,4 +3705,10 @@ final class FadedLine: UIView {
 /// A suggestion bar word; `removableWord` is set when holding it may remove it from suggestions.
 final class SuggestionButton: UIButton {
 	var removableWord: String?
+}
+
+/// The fonts in use (`KeyFontChoice`, set in `reloadSettings`), read by the key views and the bar.
+enum KeyboardFonts {
+	static var keys = KeyFontChoice.default
+	static var bar = KeyFontChoice.default
 }

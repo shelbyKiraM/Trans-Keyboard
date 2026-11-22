@@ -37,6 +37,7 @@ Keyboard extension, `Trans 🏳️‍⚧️ Keyboard/`:
 - `NextWordPredictor.swift` + `bigrams.txt`: next-word predictions.
 - `words.txt`: lexicon. `CodeWords.swift`: JS/DOM completions for developer mode.
 - `EmojiWords.swift`: word → emoji map for emoji suggestions.
+- `KeyFont.swift` (also in the app): key and suggestion-bar fonts. `KeyFont` families (American Typewriter default, Source Code Pro, System, Menlo, Avenir Next, Georgia), `KeyFontChoice` (family + 0.7–1.5 size scale, defaults `keysFont`/`keysFontScale`, `barFont`/`barFontScale`). Source Code Pro ships as the two variable fonts (`SourceCodePro.ttf`, `SourceCodePro-Italic.ttf`, OFL), registered per process with `CTFontManagerRegisterFontsForURL`; weight goes through the `wght` axis. Keyboard: `KeyboardFonts.keys/.bar`, set in `reloadSettings`, used by `KeyView`, popups and bar buttons (not emoji, not the remove-suggestion dialog). App: Keyboard tab › Fonts.
 - `TextStyle.swift`: Unicode text styles (𝚆𝚛𝚒𝚝𝚎𝚛, 𝔊𝔬𝔱𝔥𝔦𝔠, Sᴍᴀʟʟ Cᴀᴘs, S̤̮m̤̮i̤̮l̤̮e̤̮…) and `plain(_:)` back.
 - `EditHistory.swift`: keyboard's own undo/redo.
 - `ScriptRunner.swift` + `format.js`: Format tool (JavaScriptCore runs user-editable script).

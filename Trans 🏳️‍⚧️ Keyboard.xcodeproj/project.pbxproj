@@ -60,8 +60,11 @@
 			membershipExceptions = (
 				EmojiWords.swift,
 				format.js,
+				KeyFont.swift,
 				ScriptRunner.swift,
 				SharedSettings.swift,
+				SourceCodePro-Italic.ttf,
+				SourceCodePro.ttf,
 				ToolLayout.swift,
 			);
 			target = 000000000000000100000000 /* Trans 🏳️‍⚧️ Keyboard App */;
