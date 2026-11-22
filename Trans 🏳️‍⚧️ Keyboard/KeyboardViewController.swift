@@ -1449,7 +1449,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			let now = Date()
 			defer { lastSpaceTap = now; history.endGroup() }
 			let before = beforeInput ?? ""
-			if doubleSpacePeriod, now.timeIntervalSince(lastSpaceTap) < 0.4, before.hasSuffix(" "),
+			if doubleSpacePeriod, !terminalMode, now.timeIntervalSince(lastSpaceTap) < 0.4, before.hasSuffix(" "),
 				 let previous = before.dropLast().last, previous.isLetter || previous.isNumber || ")]}\"\u{201D}".contains(previous) {
 				// Double space ends the sentence, like the stock keyboard, also after a closing
 				// bracket or quote: "(see above)  " → "(see above). ".
@@ -1534,6 +1534,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private func run(_ tool: Tool) {
 		let proxy = textDocumentProxy
+		if [.left, .right, .up, .down, .escape].contains(tool) {
+			debugLog("tool \(tool) terminalMode=\(terminalMode) app=\(proxy.documentIdentifier) before=\((proxy.documentContextBeforeInput ?? "").suffix(12).debugDescription)")
+		}
 		if [.cut, .paste, .format].contains(tool) { history.begin(.other) }
 		switch tool {
 		// Terminal mode: arrows as the ANSI sequences a hardware keyboard's arrows send.
@@ -2140,6 +2143,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// developer mode, where such shortcuts are only suggested.
 	@discardableResult
 	private func applyTextReplacement(symbols: Bool = false) -> String? {
+		// Terminal mode: never rewrite typed text. Its backspaces reach the shell, and what the
+		// keyboard sees (the app's input buffer) isn't the command line.
+		guard !terminalMode else { return nil }
 		let word = currentWord
 		debugLog("replace word=\(word) before=\((beforeInput ?? "").suffix(12))")
 		let token = currentToken
@@ -2257,6 +2263,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if devRow {
 			// Code mode: code words first, no autocorrect.
 			if !word.isEmpty { others = CodeWords.matching(word) + others }
+		} else if terminalMode {
+			// Terminal mode: suggestions only, no autocorrect.
 		} else if let fix = others.first, word.count >= 2, contraction(for: word) == nil, isMisspelled(word) {
 			pendingCorrection = (word, fix)
 			picked = fix
@@ -2267,7 +2275,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		for match in replacements {
 			shownReplacements[match.phrase] = match.typed
 			// Space applies an exact shortcut: a symbol one only outside developer mode.
-			if !replacementPicked, match.exact, match.typed == word || !devRow {
+			if !replacementPicked, !terminalMode, match.exact, match.typed == word || !devRow {
 				replacementPicked = true
 				pendingCorrection = nil  // space applies the replacement itself
 				picked = match.phrase
