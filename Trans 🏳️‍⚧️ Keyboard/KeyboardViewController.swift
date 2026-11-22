@@ -1071,6 +1071,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				UIImpactFeedbackGenerator(style: .light).impactOccurred()
 				showStylePicker()
 			}
+		case .tool(.escape) where terminalMode:
+			// Holding Esc leaves terminal mode.
+			active.task = Task { [weak self] in
+				try? await Task.sleep(for: .milliseconds(450))
+				guard !Task.isCancelled, let self, activeTouches[id] != nil else { return }
+				activeTouches[id]?.mode = .consumed
+				keyViews[index].isPressed = false
+				UIImpactFeedbackGenerator(style: .light).impactOccurred()
+				run(.terminal)
+			}
 		case .character where !keys[index].alternates.isEmpty:
 			active.task = Task { [weak self] in
 				try? await Task.sleep(for: .milliseconds(350))
@@ -1485,6 +1495,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .control:
 			controlArmed.toggle()
 			refreshLabels()
+			// Armed from the tools page, go to the letters for the key it modifies.
+			if controlArmed && layer == .tools { switchLayer(.letters) }
 		case .terminal:
 			terminalMode.toggle()
 			if hasFullAccess { SharedSettings.terminalMode = terminalMode; SharedSettings.postKeyboardChange() }
@@ -1604,7 +1616,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func showNotice(_ text: String) {
-		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		clearBar()
 		let label = UILabel()
 		label.text = text
 		label.textAlignment = .center
@@ -2365,7 +2377,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// keyboard's current pick. `emoji` share the last slot, leaving two for words.
 	/// `all` shows every word instead, each in an equal share of the bar (email endings).
 	private func showSuggestions(_ words: [String], selected: String? = nil, emoji: [String] = [], all: Bool = false) {
-		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		clearBar()
 		barShowsPredictions = false
 		redrawBar = { [weak self] in self?.showSuggestions(words, selected: selected, emoji: emoji, all: all) }
 		// The emoji page has a search field instead of suggestions; searching shows results.
@@ -2457,16 +2469,37 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 		} else {
 			while suggestionBar.arrangedSubviews.count < slots - 1 { suggestionBar.addArrangedSubview(placeholderSlot()) }
-			suggestionBar.addArrangedSubview(emojiSlot(emoji, color: color))
+			// Slots stay equal unless the emoji don't fit in one (5 slots, 3 emoji): then the
+			// emoji slot widens to fit them and the words share the rest.
+			let wordSlots = suggestionBar.arrangedSubviews
+			let emojiRow = emojiSlot(emoji, color: color)
+			suggestionBar.distribution = .fill
+			suggestionBar.addArrangedSubview(emojiRow)
+			var constraints = wordSlots.dropFirst().map { $0.widthAnchor.constraint(equalTo: wordSlots[0].widthAnchor) }
+			constraints.append(emojiRow.widthAnchor.constraint(greaterThanOrEqualToConstant: CGFloat(emoji.count) * Self.emojiCellWidth))
+			if let first = wordSlots.first {
+				let equal = emojiRow.widthAnchor.constraint(equalTo: first.widthAnchor)
+				equal.priority = .defaultHigh
+				constraints.append(equal)
+			}
+			NSLayoutConstraint.activate(constraints)
 		}
 		addDividers(to: suggestionBar, color: color)
+	}
+	
+	/// Narrowest cell a 24 pt emoji fits in uncut.
+	private static let emojiCellWidth: CGFloat = 32
+	
+	/// Empties the bar and puts back equal slots (an emoji slot can make it uneven).
+	private func clearBar() {
+		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		suggestionBar.distribution = .fillEqually
 	}
 	
 	/// Up to three emoji side by side in one slot, like the stock keyboard.
 	private func emojiSlot(_ emoji: [String], color: UIColor) -> UIView {
 		let row = UIStackView()
 		row.distribution = .fillEqually
-		row.spacing = suggestionBar.spacing
 		for character in emoji {
 			var configuration = UIButton.Configuration.plain()
 			configuration.title = character
@@ -2645,7 +2678,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Every style in the bar, each named in itself: slide to scroll, tap to type in it.
 	private func showStylePicker() {
-		suggestionBar.arrangedSubviews.forEach { $0.removeFromSuperview() }
+		clearBar()
 		redrawBar = nil
 		let color = barTextColor
 		let current = textStyle
