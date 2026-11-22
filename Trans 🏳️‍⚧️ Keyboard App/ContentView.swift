@@ -177,6 +177,9 @@ struct ContentView: View {
 		.overlay(alignment: .bottom) {
 			if keyboardUp { keyboardTabBar }
 		}
+		// Room to scroll every page's end out from under that copy (scroll views on all tabs and
+		// pushed pages pick this up).
+		.contentMargins(.bottom, keyboardUp ? 80 : 0, for: .scrollContent)
 		.background(TapMarkers(isOn: debugLogging))  // red dots: taps the app got (debug)
 		.overlay(alignment: .top) {
 			if debugLogging { TapCounter().padding(.top, 4) }
@@ -289,6 +292,14 @@ struct ContentView: View {
 			tryItSection
 			wordsSection
 			Section("Typing") {
+				NavigationLink {
+					ToolLayoutView()
+				} label: {
+					VStack(alignment: .leading, spacing: 2) {
+						Text("Tools layout")
+						Text("Keys on the tools page and side panels, as text.").font(.footnote).foregroundStyle(.secondary)
+					}
+				}
 				VStack(alignment: .leading) {
 					Text("Key size: \(Int(keySize.wrappedValue * 100))%")
 					Slider(value: keySize, in: 0.9...1.1, step: 0.02)
@@ -309,14 +320,6 @@ struct ContentView: View {
 					Text("None").tag(ToolsKeySide.off)
 				}
 				toolsIconRow
-				NavigationLink {
-					ToolLayoutView()
-				} label: {
-					VStack(alignment: .leading, spacing: 2) {
-						Text("Tools layout")
-						Text("Keys on the tools page and side panels, as text.").font(.footnote).foregroundStyle(.secondary)
-					}
-				}
 			}
 			fontsSection
 			emojiSection

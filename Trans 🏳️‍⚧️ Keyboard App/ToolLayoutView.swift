@@ -15,7 +15,6 @@ struct ToolLayoutView: View {
 	@State private var leftWidth = SharedSettings.sidePanelWidth(right: false)
 	@State private var rightWidth = SharedSettings.sidePanelWidth(right: true)
 	@State private var showsHelp = false
-	@State private var keyboardUp = false
 	/// The key name just copied, shown in a notice for a moment.
 	@State private var copied: String?
 
@@ -83,10 +82,6 @@ struct ToolLayoutView: View {
 				.accessibilityLabel(showsHelp ? "Hide help" : "Show help")
 			}
 		}
-		// The floating tab bar above the keyboard covers the list's end: room to scroll past it.
-		.contentMargins(.bottom, keyboardUp ? 80 : 0, for: .scrollContent)
-		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
-		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
 		.overlay(alignment: .top) {
 			if let copied {
 				Label("Copied \(copied)", systemImage: "doc.on.doc")
