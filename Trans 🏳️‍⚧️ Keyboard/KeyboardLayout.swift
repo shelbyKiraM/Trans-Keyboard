@@ -118,8 +118,8 @@ enum KeyboardLayout {
 	static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
 									 sidePanels: Bool = false, toolsKeySide: ToolsKeySide = .off,
 									 terminalMode: Bool = false, top: CGFloat = keysTop) -> [KeySpec] {
-		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: toolsKeySide)
-		if sidePanels { keys += sidePanelKeys }
+		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: toolsKeySide, terminal: terminalMode)
+		if sidePanels { keys += sidePanelKeys(terminal: terminalMode) }
 		keys = keys.map {
 			var spec = $0
 			spec.frame = spec.frame.offsetBy(dx: 0, dy: top - keysTop)
@@ -145,10 +145,10 @@ enum KeyboardLayout {
 	/// Tool panels beside the letters (landscape, or portrait when switched on), like the old
 	/// Plus phones, laid out from `ToolLayout` (editable in the app). They reach into the
 	/// letter area's side margin, leaving a 6 px gap to the outer letter keys.
-	private static var sidePanelKeys: [KeySpec] {
+	private static func sidePanelKeys(terminal: Bool) -> [KeySpec] {
 		let edge: CGFloat = 10, inner: CGFloat = 13  // letters start at 19
-		return toolKeys(ToolLayout.rows(.leftPanel), from: -leftPanelWidth + edge, to: inner, gap: 12, showsGlobe: false)
-		+ toolKeys(ToolLayout.rows(.rightPanel), from: designSize.width - inner,
+		return toolKeys(ToolLayout.rows(.leftPanel, terminal: terminal), from: -leftPanelWidth + edge, to: inner, gap: 12, showsGlobe: false)
+		+ toolKeys(ToolLayout.rows(.rightPanel, terminal: terminal), from: designSize.width - inner,
 							 to: designSize.width + rightPanelWidth - edge, gap: 12, showsGlobe: false)
 	}
 	
@@ -247,7 +247,7 @@ enum KeyboardLayout {
 	/// `toolsKey` puts a second tools key beside space (next to emoji or ".", by side), with or
 	/// without the side panels.
 	private static func baseKeys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind,
-															 toolsKey: ToolsKeySide) -> [KeySpec] {
+															 toolsKey: ToolsKeySide, terminal: Bool) -> [KeySpec] {
 		if layer == .numpad { return numpadKeys }
 		if layer == .emoji || layer == .color {
 			var keys = [key(.layer(.letters), x: 20, width: 190, row: 3), key(.backspace, x: 1150, width: sideKeyWidth, row: 3)]
@@ -279,7 +279,7 @@ enum KeyboardLayout {
 			keys.append(key(.layer(.numbers), x: 20, width: sideKeyWidth, row: 2))
 			keys += row(".,?!'", x: 188, row: 2, width: 174, pitch: 192)  // fills 123 … ⌫
 		case .tools:
-			return toolsPageKeys(showsGlobe: showsGlobe)
+			return toolsPageKeys(showsGlobe: showsGlobe, terminal: terminal)
 		}
 		keys.append(key(.backspace, x: 1150, width: sideKeyWidth, row: 2))
 		
@@ -323,8 +323,8 @@ enum KeyboardLayout {
 	}
 	
 	/// The tools page, laid out from `ToolLayout` (editable in the app) across the full width.
-	private static func toolsPageKeys(showsGlobe: Bool) -> [KeySpec] {
-		toolKeys(ToolLayout.rows(.toolsPage), from: 20, to: 1301, gap: 18, showsGlobe: showsGlobe, letterWidths: true)
+	private static func toolsPageKeys(showsGlobe: Bool, terminal: Bool) -> [KeySpec] {
+		toolKeys(ToolLayout.rows(.toolsPage, terminal: terminal), from: 20, to: 1301, gap: 18, showsGlobe: showsGlobe, letterWidths: true)
 	}
 	
 	/// Accents and related characters offered when a key is held, like the stock keyboard.

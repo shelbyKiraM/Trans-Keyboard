@@ -6,7 +6,8 @@
 //  case, or the first letters that name only one key), each optionally followed by ":weight"
 //  (its width relative to the others, default 1) and ":R" (back to the letters after a tap), in
 //  either order. Shared with the app, which edits it; the keyboard turns names into keys
-//  (KeyboardLayout.toolKeys).
+//  (KeyboardLayout.toolKeys). "normal-terminal" (textStyle:1.3-ctrl:1.5) is one key that is
+//  the first while terminal mode is off and the second while it is on.
 //
 
 import Foundation
@@ -76,6 +77,8 @@ nonisolated enum ToolLayout {
 		let weight: Double
 		/// ":R": the keyboard goes back to the letters after the key is tapped.
 		var returnsToLetters = false
+		/// The key that takes this one's place in terminal mode ("textStyle-ctrl").
+		var terminal: [Key] = []
 	}
 
 	/// The key name `typed` stands for: a name in any case, or the start (2+ letters) of a name
@@ -90,47 +93,70 @@ nonisolated enum ToolLayout {
 	}
 
 	/// The area's rows: the saved text, or the default when none is saved or it has no keys.
-	static func rows(_ area: Area) -> [[Key]] {
-		let parsed = parse(SharedSettings.toolLayout[area.rawValue] ?? area.defaultText).rows
-		return parsed.isEmpty ? parse(area.defaultText).rows : parsed
+	/// `terminal` picks the terminal-mode side of "normal-terminal" keys.
+	static func rows(_ area: Area, terminal: Bool = false) -> [[Key]] {
+		var parsed = parse(SharedSettings.toolLayout[area.rawValue] ?? area.defaultText).rows
+		if parsed.isEmpty { parsed = parse(area.defaultText).rows }
+		return parsed.map { row in row.map { terminal ? ($0.terminal.first ?? $0) : $0 } }
 	}
 
 	/// Rows from text (blank lines skipped, at most 4), plus the tokens it couldn't read.
 	static func parse(_ text: String) -> (rows: [[Key]], problems: [String]) {
 		var rows: [[Key]] = []
 		var problems: [String] = []
+		// Invisible control characters (an Esc typed in terminal mode) would break the names they sit in.
+		let text = String(String.UnicodeScalarView(text.unicodeScalars.filter {
+			$0.properties.generalCategory != .control || $0 == "\n" || $0 == "\t" || $0 == "\r"
+		}))
 		for line in text.split(whereSeparator: \.isNewline) {
 			var row: [Key] = []
-			tokens: for token in line.split(whereSeparator: \.isWhitespace).map(String.init) {
-				// "name:2" sets a weight; "name:." (or "name:") keeps the default 1, handy while
-				// trying widths; ":R" returns to the letters. A lone ":" is a character key ("::2").
-				let typed: String
-				let options: [Substring]
-				if token.hasPrefix(":") {
-					typed = ":"
-					options = Array(token.dropFirst().split(separator: ":", omittingEmptySubsequences: false).dropFirst())
-				} else {
-					let parts = token.split(separator: ":", omittingEmptySubsequences: false)
-					typed = String(parts[0])
-					options = Array(parts.dropFirst())
-				}
-				var weight = 1.0, returns = false
-				for option in options where option != "." && !option.isEmpty {
-					if option.lowercased() == "r" {
-						returns = true
-					} else if let value = Double(option), value > 0 {
-						weight = value
+			for token in line.split(whereSeparator: \.isWhitespace).map(String.init) {
+				// "normal-terminal": two keys in one place. A "-" first ("-", "-:2") is the hyphen key.
+				if let hyphen = token.dropFirst().firstIndex(of: "-"), !token.hasPrefix(":"),
+					 token.index(after: hyphen) < token.endIndex {
+					let normal = String(token[..<hyphen]), terminal = String(token[token.index(after: hyphen)...])
+					if var key = parseKey(normal), let other = parseKey(terminal) {
+						key.terminal = [other]
+						row.append(key)
 					} else {
 						problems.append(token)
-						continue tokens
 					}
+				} else if let key = parseKey(token) {
+					row.append(key)
+				} else {
+					problems.append(token)
 				}
-				guard let name = name(for: typed) else { problems.append(token); continue }
-				row.append(Key(name: name, weight: weight, returnsToLetters: returns))
 			}
 			if !row.isEmpty { rows.append(row) }
 		}
 		if rows.count > 4 { problems.append("more than 4 rows (extra rows ignored)") }
 		return (Array(rows.prefix(4)), problems)
+	}
+
+	/// One key from its token: "name:2" sets a weight; "name:." (or "name:") keeps the default 1,
+	/// handy while trying widths; ":R" returns to the letters. A lone ":" is a character key ("::2").
+	private static func parseKey(_ token: String) -> Key? {
+		let typed: String
+		let options: [Substring]
+		if token.hasPrefix(":") {
+			typed = ":"
+			options = Array(token.dropFirst().split(separator: ":", omittingEmptySubsequences: false).dropFirst())
+		} else {
+			let parts = token.split(separator: ":", omittingEmptySubsequences: false)
+			typed = String(parts[0])
+			options = Array(parts.dropFirst())
+		}
+		var weight = 1.0, returns = false
+		for option in options where option != "." && !option.isEmpty {
+			if option.lowercased() == "r" {
+				returns = true
+			} else if let value = Double(option), value > 0 {
+				weight = value
+			} else {
+				return nil
+			}
+		}
+		guard let name = name(for: typed) else { return nil }
+		return Key(name: name, weight: weight, returnsToLetters: returns)
 	}
 }
