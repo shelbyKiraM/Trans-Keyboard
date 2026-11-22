@@ -12,6 +12,9 @@ struct EmojiWordsView: View {
 	@State private var newWord = ""
 	@State private var newEmoji = ""
 	@State private var query = ""
+	/// The word of yours being edited in the fields above, if any: saving replaces it.
+	@State private var editing: String?
+	@State private var emojiSelection: TextSelection?
 	@FocusState private var focus: Field?
 	
 	private enum Field { case word, emoji }
@@ -24,15 +27,21 @@ struct EmojiWordsView: View {
 						.textInputAutocapitalization(.never)
 						.autocorrectionDisabled()
 						.focused($focus, equals: .word)
-					TextField("emoji", text: $newEmoji)
+					TextField("emoji", text: $newEmoji, selection: $emojiSelection)
 						.focused($focus, equals: .emoji)
 						.onSubmit(add)
-					Button("Add", action: add)
+					Button(editing == nil ? "Add" : "Save", action: add)
 						.buttonStyle(.borderless)
 						.disabled(word.isEmpty || emoji.isEmpty)
+					if editing != nil {
+						Button("Cancel", systemImage: "xmark.circle.fill", action: clearFields)
+							.labelStyle(.iconOnly)
+							.buttonStyle(.borderless)
+							.foregroundStyle(.secondary)
+					}
 				}
 				ForEach(customWords, id: \.self) { word in
-					row(word, custom[word] ?? [])
+					editableRow(word, custom[word] ?? [])
 				}
 				.onDelete { offsets in
 					let words = customWords
@@ -41,19 +50,16 @@ struct EmojiWordsView: View {
 			} header: {
 				Text("Yours")
 			} footer: {
-				Text("Your emoji come before the built-in ones for the same word. The bar shows up to 3. Adding to a word you already have adds more emoji to it.")
+				Text("Your emoji come before the built-in ones for the same word. The bar shows up to 3. Adding to a word you already have adds more emoji to it. Tap a word or an emoji to edit it.")
 			}
 			Section {
 				ForEach(builtInWords, id: \.self) { word in
-					Button { newWord = word; focus = .emoji } label: {
-						row(word, EmojiWords.builtIn[word] ?? [])
-					}
-					.buttonStyle(.plain)
+					editableRow(word, EmojiWords.builtIn[word] ?? [])
 				}
 			} header: {
 				Text("Built in (\(EmojiWords.builtIn.count))")
 			} footer: {
-				Text("Tap one to add your own emoji to it. Any \"aw\" with 2 or more w's counts as aww.")
+				Text("Tap one to copy it into yours to edit (Save adds it). Any \"aw\" with 2 or more w's counts as aww.")
 			}
 		}
 		.searchable(text: $query)
@@ -85,21 +91,55 @@ struct EmojiWordsView: View {
 		EmojiWords.builtIn.keys.filter { matches($0, EmojiWords.builtIn[$0] ?? []) }.sorted()
 	}
 
-	private func row(_ word: String, _ emoji: [String]) -> some View {
+	/// A word and its emoji: tapping the word or one of its emoji puts the entry in the fields
+	/// above to edit, with the tapped part selected. A built-in entry not yet among yours starts
+	/// from its built-in emoji; Save makes it yours.
+	private func editableRow(_ word: String, _ emoji: [String]) -> some View {
 		HStack {
-			Text(word)
-			Spacer()
-			Text(emoji.joined(separator: " ")).font(.title3)
+			Button(word) { edit(word, emojiAt: nil) }
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.foregroundStyle(.primary)
+			ForEach(Array(emoji.enumerated()), id: \.offset) { index, item in
+				Button(item) { edit(word, emojiAt: index) }
+					.font(.title3)
+			}
 		}
-		.contentShape(Rectangle())
+		.buttonStyle(.borderless)
+		.background(editing == word ? Color.accentColor.opacity(0.12) : .clear)
 	}
 
+	private func edit(_ word: String, emojiAt index: Int?) {
+		let list = custom[word] ?? EmojiWords.builtIn[word] ?? []
+		editing = word
+		newWord = word
+		newEmoji = list.joined(separator: " ")
+		focus = index == nil ? .word : .emoji
+		guard let index, list.indices.contains(index) else { return }
+		// Select the tapped emoji, so typing replaces it. Set after focus lands, which resets it.
+		let start = newEmoji.index(newEmoji.startIndex, offsetBy: list[..<index].reduce(0) { $0 + $1.count + 1 })
+		let range = start..<newEmoji.index(after: start)
+		DispatchQueue.main.async { emojiSelection = TextSelection(range: range) }
+	}
+
+	/// Adds the fields' emoji to the word, or, while editing, replaces the edited entry with them.
 	private func add() {
 		guard !word.isEmpty, !emoji.isEmpty else { return }
-		var list = custom[word] ?? []
+		var list: [String] = []
+		if let editing {
+			custom[editing] = nil
+			if editing != word { list = custom[word] ?? [] }
+		} else {
+			list = custom[word] ?? []
+		}
 		for item in emoji where !list.contains(item) { list.append(item) }
 		custom[word] = list
+		clearFields()
+	}
+
+	private func clearFields() {
+		editing = nil
 		newWord = ""
 		newEmoji = ""
+		emojiSelection = nil
 	}
 }
