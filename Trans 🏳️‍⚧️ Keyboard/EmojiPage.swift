@@ -17,6 +17,9 @@ enum EmojiCatalog {
 		let tonable: Bool
 		/// Unicode's short name, for search ("woman shrugging").
 		let name: String
+		/// The words of Unicode's (CLDR) keywords for it, for search and suggestions
+		/// (😂: laugh, lol, haha…).
+		var keywords: [String] = []
 		
 		func toned(_ tone: Int) -> String { tonable ? EmojiWords.toned(text, tone) : text }
 	}
@@ -50,20 +53,51 @@ enum EmojiCatalog {
 				emoji = []
 				continue
 			}
-			let parts = line.split(separator: "\t", maxSplits: 1)
-			guard parts.count == 2 else { continue }
+			// Emoji, name, then keywords ("a | b") if any.
+			let parts = line.split(separator: "\t")
+			guard parts.count >= 2 else { continue }
 			let tonable = parts[0].hasSuffix("~")
+			let keywords = parts.count > 2 ? parts[2].lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) : []
 			emoji.append(Emoji(text: String(tonable ? parts[0].dropLast() : parts[0]), tonable: tonable,
-												 name: parts[1].lowercased()))
+												 name: parts[1].lowercased(), keywords: Array(Set(keywords)).sorted()))
 		}
 		close()
 		return categories
 	}()
 	
+	/// Emoji named by a word: every emoji whose Unicode name or keywords have the word ("train"
+	/// → 🚆 🚄 🚅, "laugh" → 😂), most fitting first: the name that is just the word, then names
+	/// with it (shorter first), then keywords. The suggestion bar's fallback after the
+	/// hand-picked words, like the stock keyboard's.
+	static func emoji(namedBy word: String) -> [Emoji] { byNameWord[word] ?? [] }
+
+	/// Words too common in names to pick an emoji ("face with tears of joy").
+	private static let vagueNameWords: Set<String> = ["with", "and", "the", "face", "button", "sign", "symbol",
+		"mark", "light", "medium", "dark", "skin", "tone", "person", "man", "woman", "flag", "black", "white",
+		"small", "large", "big", "old", "new", "open", "closed", "two", "one", "three", "left", "right", "down", "up"]
+
+	private static let byNameWord: [String: [Emoji]] = {
+		// Tier 0: the name is the word; 1: the name has it; 2: only a keyword has it.
+		var index: [String: [(emoji: Emoji, tier: Int, length: Int)]] = [:]
+		for emoji in categories.flatMap(\.emoji) {
+			let words = emoji.name.split { !$0.isLetter }.map(String.init)
+			for word in Set(words + emoji.keywords) where word.count >= 3 && !vagueNameWords.contains(word) {
+				let tier = words == [word] ? 0 : words.contains(word) ? 1 : 2
+				index[word, default: []].append((emoji, tier, words.count))
+			}
+		}
+		// Stable: ties keep the catalog's order, which puts the commonest first.
+		return index.mapValues { list in
+			list.enumerated().sorted { a, b in
+				(a.element.tier, a.element.length, a.offset) < (b.element.tier, b.element.length, b.offset)
+			}.map(\.element.emoji)
+		}
+	}()
+
 	/// Emoji for a search: the suggestion words' emoji for the whole query first, then every
-	/// emoji whose name has a word starting with each query word ("sh wo" finds 🤷‍♀️). After
-	/// those come names that only contain a query word of 3+ letters inside a longer one,
-	/// so "ball" also finds basketball and volleyball.
+	/// emoji whose name or keywords have a word starting with each query word ("sh wo" finds
+	/// 🤷‍♀️). After those come names that only contain a query word of 3+ letters inside a
+	/// longer one, so "ball" also finds basketball and volleyball.
 	/// `in` searches other categories (the symbols) by name only.
 	static func search(_ query: String, tone: Int, in searched: [Category]? = nil) -> [String] {
 		let words = query.lowercased().split(whereSeparator: \.isWhitespace)
@@ -73,7 +107,7 @@ enum EmojiCatalog {
 		var seen = Set(results)
 		for category in searched ?? categories {
 			for emoji in category.emoji {
-				let nameWords = emoji.name.split { !$0.isLetter && !$0.isNumber }
+				let nameWords = emoji.name.split { !$0.isLetter && !$0.isNumber } + emoji.keywords.map { Substring($0) }
 				var prefixOnly = true
 				var matches = true
 				for word in words {

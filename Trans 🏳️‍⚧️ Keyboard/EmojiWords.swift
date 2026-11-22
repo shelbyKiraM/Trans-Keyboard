@@ -12,7 +12,7 @@ enum EmojiWords {
 		"love": ["❤️", "🥰", "😻"], "loved": ["🥰", "❤️"], "lovely": ["🥰", "😍"], "heart": ["❤️", "💕", "💖"],
 		"cute": ["🥺", "🥰", "😻"], "aww": ["🥰", "🥺", "🥹"], "aw": ["🥰", "🥺", "🥹"], "adorable": ["🥺", "🥰"],
 		"happy": ["😊", "😄", "🥳"], "smile": ["😊", "😄"], "glad": ["😊"], "yay": ["🥳", "🎉"],
-		"lol": ["😂", "🤣", "😹"], "haha": ["😂", "🤣", "😹"], "lmao": ["😂", "🤣", "💀"], "funny": ["😂", "🤣", "😹"],
+		"lol": ["😂", "🤣", "😹"], "laugh": ["😂", "🤣", "😅"], "laughing": ["😂", "🤣", "😅"], "haha": ["😂", "🤣", "😹"], "lmao": ["😂", "🤣", "💀"], "funny": ["😂", "🤣", "😹"],
 		"sad": ["😢", "😔", "😿"], "cry": ["😭", "😢", "😿"], "crying": ["😭", "😢", "😿"], "sorry": ["😔", "🙏"],
 		"angry": ["😠", "😡", "🤬"], "mad": ["😠", "😡"], "ugh": ["😩", "😤", "🙄"], "annoyed": ["😤", "🙄"],
 		"tired": ["😴", "🥱", "😩"], "sleep": ["😴", "💤", "🛌"], "sleepy": ["😴", "🥱"], "bed": ["🛏️", "🛌"],
@@ -36,6 +36,9 @@ enum EmojiWords {
 		"eyes": ["👀"], "look": ["👀"], "see": ["👀"], "brain": ["🧠"], "skull": ["💀"], "dead": ["💀", "☠️"],
 		"dying": ["💀", "😭"], "ghost": ["👻"], "robot": ["🤖"], "alien": ["👽"], "clown": ["🤡"],
 		"nails": ["💅"], "lipstick": ["💄"],
+		// Common words Unicode's names miss (emoji named by word come after these; see EmojiCatalog)
+		"pumpkin": ["🎃"], "lock": ["🔒", "🔐", "🔓"], "locked": ["🔒"], "poop": ["💩"], "poo": ["💩"],
+		"vote": ["🗳️"], "voting": ["🗳️"], "election": ["🗳️"],
 		// Pride
 		"trans": ["🏳️‍⚧️", "⚧️"], "transgender": ["🏳️‍⚧️", "⚧️"], "gay": ["🏳️‍🌈", "🌈"], "pride": ["🏳️‍🌈", "🏳️‍⚧️"],
 		"queer": ["🏳️‍🌈", "🌈"], "lesbian": ["👩‍❤️‍👩", "🏳️‍🌈"], "rainbow": ["🌈"],

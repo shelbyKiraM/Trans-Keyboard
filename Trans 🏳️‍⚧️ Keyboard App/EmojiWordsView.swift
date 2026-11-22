@@ -53,15 +53,22 @@ struct EmojiWordsView: View {
 				Text("Your emoji come before the built-in ones for the same word. The bar shows up to 3. Adding to a word you already have adds more emoji to it. Tap a word or an emoji to edit it.")
 			}
 			Section {
-				ForEach(builtInWords, id: \.self) { word in
-					editableRow(word, EmojiWords.builtIn[word] ?? [])
-				}
 			} header: {
 				Text("Built in (\(EmojiWords.builtIn.count))")
 			} footer: {
 				Text("Tap one to copy it into yours to edit (Save adds it). Any \"aw\" with 2 or more w's counts as aww.")
 			}
+			// One section per first letter, with the A–Z index down the side like Contacts.
+			ForEach(builtInByLetter, id: \.letter) { group in
+				Section(group.letter) {
+					ForEach(group.words, id: \.self) { word in
+						editableRow(word, EmojiWords.builtIn[word] ?? [])
+					}
+				}
+				.sectionIndexLabel(group.letter)
+			}
 		}
+		.listSectionIndexVisibility(.visible)
 		.searchable(text: $query)
 		.navigationTitle("Emoji for words")
 		.onChange(of: custom) { SharedSettings.customEmoji = custom; SharedSettings.postChange() }
@@ -89,6 +96,14 @@ struct EmojiWordsView: View {
 
 	private var builtInWords: [String] {
 		EmojiWords.builtIn.keys.filter { matches($0, EmojiWords.builtIn[$0] ?? []) }.sorted()
+	}
+
+	/// The built-in words that match the search, by first letter ("#" for any other start).
+	private var builtInByLetter: [(letter: String, words: [String])] {
+		let groups = Dictionary(grouping: builtInWords) { word in
+			word.first.map { $0.isLetter ? String($0).uppercased() : "#" } ?? "#"
+		}
+		return groups.keys.sorted().map { ($0, groups[$0] ?? []) }
 	}
 
 	/// A word and its emoji: tapping the word or one of its emoji puts the entry in the fields

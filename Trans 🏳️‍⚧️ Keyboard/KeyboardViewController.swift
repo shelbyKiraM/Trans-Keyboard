@@ -2310,7 +2310,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					where !emoji.contains(candidate) && candidate != picked {
 			emoji.append(candidate)
 		}
-		emoji = Array(emoji.prefix(3))
+		emoji = Array(emoji.prefix(Self.maxBarEmoji))
 		// Nothing found: the bar still shows the word as typed, so it never looks stuck.
 		if unique.isEmpty && emoji.isEmpty && word.isEmpty { return showSuggestions([]) }
 		// A typed symbol shortcut has no "typed" slot: there is no word to keep.
@@ -2335,10 +2335,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		return true
 	}
 	
-	/// Emoji for a word, in the chosen skin tone. None in code mode.
+	/// Emoji for a word, in the chosen skin tone: yours and the hand-picked ones, then ones whose
+	/// names have the word. None in code mode.
 	private func emoji(for word: String?) -> [String] {
 		guard !devRow, let word else { return [] }
-		return Array(EmojiWords.emoji(for: word, tone: skinTone).prefix(3))
+		var result = EmojiWords.emoji(for: word, tone: skinTone)
+		for emoji in EmojiCatalog.emoji(namedBy: word.lowercased()) where result.count < Self.maxBarEmoji {
+			let text = emoji.toned(skinTone)
+			if !result.contains(text) { result.append(text) }
+		}
+		return Array(result.prefix(Self.maxBarEmoji))
 	}
 	
 	/// Spelling guesses for a misspelled word, completions otherwise. Custom words count as spelled right.
@@ -2543,7 +2549,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			suggestionBar.distribution = .fill
 			suggestionBar.addArrangedSubview(emojiRow)
 			var constraints = wordSlots.dropFirst().map { $0.widthAnchor.constraint(equalTo: wordSlots[0].widthAnchor) }
-			constraints.append(emojiRow.widthAnchor.constraint(greaterThanOrEqualToConstant: CGFloat(emoji.count) * Self.emojiCellWidth))
+			// Past 3 the emoji scroll inside the slot.
+			constraints.append(emojiRow.widthAnchor.constraint(greaterThanOrEqualToConstant: CGFloat(min(emoji.count, 3)) * Self.emojiCellWidth))
 			if let first = wordSlots.first {
 				let equal = emojiRow.widthAnchor.constraint(equalTo: first.widthAnchor)
 				equal.priority = .defaultHigh
@@ -2556,6 +2563,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Narrowest cell a 24 pt emoji fits in uncut.
 	private static let emojiCellWidth: CGFloat = 32
+	/// Most emoji the bar offers for a word; past 3 they scroll in their slot.
+	private static let maxBarEmoji = 24
 	
 	/// Empties the bar and puts back equal slots (an emoji slot can make it uneven).
 	private func clearBar() {
@@ -2563,10 +2572,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		suggestionBar.distribution = .fillEqually
 	}
 	
-	/// Up to three emoji side by side in one slot, like the stock keyboard.
+	/// Emoji side by side in one slot, like the stock keyboard. More than three scroll sideways
+	/// (slide along them), with a small chevron at the screen's edge while more are hidden.
 	private func emojiSlot(_ emoji: [String], color: UIColor) -> UIView {
 		let row = UIStackView()
 		row.distribution = .fillEqually
+		var buttons: [UIButton] = []
 		for character in emoji {
 			var configuration = UIButton.Configuration.plain()
 			configuration.title = character
@@ -2582,6 +2593,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				self?.pulse(action.sender as? UIView)
 				self?.acceptEmoji(character)
 			}, for: .touchUpInside)
+			buttons.append(button)
+			if emoji.count > 3 { continue }
 			// Wrapped like a word slot, so the tap pulse and dividers work the same.
 			let cell = UIView()
 			button.translatesAutoresizingMaskIntoConstraints = false
@@ -2594,8 +2607,33 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			])
 			row.addArrangedSubview(cell)
 		}
-		addDividers(to: row, color: color)
-		return row
+		guard emoji.count > 3 else {
+			addDividers(to: row, color: color)
+			return row
+		}
+		let slot = UIView()
+		let scrolling = EmojiResultsRow(buttons: buttons, itemWidth: Self.emojiCellWidth + 4)
+		let more = UIImageView(image: UIImage(systemName: "chevron.right",
+			withConfiguration: UIImage.SymbolConfiguration(pointSize: 8, weight: .semibold)))
+		more.tintColor = color.withAlphaComponent(0.4)
+		more.isUserInteractionEnabled = false
+		scrolling.onEdges = { [weak more] _, right in more?.isHidden = !right }
+		for subview in [scrolling, more] as [UIView] {
+			subview.translatesAutoresizingMaskIntoConstraints = false
+			slot.addSubview(subview)
+		}
+		NSLayoutConstraint.activate([
+			scrolling.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
+			scrolling.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
+			scrolling.topAnchor.constraint(equalTo: slot.topAnchor),
+			scrolling.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
+			// Almost at the screen's edge (the bar ends 8 pt short of it; the slot isn't in the
+			// view tree yet, so a constraint to the screen would crash), level with the emoji,
+			// which sit 2 pt above center.
+			more.trailingAnchor.constraint(equalTo: slot.trailingAnchor, constant: 7),
+			more.centerYAnchor.constraint(equalTo: slot.centerYAnchor, constant: -2),
+		])
+		return slot
 	}
 	
 	/// Hairline dividers between slots, hidden next to the pick and empty slots, like Apple's.
@@ -3605,6 +3643,8 @@ final class EmojiResultsRow: UIView {
 	/// The scroll position: set before layout to start there; reported as it changes.
 	var offset: CGFloat = 0
 	var onScroll: ((CGFloat) -> Void)?
+	/// Whether items are hidden past the left and right edges, after every layout and scroll.
+	var onEdges: ((Bool, Bool) -> Void)?
 	
 	init(buttons: [UIButton], itemWidth: CGFloat? = 40, spacing: CGFloat = 0) {
 		self.itemWidth = itemWidth
@@ -3690,6 +3730,7 @@ final class EmojiResultsRow: UIView {
 		}
 		let left = scrollView.contentOffset.x > 0.5
 		let right = scrollView.contentOffset.x < maxX - 0.5
+		onEdges?(left, right)
 		CATransaction.begin()
 		CATransaction.setDisableActions(true)
 		fade.frame = bounds

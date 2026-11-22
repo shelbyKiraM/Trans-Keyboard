@@ -1,14 +1,18 @@
 // Builds "Trans 🏳️‍⚧️ Keyboard/emoji.txt" for the keyboard's emoji page from Unicode's
 // emoji-test.txt (https://unicode.org/Public/emoji/latest/emoji-test.txt).
 //
-//   swift make-emoji-list.swift path/to/emoji-test.txt
+//   swift make-emoji-list.swift path/to/emoji-test.txt [CLDR annotation files…]
+//
+// The CLDR files (common/annotations/en.xml and common/annotationsDerived/en.xml from
+// github.com/unicode-org/cldr) add each emoji's keywords as a third column, for search and
+// suggestions.
 //
 // Keeps fully-qualified emoji up to the newest Emoji version that Apple Color Emoji on this
 // Mac draws (the Mac and iPhone get new emoji in the same releases; judging each emoji alone
 // wrongly dropped old couple sequences), leaves out skin-tone variants, and
 // marks with "~" each emoji whose tones the keyboard can make with EmojiWords.toned.
-// A "# Category" line starts each category; then one emoji per line, a tab, and its name
-// (for search).
+// A "# Category" line starts each category; then one emoji per line, a tab, its name (for
+// search), and, when it has any, a tab and its keywords ("laugh | lol").
 
 import CoreText
 import Foundation
@@ -66,6 +70,28 @@ for line in input.split(separator: "\n") {
 	groups[groups.count - 1].emoji.append((String(emoji), version(line[hash...]), name))
 }
 
+/// Keywords by emoji (without FE0F), from CLDR's `<annotation cp="😂">a | b</annotation>`
+/// lines; the first file to name an emoji wins.
+var keywords: [String: [String]] = [:]
+for path in CommandLine.arguments.dropFirst(2) {
+	let xml = try String(contentsOfFile: path, encoding: .utf8)
+	func unescape(_ text: Substring) -> String {
+		text.replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&apos;", with: "'")
+			.replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+			.replacingOccurrences(of: "&amp;", with: "&")
+	}
+	for line in xml.split(separator: "\n") {
+		guard let start = line.range(of: "<annotation cp=\""), !line.contains("type=\"tts\""),
+					let quote = line[start.upperBound...].firstIndex(of: "\""),
+					let open = line[quote...].firstIndex(of: ">"),
+					let close = line.range(of: "</annotation>") else { continue }
+		let emoji = unescape(line[start.upperBound..<quote]).replacingOccurrences(of: "\u{FE0F}", with: "")
+		guard keywords[emoji] == nil else { continue }
+		keywords[emoji] = unescape(line[line.index(after: open)..<close.lowerBound]).split(separator: "|")
+			.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+	}
+}
+
 let all = groups.filter { $0.name != "Component" }.flatMap(\.emoji)
 let newestDrawn = all.filter { drawsAsOneGlyph($0.text) }.map(\.version).max() ?? 0
 var output = ""
@@ -76,7 +102,8 @@ for group in groups where group.name != "Component" {
 	output += "# " + group.name + "\n"
 	for (emoji, _, name) in shown {
 		let tonable = toned(emoji, tones[0]) != emoji && tones.allSatisfy { qualified.contains(toned(emoji, $0)) }
-		output += (tonable ? emoji + "~" : emoji) + "\t" + name + "\n"
+		let words = (keywords[emoji.replacingOccurrences(of: "\u{FE0F}", with: "")] ?? []).filter { $0 != name }
+		output += (tonable ? emoji + "~" : emoji) + "\t" + name + (words.isEmpty ? "" : "\t" + words.joined(separator: " | ")) + "\n"
 	}
 }
 let destination = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
