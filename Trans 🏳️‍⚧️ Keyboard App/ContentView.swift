@@ -314,7 +314,7 @@ struct ContentView: View {
 				} label: {
 					VStack(alignment: .leading, spacing: 2) {
 						Text("Tools layout")
-						Text(ToolLayout.help).font(.footnote).foregroundStyle(.secondary)
+						Text("Keys on the tools page and side panels, as text.").font(.footnote).foregroundStyle(.secondary)
 					}
 				}
 			}

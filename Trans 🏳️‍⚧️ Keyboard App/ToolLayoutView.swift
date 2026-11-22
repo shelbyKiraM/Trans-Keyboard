@@ -14,9 +14,20 @@ struct ToolLayoutView: View {
 		ToolLayout.Area.allCases.map { ($0, SharedSettings.toolLayout[$0.rawValue] ?? $0.defaultText) })
 	@State private var leftWidth = SharedSettings.sidePanelWidth(right: false)
 	@State private var rightWidth = SharedSettings.sidePanelWidth(right: true)
+	@State private var showsHelp = false
+	@State private var keyboardUp = false
+	/// The key name just copied, shown in a notice for a moment.
+	@State private var copied: String?
 
 	var body: some View {
 		Form {
+			if showsHelp {
+				Section("How it works") {
+					ForEach(ToolLayout.help, id: \.self) { line in
+						Text(line).font(.footnote)
+					}
+				}
+			}
 			ForEach(ToolLayout.Area.allCases, id: \.self) { area in
 				let problems = ToolLayout.parse(texts[area] ?? "").problems
 				Section {
@@ -45,13 +56,57 @@ struct ToolLayoutView: View {
 					Text(area.title)
 				}
 			}
-			Section("Key names") {
-				Text(ToolLayout.names.joined(separator: " "))
-					.font(.system(.footnote, design: .monospaced))
-					.textSelection(.enabled)
+			Section {
+				FlowLayout(spacing: 6) {
+					ForEach(ToolLayout.names, id: \.self) { name in
+						Button(name) { copy(name) }
+							.font(.system(.footnote, design: .monospaced))
+							.buttonStyle(.bordered)
+							.buttonBorderShape(.capsule)
+							.controlSize(.small)
+					}
+				}
+			} header: {
+				Text("Key names")
+			} footer: {
+				Text("Tap a name to copy it.")
 			}
 		}
 		.navigationTitle("Tools layout")
+		.toolbar {
+			ToolbarItem(placement: .topBarTrailing) {
+				Button {
+					withAnimation { showsHelp.toggle() }
+				} label: {
+					Image(systemName: showsHelp ? "questionmark.circle.fill" : "questionmark.circle")
+				}
+				.accessibilityLabel(showsHelp ? "Hide help" : "Show help")
+			}
+		}
+		// The floating tab bar above the keyboard covers the list's end: room to scroll past it.
+		.contentMargins(.bottom, keyboardUp ? 80 : 0, for: .scrollContent)
+		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+		.onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+		.overlay(alignment: .top) {
+			if let copied {
+				Label("Copied \(copied)", systemImage: "doc.on.doc")
+					.font(.footnote.weight(.semibold))
+					.padding(.horizontal, 14).padding(.vertical, 8)
+					.glassEffect()
+					.padding(.top, 8)
+					.transition(.move(edge: .top).combined(with: .opacity))
+			}
+		}
+	}
+
+	private func copy(_ name: String) {
+		UIPasteboard.general.string = name
+		UINotificationFeedbackGenerator().notificationOccurred(.success)
+		withAnimation { copied = name }
+		Task {
+			try? await Task.sleep(for: .seconds(1.5))
+			if copied == name { withAnimation { copied = nil } }
+		}
 	}
 
 	private func binding(_ area: ToolLayout.Area) -> Binding<String> {
@@ -68,6 +123,57 @@ struct ToolLayoutView: View {
 }
 
 extension ToolLayout {
-	/// How the layout text works, shown under the editor's link.
-	static let help = "One line per key row, up to 4. Keys by name, a space apart, in any case; the first 2+ letters of a name do, the name listed first winning when several start that way (lo for longDot, te for textStyle, ter for terminal). name:2 makes a key twice as wide as a plain one in its row; name:. is the plain width. name:R goes back to ABC after a tap and combines with a width in either order (longDot:1.2:R); without it a key stays on the page (space too). name:otherKey makes a key as wide as that letters-page key (tab:123, deleteForward:delete; abc, 123, emoji, format, space, longDot, longExclamation, return, backspace/delete); the other keys share the rest. S:8 first on a line sets that row's gap. A \\ at a line's end continues the row on the next line. gap is empty space (gap:0.5 for half a key). longDot is the letters page's period, held for punctuation. longExclamation types ! and holds the same punctuation. colorPicker opens the color picker. terminal switches terminal mode (arrows send escape codes for shells like Blink's, and an esc key sits by the tools button); esc types Escape; ctrl makes the next letter a control key (ctrl then c is Ctrl-C; from the tools page it goes to ABC). Hold esc to leave terminal mode. normal-terminal puts two keys in one place, the second while terminal mode is on (textStyle:1.3-ctrl:1.5). Any other single character types itself and holds the same options as on the letter and 123 pages (/ offers \\). On the tools page, abc, 123, emoji, space, longDot, return, backspace and a bottom-row format keep their ABC page widths whatever the weight. Empty means the default; the tools page's default puts format where the tools key sits beside space."
+	/// How the layout text works: the (?) button shows it at the top of the page.
+	static let help = [
+		"One line is one key row. 4 rows max.",
+		"Keys: names with spaces between. Any case. The first 2+ letters work (lo = longDot, te = textStyle, ter = terminal).",
+		"name:2 = twice the plain width. name:. = plain width.",
+		"name:R = back to ABC after a tap. Without :R the key stays on the page (space too). Options go in any order: longDot:1.2:R.",
+		"name:otherKey = the width of that ABC-page key (tab:123, deleteForward:delete). Other keys share the rest. Width keys: abc, 123, emoji, format, space, longDot, longExclamation, return, backspace (or delete).",
+		"normal-terminal = two keys in one place. The second shows in terminal mode (textStyle:1.3-ctrl:1.5).",
+		"S:8 first on a line = a gap of 8 between that row's keys.",
+		"\\ at a line's end = the row continues on the next line.",
+		"gap = empty space (gap:0.5 = half a key).",
+		"longDot = the ABC page's period. Hold for punctuation.",
+		"longExclamation = types !. Hold for the same punctuation.",
+		"A single character types itself. Hold for its ABC and 123 options (/ offers \\).",
+		"colorPicker opens the color picker.",
+		"terminal = terminal mode on or off. Arrows send escape codes (for shells like Blink). An esc key shows by the tools button. Hold esc to turn terminal mode off.",
+		"esc types Escape. ctrl makes the next letter a control key (ctrl, c = Ctrl-C). From the tools page, ctrl goes to ABC.",
+		"Tools page: abc, 123, emoji, space, longDot, return, backspace and a bottom-row format keep their ABC widths. Their weights do nothing.",
+		"Empty = the default. The default puts format where the tools key is, beside space.",
+	]
+}
+
+/// Lays its views out left to right, wrapping to a new line when one is full.
+struct FlowLayout: Layout {
+	var spacing: CGFloat = 8
+
+	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+		let frames = place(subviews, width: proposal.width ?? .infinity)
+		return CGSize(width: proposal.width ?? frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+	}
+
+	func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+		for (subview, frame) in zip(subviews, place(subviews, width: bounds.width)) {
+			subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+		}
+	}
+
+	private func place(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
+		var frames: [CGRect] = []
+		var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0
+		for subview in subviews {
+			let size = subview.sizeThatFits(.unspecified)
+			if x > 0 && x + size.width > width {
+				x = 0
+				y += lineHeight + spacing
+				lineHeight = 0
+			}
+			frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+			x += size.width + spacing
+			lineHeight = max(lineHeight, size.height)
+		}
+		return frames
+	}
 }
