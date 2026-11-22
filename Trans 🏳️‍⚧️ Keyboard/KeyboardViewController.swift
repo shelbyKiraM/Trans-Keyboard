@@ -26,6 +26,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		/// Edge the finger is held at in cursor mode, which keeps moving the caret.
 		var cursorEdge: CursorEdge?
 		var task: Task<Void, Never>?
+		/// A held key has started repeating.
+		var repeated = false
 	}
 	
 	/// A word chosen from the suggestion bar (by glide or by tap). The bar keeps showing
@@ -78,6 +80,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var autoPair = false
 	/// Terminal mode: arrows type escape sequences; the bar shows Esc (`SharedSettings.terminalMode`).
 	private var terminalMode = false
+	/// Sliding right from ⌫ deletes forward (`SharedSettings.backspaceSwipeDeletesForward`).
+	private var backspaceSwipeDeletesForward = false
 	/// Ctrl was tapped: the next letter types its control character.
 	private var controlArmed = false
 	/// Set while a held opener ("(" from its popup or the code keys) is typed: auto-close does
@@ -385,6 +389,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		devRow = SharedSettings.devRow
 		autoPair = SharedSettings.autoPair
 		terminalMode = SharedSettings.terminalMode
+		backspaceSwipeDeletesForward = SharedSettings.backspaceSwipeDeletesForward
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		sidePanels = wantsSidePanels
 		skinTone = SharedSettings.skinTone
@@ -551,6 +556,22 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		guard next.map({ !($0.isLetter || $0.isNumber) }) ?? true, !currentWord.isEmpty else { return }
 		lastPick = nil
 		if !showRememberedBar() { showTypingSuggestions() }
+	}
+	
+	/// After the keyboard moved the caret (space-bar drag, arrows, word moves): the word that
+	/// ends there, next-word predictions between words, or nothing inside a word.
+	private func showBarAfterCursorMove() {
+		guard activeTouches.isEmpty else { return }
+		lastPick = nil
+		updateAutoShift()
+		let next = textDocumentProxy.documentContextAfterInput?.first
+		if currentWord.isEmpty {
+			showPredictions()
+		} else if next.map({ $0.isLetter || $0.isNumber }) == true {
+			showSuggestions([])
+		} else if !showRememberedBar() {
+			showTypingSuggestions()
+		}
 	}
 	
 	override func textDidChange(_ textInput: UITextInput?) {
@@ -821,7 +842,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				keyView.show(text: "ctrl", size: 17)
 				showToggle(controlArmed, on: keyView)
 			case .textStyle:
-				keyView.show(text: textStyle == .regular ? "𝙰𝓑𝑪" : textStyle.apply("Aa"), size: 18)
+				keyView.show(text: textStyle == .regular ? "𝙰𝓑𝑪" : textStyle.apply("Aa"), size: 18, stacked: true)
 				showToggle(textStyle != .regular, on: keyView)
 			}
 		case .returnKey:
@@ -1023,17 +1044,23 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		updatePopup(for: index)
 		let action = keys[index].action
 		switch action {
-		case .backspace, .tool(.left), .tool(.right), .tool(.up), .tool(.down), .tool(.deleteForward):
-			// Repeats while held.
+		case .backspace, .tool(.left), .tool(.right), .tool(.up), .tool(.down), .tool(.deleteForward),
+				 .tool(.wordStart), .tool(.wordEnd):
+			// Repeats while held. Word moves go slower: each reads the text the last one moved over.
 			let step = { [weak self] in
 				if action == .backspace { self?.deleteBackward() } else { self?.perform(action) }
 			}
-			step()
-			active.task = Task {
+			let interval = action == .tool(.wordStart) || action == .tool(.wordEnd) ? 160 : 80
+			// With slide-right-to-delete-forward on, ⌫ waits for release (or the repeat), so a
+			// slide right deletes nothing backward first.
+			let deferred = action == .backspace && backspaceSwipeDeletesForward
+			if !deferred { step() }
+			active.task = Task { [weak self] in
 				try? await Task.sleep(for: .milliseconds(450))
+				if !Task.isCancelled { self?.activeTouches[id]?.repeated = true }
 				while !Task.isCancelled {
 					step()
-					try? await Task.sleep(for: .milliseconds(80))
+					try? await Task.sleep(for: .milliseconds(interval))
 				}
 			}
 		case .space:
@@ -1121,6 +1148,20 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				activeTouches[id] = active
 				startCursor(id)
 				return
+			case .backspace where backspaceSwipeDeletesForward && !active.repeated && point.x - start.x > 60:
+				// Slid right: delete forward instead, repeating while held.
+				active.task?.cancel()
+				active.mode = .consumed
+				let step = { [weak self] in self?.perform(.tool(.deleteForward)) }
+				step()
+				UIImpactFeedbackGenerator(style: .light).impactOccurred()
+				active.task = Task {
+					try? await Task.sleep(for: .milliseconds(450))
+					while !Task.isCancelled {
+						step()
+						try? await Task.sleep(for: .milliseconds(80))
+					}
+				}
 			default:
 				break
 			}
@@ -1193,13 +1234,21 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					perform(action)
 				}
 			case .backspace:
+				// Deferred ⌫ (slide-right setting): a tap deletes on release.
+				if backspaceSwipeDeletesForward && !active.repeated { deleteBackward() }
 				// Some apps apply deletes a moment later: check shift and the bar once they have.
 				DispatchQueue.main.async { [weak self] in
 					guard let self, activeTouches.isEmpty else { return }
 					updateAutoShift()
 					if lastPick == nil { showSuggestionsAfterDelete() }
 				}
-			case .globe, .layer, .tool(.left), .tool(.right), .tool(.up), .tool(.down), .tool(.deleteForward):
+			case .tool(.left), .tool(.right), .tool(.up), .tool(.down), .tool(.wordStart), .tool(.wordEnd):
+				// Done moving the caret (on press and while held): the bar follows it, once the
+				// app has caught up with the move.
+				if !terminalMode {
+					DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.showBarAfterCursorMove() }
+				}
+			case .globe, .layer, .tool(.deleteForward):
 				break
 			default:
 				perform(action)
@@ -1257,7 +1306,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if active.mode == .glide { glideTrail.end() }
 		if active.mode == .cursor {
 			restoreLabelsIfIdle()
-			showSuggestionsForWordAtCaret()
+			showBarAfterCursorMove()
 		}
 		if !activeTouches.values.contains(where: { $0.mode == .tap }) { updatePopup(for: nil) }
 	}
@@ -1425,9 +1474,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 			rejectedGlide = nil
 			history.insert(" ")
-			// Space leaves the other pages, except the tools page in code mode (indenting, arrows)
-			// and the color page, whose bottom row is for placing colors.
-			if layer != .letters, layer != .color, !(devRow && layer == .tools) { switchLayer(.letters) }
+			// Space leaves the 123 pages. The tools page keeps it (space:R in the layout leaves),
+			// and so does the color page, whose bottom row is for placing colors.
+			if layer != .letters, layer != .color, layer != .tools { switchLayer(.letters) }
 			showPredictions()
 		case .returnKey:
 			if !justPicked { applyTextReplacement(symbols: true) }
@@ -1513,13 +1562,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			let before = String((proxy.documentContextBeforeInput ?? "").reversed())
 			let gap = before.prefix { !Self.isWordCharacter($0) }
 			let word = before.dropFirst(gap.count).prefix(while: Self.isWordCharacter)
-			proxy.adjustTextPosition(byCharacterOffset: -(gap.utf16.count + word.utf16.count))
+			// Apps often give only the current line: at its start, step back over the line break.
+			proxy.adjustTextPosition(byCharacterOffset: -max(gap.utf16.count + word.utf16.count, 1))
 		case .wordEnd:
 			// Like Option-→: over spaces and punctuation, then to the word's end.
 			let after = proxy.documentContextAfterInput ?? ""
 			let gap = after.prefix { !Self.isWordCharacter($0) }
 			let word = after.dropFirst(gap.count).prefix(while: Self.isWordCharacter)
-			proxy.adjustTextPosition(byCharacterOffset: gap.utf16.count + word.utf16.count)
+			// At a line's end (apps often give only the current line), step over the line break.
+			proxy.adjustTextPosition(byCharacterOffset: max(gap.utf16.count + word.utf16.count, 1))
 		case .deleteForward:
 			history.begin(.other)
 			history.deleteForward()
@@ -2389,8 +2440,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			return
 		}
 		var ordered = all ? words : Array(words.prefix(emoji.isEmpty ? slots : slots - 1))
-		// The pick goes in the middle slot.
-		let middle = (slots - 1) / 2
 		if shift == .locked {
 			// Caps lock: every suggestion in capitals, as it would be typed.
 			ordered = ordered.map { $0.isWebAddress ? $0 : $0.uppercased() }
@@ -2402,6 +2451,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		// Casing can make two options the same ("may", "May" at a sentence start).
 		ordered = ordered.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+		// Fewer words than slots share the bar (3 words in a 5-slot bar get a third each); the
+		// pick goes in the middle.
+		let middle = (ordered.count - 1) / 2
 		// The pick by its exact spelling first, so "May" and "may" side by side stay apart.
 		let selectedIndex = selected.flatMap { selected in
 			ordered.firstIndex(of: selected) ?? ordered.firstIndex { $0.caseInsensitiveCompare(selected) == .orderedSame }
@@ -2457,18 +2509,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			slot.tag = isSelected ? Self.selectedSlotTag : 0
 			suggestionBar.addArrangedSubview(slot)
 		}
-		if all {
-			// Equal shares, no padding slots.
-		} else if emoji.isEmpty {
-			// Always `slots` equal slots; one word sits in the middle, more fill from the left.
-			if ordered.count == 1 {
-				for _ in 0..<middle { suggestionBar.insertArrangedSubview(placeholderSlot(), at: 0) }
-			}
-			while !ordered.isEmpty && suggestionBar.arrangedSubviews.count < slots {
-				suggestionBar.addArrangedSubview(placeholderSlot())
-			}
-		} else {
-			while suggestionBar.arrangedSubviews.count < slots - 1 { suggestionBar.addArrangedSubview(placeholderSlot()) }
+		if !emoji.isEmpty {
+			// Emoji alone keep to the last slot.
+			if ordered.isEmpty { for _ in 0..<(slots - 1) { suggestionBar.addArrangedSubview(placeholderSlot()) } }
 			// Slots stay equal unless the emoji don't fit in one (5 slots, 3 emoji): then the
 			// emoji slot widens to fit them and the words share the rest.
 			let wordSlots = suggestionBar.arrangedSubviews
@@ -3244,7 +3287,24 @@ final class KeyView: UIVisualEffectView {
 		icon.frame = inner
 		let fits = (icon.image?.size).map { $0.width <= inner.width && $0.height <= inner.height } ?? true
 		icon.contentMode = fits ? .center : .scaleAspectFit
+		// Stacked text: one character per line when the row is too narrow for it.
+		if let (text, size) = stackedText {
+			let font = UIFont.systemFont(ofSize: size)
+			if (text as NSString).size(withAttributes: [.font: font]).width > inner.width {
+				let lines = text.map(String.init)
+				label.text = lines.joined(separator: "\n")
+				label.numberOfLines = 0
+				label.font = .systemFont(ofSize: min(size, inner.height / (CGFloat(lines.count) * 1.25)))
+			} else {
+				label.text = text
+				label.numberOfLines = 1
+				label.font = font
+			}
+		}
 	}
+	
+	/// Text `show(text:size:stacked:)` may stack, laid out in `layoutSubviews`.
+	private var stackedText: (String, CGFloat)?
 	
 	/// Small top-right character, e.g. the digit a held top-row letter types.
 	func setHint(_ hint: String?) {
@@ -3271,15 +3331,24 @@ final class KeyView: UIVisualEffectView {
 		}
 	}
 	
-	func show(text: String, size: CGFloat) {
+	/// `stacked`: a key too narrow for the text shows it one character per line (𝙰 𝓑 𝑪).
+	func show(text: String, size: CGFloat, stacked: Bool = false) {
+		stackedText = stacked ? (text, size) : nil
 		label.text = text
+		label.numberOfLines = 1
 		label.font = .systemFont(ofSize: size)
 		icon.image = nil
+		// A reused key view keeps its frame, so lay out again for the new content.
+		setNeedsLayout()
 	}
 	
 	func show(symbol: String) {
+		stackedText = nil
 		label.text = nil
 		icon.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19))
+		// The icon's fit (centered or scaled down) depends on the image: lay out again, or a key
+		// view reused on another page keeps the last image's fit.
+		setNeedsLayout()
 	}
 }
 

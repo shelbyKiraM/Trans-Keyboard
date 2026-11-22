@@ -43,6 +43,7 @@ struct ContentView: View {
 	@State private var skinTone = SharedSettings.skinTone
 	@AppStorage("emojiSearchExitsToLetters", store: SharedSettings.defaults) private var emojiSearchExitsToLetters = true
 	@AppStorage("suggestionCount", store: SharedSettings.defaults) private var suggestionCount = 3
+	@AppStorage("backspaceSwipeDeletesForward", store: SharedSettings.defaults) private var backspaceSwipeDeletesForward = false
 	@State private var keyboardHasFullAccess = SharedSettings.keyboardHasFullAccess
 	@State private var dictionaryLanguage = SharedSettings.dictionaryLanguage
 	@State private var debugLogging = SharedSettings.debugLogging
@@ -293,6 +294,8 @@ struct ContentView: View {
 				Stepper("Suggestions shown: \(suggestionCount)", value: $suggestionCount, in: 3...5)
 					.onChange(of: suggestionCount) { SharedSettings.postChange() }
 				Toggle("\".\" shortcut (double-tap space)", isOn: $doubleSpacePeriod)
+				Toggle("Slide right from ⌫ to delete forward", isOn: $backspaceSwipeDeletesForward)
+					.onChange(of: backspaceSwipeDeletesForward) { SharedSettings.postChange() }
 				Toggle("Developer mode (code keys and completions)", isOn: $devRow)
 				Toggle("Auto-close brackets and quotes", isOn: $autoPair)
 				Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)

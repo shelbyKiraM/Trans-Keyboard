@@ -82,6 +82,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "emojiSearchExitsToLetters") }
 	}
 	
+	/// Sliding right from ⌫ deletes forward (⌫ then deletes on release, not on touch down).
+	static var backspaceSwipeDeletesForward: Bool {
+		get { defaults?.bool(forKey: "backspaceSwipeDeletesForward") ?? false }
+		set { defaults?.set(newValue, forKey: "backspaceSwipeDeletesForward") }
+	}
+	
 	/// How many suggestions the bar shows, 3 (Gboard's) to 5.
 	static var suggestionCount: Int {
 		get { min(max(defaults?.object(forKey: "suggestionCount") as? Int ?? 3, 3), 5) }
