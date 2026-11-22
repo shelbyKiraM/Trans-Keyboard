@@ -269,7 +269,7 @@ struct ContentView: View {
 		.onChange(of: devRow) {
 			guard devRow != SharedSettings.devRow else { return }
 			SharedSettings.devRow = devRow
-			autoPair = devRow  // auto-close follows developer mode; its own switch can still flip it
+			autoPair = SharedSettings.autoPair(afterDevMode: devRow, current: autoPair)
 			SharedSettings.autoPair = autoPair
 			SharedSettings.postChange()
 		}

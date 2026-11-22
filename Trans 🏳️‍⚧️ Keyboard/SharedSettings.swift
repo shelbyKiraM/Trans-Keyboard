@@ -139,6 +139,16 @@ nonisolated enum SharedSettings {
 		get { defaults?.bool(forKey: "devRow") ?? false }
 		set { defaults?.set(newValue, forKey: "devRow") }
 	}
+
+	/// Auto-close after developer mode turns on or off: turning it on turns auto-close on and
+	/// remembers what auto-close was; turning it off puts that back.
+	static func autoPair(afterDevMode on: Bool, current: Bool) -> Bool {
+		if on {
+			defaults?.set(current, forKey: "autoPairBeforeDevMode")
+			return true
+		}
+		return defaults?.object(forKey: "autoPairBeforeDevMode") as? Bool ?? current
+	}
 	
 	/// Shows the landscape tool panels at the keyboard's sides in portrait too.
 	static var sidePanelsInPortrait: Bool {

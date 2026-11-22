@@ -1617,7 +1617,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			dismissKeyboard()
 		case .devKeys:
 			devRow.toggle()
-			autoPair = devRow  // auto-close follows code mode; its own key can still flip it
+			autoPair = SharedSettings.autoPair(afterDevMode: devRow, current: autoPair)
 			if hasFullAccess {
 				SharedSettings.devRow = devRow
 				SharedSettings.autoPair = autoPair
