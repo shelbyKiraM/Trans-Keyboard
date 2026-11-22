@@ -155,27 +155,34 @@ enum KeyboardLayout {
 	/// Keys for `ToolLayout` rows, each row spread between `minX` and `maxX` by weight.
 	/// `letterWidths` (the tools page) gives the keys the letters page also has its own widths there,
 	/// whatever their weight; the other keys share what is left.
-	private static func toolKeys(_ rows: [[ToolLayout.Key]], from minX: CGFloat, to maxX: CGFloat,
-															 gap: CGFloat, showsGlobe: Bool, letterWidths: Bool = false) -> [KeySpec] {
+	private static func toolKeys(_ rows: [ToolLayout.Row], from minX: CGFloat, to maxX: CGFloat,
+															 gap rowGap: CGFloat, showsGlobe: Bool, letterWidths: Bool = false) -> [KeySpec] {
 		var keys: [KeySpec] = []
 		let rows = Array(rows.prefix(4))
-		for (row, names) in rows.enumerated() {
+		for (row, line) in rows.enumerated() {
+			let gap = line.gap.map { CGFloat($0) } ?? rowGap
 			// "gap" takes up its width like a key but draws nothing (action nil).
-			let entries: [(name: String, action: KeyAction?, weight: CGFloat, returnsToLetters: Bool)] = names
+			let entries: [(name: String, action: KeyAction?, weight: CGFloat, returnsToLetters: Bool, widthOf: String?)] = line.keys
 				.filter { $0.name != "globe" || showsGlobe }
 				.compactMap { entry in
-					if entry.name == "gap" { return (entry.name, nil, CGFloat(entry.weight), false) }
-					return action(named: entry.name).map { (entry.name, $0, CGFloat(entry.weight), entry.returnsToLetters) }
+					if entry.name == "gap" { return (entry.name, nil, CGFloat(entry.weight), false, entry.widthOf) }
+					return action(named: entry.name).map { (entry.name, $0, CGFloat(entry.weight), entry.returnsToLetters, entry.widthOf) }
 				}
 			guard entries.contains(where: { $0.action != nil }) else { continue }
-			var fixed = entries.map { entry -> CGFloat? in
-				guard letterWidths else { return nil }
+			// The width `name` has in this row on the letters page, if it is one of its keys.
+			func letterPageWidth(_ name: String) -> CGFloat? {
 				// format stands where the letters page's tools key is only in the bottom row.
-				if entry.name == "format" && row != rows.count - 1 { return nil }
-				if entry.name == "space" && entries.contains(where: { $0.name == "globe" }) { return 257 }
+				if name == "format" && row != rows.count - 1 { return nil }
+				if name == "space" && entries.contains(where: { $0.name == "globe" }) { return 257 }
 				// Above the bottom row, 123 and ABC match shift (the key in their spot there).
-				if (entry.name == "123" || entry.name == "abc") && row != rows.count - 1 { return sideKeyWidth }
-				return letterPageWidths[entry.name]
+				if (name == "123" || name == "abc") && row != rows.count - 1 { return sideKeyWidth }
+				return letterPageWidths[name]
+			}
+			// ":name" (tab:123) sizes a key like that one anywhere; on the tools page the letters
+			// page's own keys keep their widths too.
+			var fixed = entries.map { entry -> CGFloat? in
+				if let other = entry.widthOf { return letterPageWidth(other) }
+				return letterWidths ? letterPageWidth(entry.name) : nil
 			}
 			let free = maxX - minX - gap * CGFloat(entries.count - 1) - fixed.reduce(0) { $0 + ($1 ?? 0) }
 			let freeWeight = zip(entries, fixed).reduce(0) { $0 + ($1.1 == nil ? $1.0.weight : 0) }
@@ -214,7 +221,7 @@ enum KeyboardLayout {
 	/// stands for the tools key beside space, and space is its width without a globe key.
 	private static let letterPageWidths: [String: CGFloat] = [
 		"abc": 190, "123": 190, "emoji": 130, "format": 112, "space": 387, "longDot": 112,
-		"return": 260, "backspace": sideKeyWidth,
+		"longExclamation": 112, "return": 260, "backspace": sideKeyWidth,
 	]
 	
 	private static let toolsByName: [String: Tool] = [
@@ -254,7 +261,7 @@ enum KeyboardLayout {
 			var keys = [key(.layer(.letters), x: 20, width: 190, row: 3), key(.backspace, x: 1150, width: sideKeyWidth, row: 3)]
 			if layer == .color {
 				// Between ABC and ⌫: tools, space and the arrows, for moving around while placing colors.
-				keys += toolKeys([["tools", "space", "left", "right", "up", "down"].map { ToolLayout.Key(name: $0, weight: $0 == "space" ? 3 : 1) }],
+				keys += toolKeys([ToolLayout.Row(keys: ["tools", "space", "left", "right", "up", "down"].map { ToolLayout.Key(name: $0, weight: $0 == "space" ? 3 : 1) })],
 												 from: 228, to: 1132, gap: 18, showsGlobe: false)
 					.map { var spec = $0; spec.frame.origin.y = rowTops[3]; return spec }
 			}
