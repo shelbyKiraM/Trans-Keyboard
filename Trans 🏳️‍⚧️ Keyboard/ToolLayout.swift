@@ -70,6 +70,7 @@ nonisolated enum ToolLayout {
 		"copy", "cut", "paste", "format", "undo", "redo", "openApp", "dismiss", "devKeys", "autoPair",
 		"sidePanels", "textStyle", "abc", "123", "symbols", "tools", "emoji", "globe", "tab",
 		"backspace", "space", "return", "gap", "longDot", "colorPicker", "terminal", "esc", "ctrl",
+		"longExclamation",
 	]
 
 	struct Key: Equatable {

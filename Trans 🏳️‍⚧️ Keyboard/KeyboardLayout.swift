@@ -196,8 +196,8 @@ enum KeyboardLayout {
 						// A character key holds the same options as on the letter and 123 pages ("/" offers \\).
 						(spec.alternates, spec.defaultAlternate) = alternates(for: character)
 					}
-					if entry.name == "longDot" {
-						// The letters page's "." key: special tint, hold for punctuation ("?" default).
+					if entry.name == "longDot" || entry.name == "longExclamation" {
+						// The letters page's "." key (or one typing "!"): special tint, hold for punctuation.
 						spec.specialTint = true
 						spec.alternates = dotAlternates
 						spec.defaultAlternate = dotAlternates.firstIndex(of: "?")
@@ -240,6 +240,7 @@ enum KeyboardLayout {
 		case "space": return .space
 		case "return": return .returnKey
 		case "longDot": return .character(".")
+		case "longExclamation": return .character("!")
 		default: return name.count == 1 ? .character(name) : nil
 		}
 	}
