@@ -485,6 +485,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			loggedHeight = view.bounds.height
 			debugLog("height now \(Int(loggedHeight)) layer=\(layer)")
 		}
+		// On first showing, iOS lays the keyboard out full-screen (956 pt on this phone) for up
+		// to 0.4 s before the requested height: keys scaled to that showed huge and stretched.
+		// Stay invisible until the height is the keyboard's own.
+		view.alpha = view.bounds.height > max(preferredContentSize.height, Self.landscapeHeight) * 1.5 ? 0 : 1
 		// TEMP: is the view taller than the container iOS gives it? Touches outside it are lost.
 		let containerHeight = view.superview?.bounds.height ?? -1
 		let windowHeight = view.window?.bounds.height ?? -1
