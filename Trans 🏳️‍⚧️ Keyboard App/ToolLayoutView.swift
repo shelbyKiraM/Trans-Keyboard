@@ -15,6 +15,8 @@ struct ToolLayoutView: View {
 	@State private var leftWidth = SharedSettings.sidePanelWidth(right: false)
 	@State private var rightWidth = SharedSettings.sidePanelWidth(right: true)
 	@State private var showsHelp = false
+	/// The area whose Reset button was tapped, waiting for confirmation.
+	@State private var resetting: ToolLayout.Area?
 	/// The key name just copied, shown in a notice for a moment.
 	@State private var copied: String?
 
@@ -49,7 +51,7 @@ struct ToolLayoutView: View {
 							}
 						}
 					}
-					Button("Reset to default") { texts[area] = area.defaultText }
+					Button("Reset to default") { resetting = area }
 						.disabled(texts[area] == area.defaultText)
 				} header: {
 					Text(area.title)
@@ -72,6 +74,15 @@ struct ToolLayoutView: View {
 			}
 		}
 		.navigationTitle("Tools layout")
+		.confirmationDialog("Reset \(resetting?.title ?? "") to the default?", isPresented: Binding {
+			resetting != nil
+		} set: { if !$0 { resetting = nil } }, titleVisibility: .visible) {
+			Button("Reset", role: .destructive) {
+				if let resetting { texts[resetting] = resetting.defaultText }
+			}
+		} message: {
+			Text("Your layout for it is replaced.")
+		}
 		.toolbar {
 			ToolbarItem(placement: .topBarTrailing) {
 				Button {

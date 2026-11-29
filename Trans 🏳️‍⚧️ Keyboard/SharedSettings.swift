@@ -69,9 +69,15 @@ nonisolated enum SharedSettings {
 	/// Where the bottom row's tools key sits beside space. Right unless changed.
 	/// A side panel's width in design px (the keyboard is 1320 wide); 250 unless changed.
 	static func sidePanelWidth(right: Bool) -> Double {
-		defaults?.object(forKey: right ? "rightPanelWidth" : "leftPanelWidth") as? Double ?? 250
+		defaults?.object(forKey: right ? "rightPanelWidth" : "leftPanelWidth") as? Double ?? (right ? 160 : 140)
 	}
 	
+	/// Theme files imported in the app (`ThemePresets.addImported`), listed with the presets.
+	static var importedThemes: [KeyboardTheme] {
+		get { (defaults?.data(forKey: "importedThemes")).flatMap { try? JSONDecoder().decode([KeyboardTheme].self, from: $0) } ?? [] }
+		set { defaults?.set(try? JSONEncoder().encode(newValue), forKey: "importedThemes") }
+	}
+
 	static func setSidePanelWidth(_ width: Double, right: Bool) {
 		defaults?.set(width, forKey: right ? "rightPanelWidth" : "leftPanelWidth")
 	}

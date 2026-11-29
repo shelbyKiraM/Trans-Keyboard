@@ -92,8 +92,8 @@ enum KeyboardLayout {
 	static let pitch: CGFloat = 130
 	/// Widths of the side panels; their keys sit left of 0 and right of `designSize.width`.
 	/// Set from the app's Tools layout settings (`SharedSettings.sidePanelWidth`).
-	static var leftPanelWidth: CGFloat = 250
-	static var rightPanelWidth: CGFloat = 250
+	static var leftPanelWidth: CGFloat = 140
+	static var rightPanelWidth: CGFloat = 160
 	/// Top of the first key row. The area above holds the suggestion bar.
 	static let keysTop: CGFloat = 153
 	/// Height of the four key rows, from the first row's top to the keyboard's bottom.

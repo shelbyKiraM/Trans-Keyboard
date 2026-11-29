@@ -33,6 +33,13 @@ struct ContentView: View {
 	@State private var otherTheme = KeyboardTheme.loadLight() ?? KeyboardTheme.load()
 	@State private var autoTheme = SharedSettings.autoTheme
 	@State private var editingLight = false
+	@State private var importedThemes = SharedSettings.importedThemes
+	@Environment(\.colorScheme) private var colorScheme
+	/// The system's own light or dark, last seen: the Theme tab's Editing picker follows it.
+	@State private var systemLight: Bool?
+	/// On the Theme tab, the app shows in the scheme of the theme being edited, so the keyboard
+	/// on screen (which follows the app) shows that theme too. nil follows the system.
+	@State private var previewScheme: ColorScheme?
 	@State private var customWords = SharedSettings.customWords
 	@State private var newWord = ""
 	@State private var doubleSpacePeriod = SharedSettings.doubleSpacePeriod
@@ -89,6 +96,11 @@ struct ContentView: View {
 	@State private var keyboardUp = false
 	/// Where the tab bar copy above the keyboard is, in window points, so taps there keep the keyboard.
 	@State private var keyboardTabBarFrame = CGRect.null
+	/// Pages pushed on the Keyboard tab, so its tab button can go back to the top.
+	@State private var keyboardPath: [KeyboardPage] = []
+	@State private var showingLog = false
+
+	enum KeyboardPage: Hashable { case toolLayout, emojiWords }
 	
 	init() {
 		ScriptFile.prepare()
@@ -97,7 +109,12 @@ struct ContentView: View {
 	var body: some View {
 		savingKeyboardSettings(savingAppSettings(tabs))
 			// The script may have been edited in Files meanwhile.
-			.onChange(of: scenePhase) { if scenePhase == .active { script = ScriptFile.sync() } }
+			.onChange(of: scenePhase) {
+				if scenePhase == .active { script = ScriptFile.sync(); followSystemAppearance() }
+			}
+			.onChange(of: colorScheme) { followSystemAppearance() }
+			.onAppear(perform: followSystemAppearance)
+			.preferredColorScheme(selectedTab == .theme ? previewScheme : nil)
 	}
 	
 	private var tabs: some View {
@@ -105,15 +122,24 @@ struct ContentView: View {
 			if tab == .showKeyboard { toggleKeyboard() } else { selectedTab = tab }
 		}) {
 			Tab("Keyboard", systemImage: "keyboard", value: AppTab.keyboard) {
-				NavigationStack { mainForm.navigationTitle("Trans 🏳️‍⚧️ Keyboard") }
+				NavigationStack(path: $keyboardPath) {
+					mainForm
+						.navigationTitle("Trans 🏳️‍⚧️ Keyboard")
+						.navigationDestination(for: KeyboardPage.self) { page in
+							switch page {
+							case .toolLayout: ToolLayoutView()
+							case .emojiWords: EmojiWordsView()
+							}
+						}
+				}
 			}
 			Tab("Theme", systemImage: "paintpalette", value: AppTab.theme) {
 				NavigationStack {
 					Form {
 						appearanceSection
 						themeSection
-						presetSection("Dark themes", ThemePresets.dark)
-						presetSection("Light themes", ThemePresets.light)
+						presetSection("Dark themes", ThemePresets.dark, imported: importedThemes.filter { !$0.isLight })
+						presetSection("Light themes", ThemePresets.light, imported: importedThemes.filter(\.isLight))
 						themeFileSection
 					}
 					.navigationTitle("Theme")
@@ -128,7 +154,15 @@ struct ContentView: View {
 						Section {
 							Toggle("Debug logging", isOn: $debugLogging)
 							if debugLogging {
-								NavigationLink("View log") { DebugLogView() }
+								Button { showingLog = true } label: {
+									HStack {
+										Text("View log")
+										Spacer()
+										Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+									}
+									.contentShape(Rectangle())
+								}
+								.foregroundStyle(.primary)
 							}
 						} footer: {
 							Text("Saves the last 2 minutes of key presses, including what you type, for troubleshooting. Turning it off deletes the log.")
@@ -145,6 +179,7 @@ struct ContentView: View {
 												 ordered: part == .recentEmoji, onEdit: applyLearnedJSON)
 					}
 					.navigationDestination(isPresented: $showingKeyAim) { keyAimPage }
+					.navigationDestination(isPresented: $showingLog) { DebugLogView() }
 					.navigationTitle("Advanced")
 				}
 			}
@@ -186,11 +221,23 @@ struct ContentView: View {
 		}
 	}
 	
+	private func popToTop(_ tab: AppTab) {
+		switch tab {
+		case .keyboard: keyboardPath.removeAll()
+		case .advanced:
+			browsingPart = nil
+			showingKeyAim = false
+			showingLog = false
+		default: break
+		}
+	}
+
 	private var keyboardTabBar: some View {
 		HStack(spacing: 4) {
 			ForEach([(AppTab.keyboard, "Keyboard", "keyboard"), (.theme, "Theme", "paintpalette"),
 							 (.advanced, "Advanced", "gearshape.2")], id: \.0) { tab, name, image in
-				Button { selectedTab = tab } label: {
+				// Tapping the open tab goes back to its top page, like the system tab bar.
+				Button { if selectedTab == tab { popToTop(tab) } else { selectedTab = tab } } label: {
 					Label(name, systemImage: image)
 						.labelStyle(.iconOnly)
 						.frame(width: 52, height: 40)
@@ -236,6 +283,18 @@ struct ContentView: View {
 		if previewWanted && !keyboardUp { previewFocused = true }
 	}
 	
+	/// When the system switches light or dark, the Theme tab's Editing picker switches with it.
+	/// Reads the scene's style, which the app's own `preferredColorScheme` doesn't change.
+	private func followSystemAppearance() {
+		let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+		guard let style = scene?.traitCollection.userInterfaceStyle else { return }
+		let light = style != .dark
+		guard light != systemLight else { return }
+		systemLight = light
+		previewScheme = nil
+		if autoTheme, editingLight != light { editingLight = light }
+	}
+
 	/// Saves app-side edits for the keyboard and posts the change.
 	private func savingAppSettings(_ content: some View) -> some View {
 		content
@@ -244,7 +303,11 @@ struct ContentView: View {
 			guard autoTheme else { return }
 			editingLight ? otherTheme.save() : otherTheme.saveLight(); SharedSettings.postChange()
 		}
-		.onChange(of: editingLight) { swap(&theme, &otherTheme) }
+		.onChange(of: editingLight) {
+			swap(&theme, &otherTheme)
+			// Show the keyboard in the theme being edited while it differs from the system's.
+			previewScheme = !autoTheme || editingLight == systemLight ? nil : editingLight ? .light : .dark
+		}
 		.onChange(of: autoTheme) {
 			if !autoTheme && editingLight { editingLight = false }
 			if autoTheme && KeyboardTheme.loadLight() == nil { otherTheme.saveLight() }
@@ -292,9 +355,7 @@ struct ContentView: View {
 			tryItSection
 			wordsSection
 			Section("Typing") {
-				NavigationLink {
-					ToolLayoutView()
-				} label: {
+				NavigationLink(value: KeyboardPage.toolLayout) {
 					VStack(alignment: .leading, spacing: 2) {
 						Text("Tools layout")
 						Text("Keys on the tools page and side panels, as text.").font(.footnote).foregroundStyle(.secondary)
@@ -459,9 +520,10 @@ struct ContentView: View {
 	/// Ready-made themes to tap; the one in use has a check. Switching by appearance, each list
 	/// fills its own slot; otherwise any of them becomes the theme.
 	/// Either list sets the slot being edited, so a light theme can be the dark-mode one too.
-	private func presetSection(_ title: String, _ presets: [KeyboardTheme]) -> some View {
+	/// Ready-made themes, then the imported ones of the same kind (swipe to remove those).
+	private func presetSection(_ title: String, _ presets: [KeyboardTheme], imported: [KeyboardTheme]) -> some View {
 		Section(title) {
-			ForEach(presets, id: \.name) { preset in
+			ForEach(Array((presets + imported).enumerated()), id: \.offset) { index, preset in
 				let applied = ThemePresets.applying(preset, to: theme)
 				Button {
 					theme = applied
@@ -479,6 +541,14 @@ struct ContentView: View {
 							.foregroundStyle(.primary)
 						Spacer()
 						if applied == theme { Image(systemName: "checkmark") }
+					}
+				}
+				.swipeActions {
+					if index >= presets.count {
+						Button("Remove", role: .destructive) {
+							importedThemes.removeAll { $0.name == preset.name }
+							SharedSettings.importedThemes = importedThemes
+						}
 					}
 				}
 			}
@@ -506,6 +576,9 @@ struct ContentView: View {
 				case .success(var imported):
 					imported.toolsIcon = theme.toolsIcon  // the icon isn't part of a theme file
 					theme = imported; themeImportError = nil
+					// Kept in the Dark or Light themes list, by its label color.
+					ThemePresets.addImported(imported)
+					importedThemes = SharedSettings.importedThemes
 				case .failure(let error): themeImportError = error.localizedDescription
 				}
 			}
@@ -839,6 +912,7 @@ struct ContentView: View {
 		editingLight = false
 		theme = KeyboardTheme.load()
 		otherTheme = KeyboardTheme.loadLight() ?? theme
+		importedThemes = SharedSettings.importedThemes
 		autoTheme = SharedSettings.autoTheme
 		customWords = SharedSettings.customWords
 		doubleSpacePeriod = SharedSettings.doubleSpacePeriod
@@ -908,7 +982,7 @@ struct ContentView: View {
 					.accessibilityAddTraits(tone == skinTone ? .isSelected : [])
 				}
 			}
-			NavigationLink("Emoji for words") { EmojiWordsView() }
+			NavigationLink("Emoji for words", value: KeyboardPage.emojiWords)
 			Toggle("Leaving emoji search goes to ABC", isOn: $emojiSearchExitsToLetters)
 				.onChange(of: emojiSearchExitsToLetters) { SharedSettings.postChange() }
 			Button("Clear recent emoji", role: .destructive) {

@@ -350,6 +350,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// requested one only on a later layout pass: ask again once shown, and once more after.
 		requestHeightAgain()
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.requestHeightAgain() }
+		// Light or dark may have changed while the keyboard was away: pick the theme for now.
+		applyAppearance()
 	}
 	
 	private var heightNudge: UIView?
@@ -722,7 +724,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private func applyAppearance() {
 		let dark = textDocumentProxy.keyboardAppearance == .dark
-		overrideUserInterfaceStyle = dark ? .dark : .unspecified
+		// On the view, not the controller: an override on the controller hid the system's own
+		// light/dark from `traitCollection`, so once a dark field had set it, going light never
+		// reached the trait-change handler and the light theme never came back.
+		view.overrideUserInterfaceStyle = dark ? .dark : .unspecified
 		// Switching themes by appearance: a light/dark change brings the other theme.
 		if SharedSettings.autoTheme, !switchingTheme, KeyboardTheme.current(dark: appearsDark) != theme {
 			switchingTheme = true
@@ -806,8 +811,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			if icon.count > 1, UIImage(systemName: icon) != nil {
 				keyView.show(symbol: icon)
 			} else {
-				// Raised a little: ⚧ sits low in its line and looked below center.
-				keyView.show(text: icon, size: 24, raise: 2.5)
+				// ⚧ sits low in its line and looked below center, so it alone is raised; letters,
+				// emoji and most symbols already look centered.
+				keyView.show(text: icon, size: 24, raise: icon.hasPrefix("\u{26A7}") ? 2.5 : 0)
 			}
 		case .layer(let target):
 			keyView.show(text: textStyle.apply(target == .letters ? "ABC" : target == .numbers ? "123" : "#+="), size: 17)
@@ -1222,8 +1228,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		// ":R" keys from the tools layout go back to the letters once they've done their job.
 		let returnsToLetters = keys.indices.contains(active.key) && keys[active.key].returnsToLetters
+		// A key that opened another page (emoji:R) has done its job by going there.
+		let pageBefore = layer
 		defer {
-			if returnsToLetters, layer != .letters, active.mode == .tap || active.mode == .alternates {
+			if returnsToLetters, layer != .letters, layer == pageBefore, active.mode == .tap || active.mode == .alternates {
 				switchLayer(.letters)
 			}
 		}
@@ -2551,8 +2559,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			suggestionBar.distribution = .fill
 			suggestionBar.addArrangedSubview(emojiRow)
 			var constraints = wordSlots.dropFirst().map { $0.widthAnchor.constraint(equalTo: wordSlots[0].widthAnchor) }
-			// Past 3 the emoji scroll inside the slot.
-			constraints.append(emojiRow.widthAnchor.constraint(greaterThanOrEqualToConstant: CGFloat(min(emoji.count, 3)) * Self.emojiCellWidth))
+			// Past 3 the emoji scroll inside the slot, which then shows three and a bit of the fourth.
+			let minimum = emoji.count > 3 ? 3.5 * Self.scrollingEmojiWidth : CGFloat(emoji.count) * Self.emojiCellWidth
+			constraints.append(emojiRow.widthAnchor.constraint(greaterThanOrEqualToConstant: minimum))
 			if let first = wordSlots.first {
 				let equal = emojiRow.widthAnchor.constraint(equalTo: first.widthAnchor)
 				equal.priority = .defaultHigh
@@ -2565,6 +2574,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Narrowest cell a 24 pt emoji fits in uncut.
 	private static let emojiCellWidth: CGFloat = 32
+	/// Each emoji's cell in a scrolling row (4+ suggestions, emoji search): snugger than
+	/// `emojiCellWidth`, so more show.
+	private static let scrollingEmojiWidth: CGFloat = 30
 	/// Most emoji the bar offers for a word; past 3 they scroll in their slot.
 	private static let maxBarEmoji = 24
 	
@@ -2614,7 +2626,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			return row
 		}
 		let slot = UIView()
-		let scrolling = EmojiResultsRow(buttons: buttons, itemWidth: Self.emojiCellWidth + 4)
+		let scrolling = EmojiResultsRow(buttons: buttons, itemWidth: Self.scrollingEmojiWidth)
 		let more = UIImageView(image: UIImage(systemName: "chevron.right",
 			withConfiguration: UIImage.SymbolConfiguration(pointSize: 8, weight: .semibold)))
 		more.tintColor = color.withAlphaComponent(0.4)
@@ -2626,7 +2638,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		NSLayoutConstraint.activate([
 			scrolling.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
-			scrolling.trailingAnchor.constraint(equalTo: slot.trailingAnchor),
+			// The row (and its fade) runs on to the screen's edge, 8 pt past the bar, under the chevron.
+			scrolling.trailingAnchor.constraint(equalTo: slot.trailingAnchor, constant: 8),
 			scrolling.topAnchor.constraint(equalTo: slot.topAnchor),
 			scrolling.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
 			// Almost at the screen's edge (the bar ends 8 pt short of it; the slot isn't in the
@@ -2764,7 +2777,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.baseForegroundColor = query.isEmpty ? color.withAlphaComponent(0.5) : color
 		}) {}
 		field.contentHorizontalAlignment = .leading
-		let found = EmojiResultsRow(buttons: results.prefix(60).map { emoji in
+		let found = EmojiResultsRow(buttons: Array(results.prefix(60)).map { emoji in
 			button({ configuration in
 				configuration.title = emoji
 				configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
@@ -2773,7 +2786,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					return attributes
 				}
 			}) { [weak self] in self?.typeEmoji(emoji) }
-		})
+		}, itemWidth: Self.scrollingEmojiWidth + 2)
 		found.offset = emojiResultsScroll.query == query ? emojiResultsScroll.offset : 0
 		found.onScroll = { [weak self] in self?.emojiResultsScroll = (query, $0) }
 		let row = UIStackView(arrangedSubviews: [close, field, found])

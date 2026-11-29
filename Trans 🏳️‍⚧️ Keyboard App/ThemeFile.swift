@@ -53,9 +53,8 @@ struct ThemeFile: Transferable {
 /// Ready-made themes, by appearance. Flat keys in each palette's own colors.
 enum ThemePresets {
 	static let dark: [KeyboardTheme] = [
-		preset("shelbyKiraM", letter: "#11111b", special: "#1e1e2f", tool: "#141526", label: "#cdd6f4",
-					 trail: "#9370db", accent: "#9370db", border: "#6b48b3", specialBorder: "#cba6f794",
-					 specialBorderWidth: 1.5, trailWidth: 9),
+		// The user's own, copied from the phone on 2026-11-29.
+		file(##"{"name":"shelbyKiraM","glass":"flat","letterKey":"#090911","specialKey":"#141526","popup":"#141526","label":"#cdd6f4","trail":"#9370db","accent":"#6b48b3","border":"#6b48b3","specialBorder":"#6b48b3","borderWidth":1,"specialBorderWidth":1.5,"toolBorderWidth":1,"trailWidth":9}"##),
 		preset("Catppuccin Mocha", letter: "#313244", special: "#45475a", tool: "#181825", label: "#cdd6f4",
 					 trail: "#cba6f7", accent: "#cba6f7", border: "#45475a", specialBorder: "#585b70"),
 		preset("Dracula", letter: "#282a36", special: "#44475a", tool: "#21222c", label: "#f8f8f2",
@@ -80,9 +79,7 @@ enum ThemePresets {
 	]
 
 	static let light: [KeyboardTheme] = [
-		preset("shelbyKiraM Light", letter: "#6b48b3", special: "#6b48b3ad", tool: "#141526", label: "#cdd6f4",
-					 trail: "#9370db", accent: "#9370db", border: "#11111e", specialBorder: "#6644ff",
-					 borderWidth: 1.5, specialBorderWidth: 1.5, trailWidth: 9),
+		file(##"{"name":"shelbyKiraM Light","glass":"flat","letterKey":"#eff1f5","specialKey":"#ccd0da","toolKey":"#dce0e8","label":"#4c4f69","trail":"#8839ef","accent":"#8839ef","border":"#cba6f7","specialBorder":"#cba6f7","borderWidth":1.5,"specialBorderWidth":2,"trailWidth":9}"##),
 		preset("Catppuccin Latte", letter: "#eff1f5", special: "#ccd0da", tool: "#dce0e8", label: "#4c4f69",
 					 trail: "#8839ef", accent: "#8839ef", border: "#bcc0cc", specialBorder: "#acb0be"),
 		preset("Dracula Pro Alucard", letter: "#f5f5f5", special: "#cfcfde", tool: "#ffffff", label: "#1f1f1f",
@@ -90,6 +87,11 @@ enum ThemePresets {
 		preset("Tomorrow", letter: "#ffffff", special: "#d6d6d6", tool: "#efefef", label: "#4d4d4c",
 					 trail: "#8959a8", accent: "#4271ae", border: "#d6d6d6", specialBorder: "#8e908c"),
 	]
+
+	/// A preset written as a theme file's JSON, for themes using fields `preset` doesn't take.
+	private static func file(_ json: String) -> KeyboardTheme {
+		(try? ThemeFile.theme(from: json).get()) ?? KeyboardTheme()
+	}
 
 	private static func preset(_ name: String, letter: String, special: String, tool: String, label: String,
 														 trail: String, accent: String, border: String, specialBorder: String,
@@ -112,6 +114,18 @@ enum ThemePresets {
 		return theme
 	}
 
+	/// Imported theme files, saved in the App Group and listed after the presets of their kind.
+	/// Importing one with the same name replaces it.
+	static func addImported(_ theme: KeyboardTheme) {
+		var themes = SharedSettings.importedThemes
+		themes.removeAll { $0.name == theme.name }
+		var saved = theme
+		saved.toolsIcon = nil
+		saved.keySize = nil
+		themes.append(saved)
+		SharedSettings.importedThemes = themes
+	}
+
 	/// `preset` applied over `theme`: its colors and look, keeping the key size and tools icon.
 	static func applying(_ preset: KeyboardTheme, to theme: KeyboardTheme) -> KeyboardTheme {
 		var result = preset
@@ -119,5 +133,13 @@ enum ThemePresets {
 		result.toolsIcon = theme.toolsIcon
 		result.trailWidth = preset.trailWidth ?? theme.trailWidth
 		return result
+	}
+}
+
+extension KeyboardTheme {
+	/// A light theme has dark labels: their luminance (Rec. 709) is under half.
+	var isLight: Bool {
+		guard let label else { return false }
+		return 0.2126 * label.red + 0.7152 * label.green + 0.0722 * label.blue < 0.5
 	}
 }

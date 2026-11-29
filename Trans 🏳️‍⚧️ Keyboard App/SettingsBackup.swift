@@ -112,6 +112,7 @@ enum ScriptFile {
 nonisolated struct AppSettings: Codable {
 	var theme = KeyboardTheme()
 	var lightTheme: KeyboardTheme?
+	var importedThemes: [KeyboardTheme] = []
 	var autoTheme = true
 	var doubleSpacePeriod = true
 	var autoPair = true
@@ -128,6 +129,7 @@ nonisolated struct AppSettings: Codable {
 		var settings = AppSettings()
 		settings.theme = KeyboardTheme.load()
 		settings.lightTheme = KeyboardTheme.loadLight()
+		settings.importedThemes = SharedSettings.importedThemes
 		settings.autoTheme = SharedSettings.autoTheme
 		settings.doubleSpacePeriod = SharedSettings.doubleSpacePeriod
 		settings.autoPair = SharedSettings.autoPair
@@ -143,6 +145,7 @@ nonisolated struct AppSettings: Codable {
 	func save() {
 		theme.save()
 		lightTheme?.saveLight()
+		SharedSettings.importedThemes = importedThemes
 		SharedSettings.autoTheme = autoTheme
 		SharedSettings.doubleSpacePeriod = doubleSpacePeriod
 		SharedSettings.autoPair = autoPair
@@ -160,6 +163,7 @@ nonisolated struct AppSettings: Codable {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
 		theme = try container.decodeIfPresent(KeyboardTheme.self, forKey: .theme) ?? theme
 		lightTheme = try container.decodeIfPresent(KeyboardTheme.self, forKey: .lightTheme) ?? lightTheme
+		importedThemes = try container.decodeIfPresent([KeyboardTheme].self, forKey: .importedThemes) ?? importedThemes
 		autoTheme = try container.decodeIfPresent(Bool.self, forKey: .autoTheme) ?? autoTheme
 		doubleSpacePeriod = try container.decodeIfPresent(Bool.self, forKey: .doubleSpacePeriod) ?? doubleSpacePeriod
 		autoPair = try container.decodeIfPresent(Bool.self, forKey: .autoPair) ?? autoPair

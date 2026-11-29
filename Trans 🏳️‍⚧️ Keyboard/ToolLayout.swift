@@ -26,31 +26,31 @@ nonisolated enum ToolLayout {
 			}
 		}
 
-		/// The default: the layout tuned on the phone on 2026-11-14. The tools page's bottom row
+		/// The default: the layout tuned on the phone, saved 2026-11-29. The tools page's bottom row
 		/// puts format where the letters page has its tools key (`SharedSettings.toolsKeySide`).
 		var defaultText: String {
 			switch self {
 			case .toolsPage:
 				"""
-				format:2:R textStyle:2 copy:R paste:R openApp:1 devKeys:1 autoPair:2 sidePanels:2 colorPicker:1 dismiss:2.5
+				format:R devKeys autoPair:R textStyle:R copy:R paste:R openApp sidePanels:R colorPicker dismiss
 
-				tab:1.5 undo:R lineStart:1 wordStart up:3 wordEnd lineEnd redo:R deleteForward:1.4
+				symbols:123 tab undo lineStart up lineEnd redo terminal:R deleteForward:delete
 
-				123:1.1 left:2 down:2 right:2 backspace:1
+				123 wordStart left down right wordEnd backspace
 
 				\(SharedSettings.toolsKeySide == .right
-					? "abc:1.7 emoji:.95 space:3 format:R longDot:1 return:2.8"
-					: "abc:1.7 emoji:.95 format:R space:3 longDot:1 return:2.8")
+					? "abc emoji space format:R longDot:R return"
+					: "abc emoji format:R space longDot:R return")
 				"""
 			case .leftPanel:
 				"""
-				undo tab:1.2
+				tab
 
-				textStyle:1.2 ?
+				undo redo
 
-				format:1.2 !
+				?:2 longExclamation:3
 
-				sidePanels:1.2 /
+				sidePanels
 				"""
 			case .rightPanel:
 				"""
@@ -60,7 +60,7 @@ nonisolated enum ToolLayout {
 
 				left right
 
-				dismiss:1.5 redo
+				dismiss
 				"""
 			}
 		}
