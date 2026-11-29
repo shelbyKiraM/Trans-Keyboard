@@ -355,6 +355,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private var heightNudge: UIView?
+	/// Height re-requests while iOS keeps the keyboard full-screen (`viewDidLayoutSubviews`).
+	private var heightRetryPending = false
+	private var heightRetries = 0
 	
 	private func requestHeightAgain() {
 		heightConstraint?.isActive = false
@@ -488,7 +491,22 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// On first showing, iOS lays the keyboard out full-screen (956 pt on this phone) for up
 		// to 0.4 s before the requested height: keys scaled to that showed huge and stretched.
 		// Stay invisible until the height is the keyboard's own.
-		view.alpha = view.bounds.height > max(preferredContentSize.height, Self.landscapeHeight) * 1.5 ? 0 : 1
+		let tooTall = view.bounds.height > max(preferredContentSize.height, Self.landscapeHeight) * 1.5
+		view.alpha = tooTall ? 0 : 1
+		// Sometimes iOS kept it full-screen for seconds: keep asking for the height until granted.
+		if tooTall, view.window != nil, !heightRetryPending, heightRetries < 20 {
+			heightRetryPending = true
+			heightRetries += 1
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+				guard let self else { return }
+				heightRetryPending = false
+				debugLog("height retry \(heightRetries) at \(Int(view.bounds.height))")
+				requestHeightAgain()
+				view.setNeedsLayout()
+			}
+		} else if !tooTall {
+			heightRetries = 0
+		}
 		// TEMP: is the view taller than the container iOS gives it? Touches outside it are lost.
 		let containerHeight = view.superview?.bounds.height ?? -1
 		let windowHeight = view.window?.bounds.height ?? -1
