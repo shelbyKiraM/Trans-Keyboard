@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		CE9199123085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F1F1F1000000000000000012 /* Flux Sprocket Stickers.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F1F1F100000000000000000B /* Flux Sprocket Stickers.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A5A5A5000000000000000012 /* Trans 🏳️‍⚧️ Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A5A5A500000000000000000B /* Trans 🏳️‍⚧️ Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -26,6 +27,13 @@
 			remoteGlobalIDString = F1F1F100000000000000000A;
 			remoteInfo = "Flux Sprocket Stickers";
 		};
+		A5A5A5000000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A5A5A500000000000000000A;
+			remoteInfo = "Trans 🏳️‍⚧️ Share";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -36,6 +44,7 @@
 			files = (
 				CE9199123085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex in Embed Foundation Extensions */,
 				F1F1F1000000000000000012 /* Flux Sprocket Stickers.appex in Embed Foundation Extensions */,
+				A5A5A5000000000000000012 /* Trans 🏳️‍⚧️ Share.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 		};
@@ -45,6 +54,7 @@
 		000000000000000000000120 /* Trans 🏳️‍⚧️ Keyboard App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Trans 🏳️‍⚧️ Keyboard App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Trans 🏳️‍⚧️ Keyboard.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		F1F1F100000000000000000B /* Flux Sprocket Stickers.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Flux Sprocket Stickers.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5A5A500000000000000000B /* Trans 🏳️‍⚧️ Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Trans 🏳️‍⚧️ Share.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -63,7 +73,7 @@
 				KeyFont.swift,
 				ScriptRunner.swift,
 				SharedSettings.swift,
-				SourceCodePro-Italic.ttf,
+				"SourceCodePro-Italic.ttf",
 				SourceCodePro.ttf,
 				ToolLayout.swift,
 			);
@@ -75,6 +85,27 @@
 				Info.plist,
 			);
 			target = F1F1F100000000000000000A /* Flux Sprocket Stickers */;
+		};
+		A5A5A5000000000000000013 /* Exceptions for "Trans 🏳️‍⚧️ Share" folder in "Trans 🏳️‍⚧️ Share" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A5A5A500000000000000000A /* Trans 🏳️‍⚧️ Share */;
+		};
+		A5A5A5000000000000000017 /* Exceptions for "Trans 🏳️‍⚧️ Share" folder in "Trans 🏳️‍⚧️ Keyboard App" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				ShareDestination.swift,
+			);
+			target = 000000000000000100000000 /* Trans 🏳️‍⚧️ Keyboard App */;
+		};
+		A5A5A5000000000000000018 /* Exceptions for "Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Share" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				SharedSettings.swift,
+			);
+			target = A5A5A500000000000000000A /* Trans 🏳️‍⚧️ Share */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -89,6 +120,7 @@
 			exceptions = (
 				CE9199183085462300CADDF8 /* Exceptions for "Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Keyboard App" target */,
 				CE9199133085462300CADDF8 /* Exceptions for "Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Keyboard" target */,
+				A5A5A5000000000000000018 /* Exceptions for "Trans 🏳️‍⚧️ Keyboard" folder in "Trans 🏳️‍⚧️ Share" target */,
 			);
 			path = "Trans 🏳️‍⚧️ Keyboard";
 			sourceTree = "<group>";
@@ -99,6 +131,15 @@
 				F1F1F1000000000000000013 /* Exceptions for "Flux Sprocket Stickers" folder in "Flux Sprocket Stickers" target */,
 			);
 			path = "Flux Sprocket Stickers";
+			sourceTree = "<group>";
+		};
+		A5A5A500000000000000000C /* Trans 🏳️‍⚧️ Share */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A5A5A5000000000000000013 /* Exceptions for "Trans 🏳️‍⚧️ Share" folder in "Trans 🏳️‍⚧️ Share" target */,
+				A5A5A5000000000000000017 /* Exceptions for "Trans 🏳️‍⚧️ Share" folder in "Trans 🏳️‍⚧️ Keyboard App" target */,
+			);
+			path = "Trans 🏳️‍⚧️ Share";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -114,6 +155,11 @@
 			files = (
 			);
 		};
+		A5A5A5000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -123,6 +169,7 @@
 				000000000000000000000010 /* Trans 🏳️‍⚧️ Keyboard App */,
 				CE91990C3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */,
 				F1F1F100000000000000000C /* Flux Sprocket Stickers */,
+				A5A5A500000000000000000C /* Trans 🏳️‍⚧️ Share */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -133,6 +180,7 @@
 				000000000000000000000120 /* Trans 🏳️‍⚧️ Keyboard App.app */,
 				CE91990B3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard.appex */,
 				F1F1F100000000000000000B /* Flux Sprocket Stickers.appex */,
+				A5A5A500000000000000000B /* Trans 🏳️‍⚧️ Share.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -154,6 +202,7 @@
 			dependencies = (
 				CE9199113085462300CADDF8 /* PBXTargetDependency */,
 				F1F1F1000000000000000011 /* PBXTargetDependency */,
+				A5A5A5000000000000000011 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				000000000000000000000010 /* Trans 🏳️‍⚧️ Keyboard App */,
@@ -197,6 +246,24 @@
 			productReference = F1F1F100000000000000000B /* Flux Sprocket Stickers.appex */;
 			productType = "com.apple.product-type.app-extension.messages-sticker-pack";
 		};
+		A5A5A500000000000000000A /* Trans 🏳️‍⚧️ Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A5A5A5000000000000000014 /* Build configuration list for PBXNativeTarget "Trans 🏳️‍⚧️ Share" */;
+			buildPhases = (
+				A5A5A5000000000000000007 /* Sources */,
+				A5A5A5000000000000000008 /* Frameworks */,
+				A5A5A5000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				A5A5A500000000000000000C /* Trans 🏳️‍⚧️ Share */,
+			);
+			name = "Trans 🏳️‍⚧️ Share";
+			productName = "Trans 🏳️‍⚧️ Share";
+			productReference = A5A5A500000000000000000B /* Trans 🏳️‍⚧️ Share.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -214,6 +281,9 @@
 						CreatedOnToolsVersion = 27.0;
 					};
 					F1F1F100000000000000000A = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					A5A5A500000000000000000A = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -235,6 +305,7 @@
 				000000000000000100000000 /* Trans 🏳️‍⚧️ Keyboard App */,
 				CE91990A3085462300CADDF8 /* Trans 🏳️‍⚧️ Keyboard */,
 				F1F1F100000000000000000A /* Flux Sprocket Stickers */,
+				A5A5A500000000000000000A /* Trans 🏳️‍⚧️ Share */,
 			);
 		};
 /* End PBXProject section */
@@ -255,6 +326,11 @@
 			files = (
 			);
 		};
+		A5A5A5000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -264,6 +340,11 @@
 			);
 		};
 		CE9199073085462300CADDF8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		A5A5A5000000000000000007 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
 			);
@@ -280,6 +361,11 @@
 			isa = PBXTargetDependency;
 			target = F1F1F100000000000000000A /* Flux Sprocket Stickers */;
 			targetProxy = F1F1F1000000000000000010 /* PBXContainerItemProxy */;
+		};
+		A5A5A5000000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A5A5A500000000000000000A /* Trans 🏳️‍⚧️ Share */;
+			targetProxy = A5A5A5000000000000000010 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -606,6 +692,65 @@
 			};
 			name = Release;
 		};
+		A5A5A5000000000000000015 /* Debug configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Share" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Trans 🏳️‍⚧️ Share.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GZ4Z388P2G;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Trans 🏳️‍⚧️ Share/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Trans 🏳️‍⚧️";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.testproject.UnwatchedUITests.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A5A5A5000000000000000016 /* Release configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Share" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Trans 🏳️‍⚧️ Share.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = GZ4Z388P2G;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Trans 🏳️‍⚧️ Share/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Trans 🏳️‍⚧️";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.testproject.UnwatchedUITests.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -638,6 +783,14 @@
 			buildConfigurations = (
 				F1F1F1000000000000000015 /* Debug configuration for PBXNativeTarget "Flux Sprocket Stickers" */,
 				F1F1F1000000000000000016 /* Release configuration for PBXNativeTarget "Flux Sprocket Stickers" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		A5A5A5000000000000000014 /* Build configuration list for PBXNativeTarget "Trans 🏳️‍⚧️ Share" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5A5A5000000000000000015 /* Debug configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Share" */,
+				A5A5A5000000000000000016 /* Release configuration for PBXNativeTarget "Trans 🏳️‍⚧️ Share" */,
 			);
 			defaultConfigurationName = Release;
 		};

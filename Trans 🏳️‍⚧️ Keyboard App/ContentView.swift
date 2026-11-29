@@ -152,6 +152,11 @@ struct ContentView: View {
 						learnedDataSection
 						scriptSection
 						Section {
+							NavigationLink("Share destinations") { ShareDestinationsView() }
+						} footer: {
+							Text("Chats the share sheet's Trans 🏳️‍⚧️ button sends to.")
+						}
+						Section {
 							Toggle("Debug logging", isOn: $debugLogging)
 							if debugLogging {
 								Button { showingLog = true } label: {
