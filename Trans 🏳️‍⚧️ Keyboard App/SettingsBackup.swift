@@ -122,6 +122,7 @@ nonisolated struct AppSettings: Codable {
 	var customEmoji: [String: [String]] = [:]
 	var toolLayout: [String: String] = [:]
 	var dictionaryLanguage = "en_AU"
+	var shareDestinations: [ShareDestination] = []
 
 	init() {}
 
@@ -139,6 +140,7 @@ nonisolated struct AppSettings: Codable {
 		settings.customEmoji = SharedSettings.customEmoji
 		settings.toolLayout = SharedSettings.toolLayout
 		settings.dictionaryLanguage = SharedSettings.dictionaryLanguage
+		settings.shareDestinations = SharedSettings.shareDestinations
 		return settings
 	}
 
@@ -155,6 +157,7 @@ nonisolated struct AppSettings: Codable {
 		SharedSettings.customEmoji = customEmoji
 		SharedSettings.toolLayout = toolLayout
 		SharedSettings.dictionaryLanguage = dictionaryLanguage
+		SharedSettings.shareDestinations = shareDestinations
 	}
 
 	/// A backup missing a setting keeps the one in use.
@@ -173,6 +176,7 @@ nonisolated struct AppSettings: Codable {
 		customEmoji = try container.decodeIfPresent([String: [String]].self, forKey: .customEmoji) ?? customEmoji
 		toolLayout = try container.decodeIfPresent([String: String].self, forKey: .toolLayout) ?? toolLayout
 		dictionaryLanguage = try container.decodeIfPresent(String.self, forKey: .dictionaryLanguage) ?? dictionaryLanguage
+		shareDestinations = try container.decodeIfPresent([ShareDestination].self, forKey: .shareDestinations) ?? shareDestinations
 	}
 }
 
