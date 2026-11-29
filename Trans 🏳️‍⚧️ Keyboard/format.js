@@ -31,19 +31,22 @@ function format(t) {
 	.replace(/&amp;/gi, '&');
 
 	if (/youtu.be.[^?&/]|youtube.com.(watch..?v=|shorts.)/.test(t)) {
-		const ts = t.match(/[?&#]t=([^&#\s]+)/)?.[1]
-		?.replace(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/, (_, h = 0, m = 0, s = 0) => +s + h * 3600 + m * 60);
-		// BTT kept https for YouTube; the phone scripts used http.
-		t = (typeof get_clipboard_content != 'undefined' ? 'https' : 'http') + '://youtu.be/' + t.match(/(?:youtu.be.|v=|shorts.)([^?&/#\s]+)/)[1]
-		+ (ts ? '?t=' + ts : '');
+		// Rewrite only the link, so text around it stays.
+		t = t.replace(/\S*(?:youtu.be.[^?&/]|youtube.com.(?:watch..?v=|shorts.))\S*/i, url => {
+			const ts = url.match(/[?&#]t=([^&#\s]+)/)?.[1]
+			?.replace(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/, (_, h = 0, m = 0, s = 0) => +s + h * 3600 + m * 60);
+			// BTT kept https for YouTube; the phone scripts used http.
+			return (typeof get_clipboard_content != 'undefined' ? 'https' : 'http') + '://youtu.be/' + url.match(/(?:youtu.be.|v=|shorts.)([^?&/#\s]+)/)[1]
+			+ (ts ? '?t=' + ts : '');
+		});
 	} else if (/tiktok.co.+@/.test(t)) {
 		// full tiktok link → strip query, then tfxktok
-		t = t.replace(/\?\S*/, '').replace(/https?:..(?:www.|vm.|m.)?tiktok.com/, 'http://tfxktok.com');
+		t = t.replace(/(:\/\/[^?\s]*)\?\S*/, '$1').replace(/https?:..(?:www.|vm.|m.)?tiktok.com/, 'http://tfxktok.com');
 	} else if (/t.mblr.com/.test(t)) {
 		t = t
 		// Tumblr blog → custom domain
-		.replace(/https?:..(?:www.)?tumblr.com.toebeantheories.([^\?\s]*).?/i, 'http://toebeantheories.com/$1')
-		.replace(/https?:..(?:www.)?tumblr.com.([^/]+).([^?\s]*).?/i, 'http://$1.tumblr.com/$2');
+		.replace(/https?:..(?:www.)?tumblr.com.toebeantheories.([^\?\s]*)\??/i, 'http://toebeantheories.com/$1')
+		.replace(/https?:..(?:www.)?tumblr.com.([^/]+).([^?\s]*)\??/i, 'http://$1.tumblr.com/$2');
 	} else if (/(twitter|x).com/.test(t)) {
 		t = t
 		// fxtwitter → yiffx on second run.
@@ -51,16 +54,16 @@ function format(t) {
 		// Twitter/X not yiffy things → fxtwitter
 		.replace(/https?:..(?:www.|m.)?(?:vx|fixu?p?v?x?)?(?:x|twitter).com.([^\?\s]*)/i, 'http://fxtwitter.com/$1')
 		// strip query (?s=46&t=…)
-		.replace(/\?\S*/, '');
+		.replace(/(:\/\/[^?\s]*)\?\S*/, '$1');
 	} else {
 		t = t
 		// furaffinity → xfuraffinity
-		.replace(/https?:..(?:www.)?f?x?furaffinity.(...).([^\?\s]*).?/i, 'http://xfuraffinity.$1/$2')
+		.replace(/https?:..(?:www.)?f?x?furaffinity.(...).([^\?\s]*)\??/i, 'http://xfuraffinity.$1/$2')
 
 		// zzinstagram → vx2instagram
-		.replace(/https?:..(?:www.)?zzinstagram.com.([^\?\s]*).?/i, 'http://vx2instagram.com/$1')
+		.replace(/https?:..(?:www.)?zzinstagram.com.([^\?\s]*)\??/i, 'http://vx2instagram.com/$1')
 		// instagram → zzinstagram
-		.replace(/https?:..w?w?w?.?v?x?instagram.com.(?:p|reels?)?.([^\?\s]*).?/i, 'http://zzinstagram.com/p/$1')
+		.replace(/https?:..w?w?w?.?v?x?instagram.com.(?:p|reels?)?.([^\?\s]*)\??/i, 'http://zzinstagram.com/p/$1')
 		// vx2instagram → vxinstagram
 		.replace('vx2instagram', 'vxinstagram')
 
@@ -79,7 +82,7 @@ function format(t) {
 		.replace(/https:..xbsky.app.profile.([^/?#\s]+).post.([^/?#\s]+)/gi, 'https://xbsky.app/p/$1/p/$2');
 	}
 	// simplify dupe "?&" and strip a trailing ?, & or /
-	return t.replace(/\?&/, '?').replace(/[?&/]$/, '');
+	return t.replace(/(:\/\/[^?\s]*)\?&/, '$1?').replace(/(:\/\/\S*)[?&/](?=\s|$)/g, '$1');
 }
 
 async function clipboardManips(id = false, clip = '') {
