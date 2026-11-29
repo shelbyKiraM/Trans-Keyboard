@@ -806,7 +806,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			if icon.count > 1, UIImage(systemName: icon) != nil {
 				keyView.show(symbol: icon)
 			} else {
-				keyView.show(text: icon, size: 24)
+				// Raised a little: ⚧ sits low in its line and looked below center.
+				keyView.show(text: icon, size: 24, raise: 2.5)
 			}
 		case .layer(let target):
 			keyView.show(text: textStyle.apply(target == .letters ? "ABC" : target == .numbers ? "123" : "#+="), size: 17)
@@ -2506,8 +2507,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.titleAlignment = .center
 			configuration.titleLineBreakMode = .byWordWrapping
 			configuration.baseForegroundColor = color
-			// Text centers in the bar, above a gap over the keys.
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 8, trailing: 2)
+			// Text centers between the bar's top line and the keys (equal insets: the font's line box
+			// puts capitals and baseline evenly; a lift made it look high, more so with taller bars).
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 2, bottom: 6, trailing: 2)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
 				attributes.font = KeyboardFonts.bar.font(ofSize: long ? 13 : 17, weight: isSelected ? .bold : .regular)
@@ -2581,7 +2583,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		for character in emoji {
 			var configuration = UIButton.Configuration.plain()
 			configuration.title = character
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
 				attributes.font = .systemFont(ofSize: 24)
@@ -2629,9 +2631,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			scrolling.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
 			// Almost at the screen's edge (the bar ends 8 pt short of it; the slot isn't in the
 			// view tree yet, so a constraint to the screen would crash), level with the emoji,
-			// which sit 2 pt above center.
+			// which sit at center.
 			more.trailingAnchor.constraint(equalTo: slot.trailingAnchor, constant: 7),
-			more.centerYAnchor.constraint(equalTo: slot.centerYAnchor, constant: -2),
+			more.centerYAnchor.constraint(equalTo: slot.centerYAnchor),
 		])
 		return slot
 	}
@@ -2647,7 +2649,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			slots[index].addSubview(divider)
 			NSLayoutConstraint.activate([
 				divider.centerXAnchor.constraint(equalTo: slots[index].leadingAnchor, constant: -stack.spacing / 2),
-				divider.centerYAnchor.constraint(equalTo: slots[index].centerYAnchor, constant: -2),
+				divider.centerYAnchor.constraint(equalTo: slots[index].centerYAnchor),
 				divider.widthAnchor.constraint(equalToConstant: 1 / max(traitCollection.displayScale, 1)),
 				divider.heightAnchor.constraint(equalToConstant: 28),
 			])
@@ -2664,7 +2666,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.title = text
 			configuration.baseForegroundColor = color
 			configuration.titleLineBreakMode = .byTruncatingTail
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 8, trailing: 2)
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 2, bottom: 6, trailing: 2)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
 				attributes.font = .monospacedSystemFont(ofSize: 13, weight: .semibold)
@@ -2705,7 +2707,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		configuration.image = UIImage(systemName: "magnifyingglass")
 		configuration.imagePadding = 6
 		configuration.baseForegroundColor = barTextColor.withAlphaComponent(0.6)
-		configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+		configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
 		let button = UIButton(configuration: configuration)
 		button.addAction(UIAction { [weak self] _ in self?.startEmojiSearch() }, for: .touchUpInside)
 		suggestionBar.addArrangedSubview(button)
@@ -2716,7 +2718,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		var searchConfiguration = UIButton.Configuration.plain()
 		searchConfiguration.image = UIImage(systemName: "magnifyingglass")
 		searchConfiguration.baseForegroundColor = color.withAlphaComponent(0.7)
-		searchConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+		searchConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
 		let search = UIButton(configuration: searchConfiguration)
 		search.addAction(UIAction { [weak self] _ in self?.startEmojiSearch() }, for: .touchUpInside)
 		let names = SymbolCatalog.categories.enumerated().map { index, category in
@@ -2724,7 +2726,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.title = category.name
 			configuration.baseForegroundColor = color
 			configuration.titleLineBreakMode = .byClipping
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
 				attributes.font = KeyboardFonts.bar.font(ofSize: 14)
@@ -2748,7 +2750,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		func button(_ configure: (inout UIButton.Configuration) -> Void, action: @escaping () -> Void) -> UIButton {
 			var configuration = UIButton.Configuration.plain()
 			configuration.baseForegroundColor = color
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
 			configure(&configuration)
 			let button = UIButton(configuration: configuration)
 			button.addAction(UIAction { _ in action() }, for: .touchUpInside)
@@ -2792,7 +2794,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.title = style.name
 			configuration.baseForegroundColor = color
 			configuration.titleLineBreakMode = .byClipping
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
 				attributes.font = .systemFont(ofSize: 16, weight: style == current ? .bold : .regular)
@@ -2882,7 +2884,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.baseForegroundColor = color
 			// Same text size as the suggestions, in narrow slots so all keys fit. Centered in the
 			// bar, not at its top: taps aimed at glyphs on the top edge land in the app instead.
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
 				attributes.font = KeyboardFonts.bar.font(ofSize: 17)
@@ -3344,7 +3346,7 @@ final class KeyView: UIVisualEffectView {
 	override func layoutSubviews() {
 		super.layoutSubviews()
 		let inner = contentView.bounds.insetBy(dx: 3, dy: 3)
-		label.frame = inner
+		label.frame = inner.offsetBy(dx: 0, dy: -textRaise)
 		icon.frame = inner
 		let fits = (icon.image?.size).map { $0.width <= inner.width && $0.height <= inner.height } ?? true
 		icon.contentMode = fits ? .center : .scaleAspectFit
@@ -3366,6 +3368,8 @@ final class KeyView: UIVisualEffectView {
 	
 	/// Text `show(text:size:stacked:)` may stack, laid out in `layoutSubviews`.
 	private var stackedText: (String, CGFloat)?
+	/// Points the text sits above center, for glyphs that look low (⚧).
+	private var textRaise: CGFloat = 0
 	
 	/// Small top-right character, e.g. the digit a held top-row letter types.
 	func setHint(_ hint: String?) {
@@ -3394,8 +3398,10 @@ final class KeyView: UIVisualEffectView {
 	}
 	
 	/// `stacked`: a key too narrow for the text shows it one character per line (𝙰 𝓑 𝑪).
-	func show(text: String, size: CGFloat, stacked: Bool = false) {
+	/// `raise`: points to lift the text above center.
+	func show(text: String, size: CGFloat, stacked: Bool = false, raise: CGFloat = 0) {
 		stackedText = stacked ? (text, size) : nil
+		textRaise = raise
 		label.text = text
 		label.numberOfLines = 1
 		label.font = KeyboardFonts.keys.font(ofSize: size)
@@ -3406,6 +3412,7 @@ final class KeyView: UIVisualEffectView {
 	
 	func show(symbol: String) {
 		stackedText = nil
+		textRaise = 0
 		label.text = nil
 		icon.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19))
 		// The icon's fit (centered or scaled down) depends on the image: lay out again, or a key

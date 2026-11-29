@@ -135,11 +135,12 @@ enum KeyboardLayout {
 	}
 	
 	/// The tools button at the suggestion bar's left, like Gboard's G button. It sits in the
-	/// bar, so it keeps its place whatever the bar's height.
+	/// bar, so it keeps its place whatever the bar's height. Narrower than a letter key, so the
+	/// suggestions (which start after it) get more room.
 	static func toolsButtonFrame(top: CGFloat, sidePanels: Bool) -> CGRect {
 		let height = top * 0.64
 		return CGRect(x: (sidePanels ? -leftPanelWidth : 0) + 19, y: (top - height) / 2 - 4,
-									width: max(112, height * 1.4), height: height)
+									width: max(84, height * 1.05), height: height)
 	}
 	
 	/// Tool panels beside the letters (landscape, or portrait when switched on), like the old
