@@ -192,5 +192,6 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 
 - Old lowercase learned entries (like "addeventlistener") must be deleted by hand in JSON.
 - Intermediate 2026-10-21 commits may not build alone; only final state built.
-- The keyboard sometimes stretches for a moment when it first loads (iOS shows it at its default height before the requested one; `requestHeightAgain` asks again after appearing). Not fixed.
+- The keyboard sometimes stretches for a moment when it first loads (iOS shows it at its default height before the requested one). Tried laying keys out at the requested height pinned to the view's bottom (2026-11-29): the keyboard then wouldn't open at all, cause unknown (crash logs unreadable), so it was reverted. Next try: turn on debug logging and read the `height now` / `shape` lines first.
+- Dropped g: an unknown word ending in "in" whose "-ing" form is a word ("jobbin") suggests and autocorrects to "jobbin'" (`droppedG`); "jobbin'" counts as spelled right (`isMisspelled`); a typed "-ing" word also offers its "-in'" form. Split guesses ("job-bin", "job bin") go last in `typingSuggestions` and are never the autocorrect pick.
 - Opening URLs from the keyboard: extensions can't call `openURL`, but walking the responder chain to `UIApplication` and calling `open(_:)` works (`openContainerApp`). It opens the target app directly (ncg://, tg://, discord://, x-callback-url) without opening this app first, but it always switches to that app: nothing runs silently.

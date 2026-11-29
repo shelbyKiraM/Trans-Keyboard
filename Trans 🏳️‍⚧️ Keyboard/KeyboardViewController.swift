@@ -1996,8 +1996,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	private func isMisspelled(_ word: String) -> Bool {
 		!customWords.contains(word.lowercased()) && (learnedWordsLowercased[word.lowercased()] ?? 0) < 3
-		&& textChecker.rangeOfMisspelledWord(in: word, range: NSRange(location: 0, length: word.utf16.count),
-																				 startingAt: 0, wrap: false, language: checkerLanguage).location != NSNotFound
+		&& checkerMisspells(word)
+		// "jobbin'" is "jobbing" with the g dropped: spelled as meant.
+		&& !(word.hasSuffix("in'") && droppedG(word) == word)
+	}
+
+	private func checkerMisspells(_ word: String) -> Bool {
+		textChecker.rangeOfMisspelledWord(in: word, range: NSRange(location: 0, length: word.utf16.count),
+																			startingAt: 0, wrap: false, language: checkerLanguage).location != NSNotFound
+	}
+
+	/// The g-dropped form ("jobbin'") of an unknown word ending in "in" or "in'" whose "-ing"
+	/// form is a word ("jobbing"), else nil. Real words ending in "in" (satin, cousin) get none.
+	private func droppedG(_ word: String) -> String? {
+		var stem = word
+		if stem.hasSuffix("'") { stem.removeLast() }
+		guard stem.count >= 4, stem.lowercased().hasSuffix("in"), checkerMisspells(stem),
+					!checkerMisspells(stem + "g") else { return nil }
+		return stem + "'"
 	}
 	
 	/// The contraction for `word`, keeping a typed capital ("Dont" → "Don't").
@@ -2285,7 +2301,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			if !word.isEmpty { others = CodeWords.matching(word) + others }
 		} else if terminalMode {
 			// Terminal mode: suggestions only, no autocorrect.
-		} else if let fix = others.first, word.count >= 2, contraction(for: word) == nil, isMisspelled(word) {
+		} else if let fix = others.first(where: { !$0.contains("-") && !$0.contains(" ") }), word.count >= 2,
+							contraction(for: word) == nil, isMisspelled(word) {
 			pendingCorrection = (word, fix)
 			picked = fix
 		}
@@ -2372,7 +2389,20 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			+ (textChecker.guesses(forWordRange: range, in: word, language: language) ?? [])
 		: completions
 		var result: [String] = devRow ? [] : Self.monthAlternate(word).map { [$0] } ?? []
-		for candidate in (contraction(for: word).map { [$0] } ?? []) + custom + checker
+		// Dropped g: "jobbin" offers "jobbin'" first (and autocorrects to it); a typed "-ing"
+		// word offers its "-in'" form next to it.
+		var gForms: [String] = []
+		if !devRow {
+			if let dropped = droppedG(word) {
+				gForms = [dropped]
+			} else if word.count >= 5, word.lowercased().hasSuffix("ing"), !misspelled {
+				gForms = [String(word.dropLast()) + "'"]
+			}
+		}
+		// Split guesses ("job-bin", "job bin") go last: offered, never the first pick.
+		let isSplit = { (candidate: String) in candidate.contains("-") || candidate.contains(" ") }
+		let ordered = checker.filter { !isSplit($0) } + checker.filter(isSplit)
+		for candidate in gForms + (contraction(for: word).map { [$0] } ?? []) + custom + ordered
 					where !result.contains(candidate) && candidate != word && !blockedWords.contains(candidate.lowercased()) {
 			result.append(styled(candidate, capitalized: word.first?.isUppercase == true))
 		}
