@@ -191,6 +191,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	override func viewDidLoad() {
 		super.viewDidLoad()
+		// Launch timing in the debug log: when our code starts, against when keys show.
+		debugLogging = SharedSettings.debugLogging
+		debugLog("viewDidLoad")
+		defer { debugLog("viewDidLoad done") }
 		// Light and dark mode can bring a different theme.
 		registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in self.applyAppearance() }
 		view.backgroundColor = .clear
@@ -346,6 +350,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	override func viewDidAppear(_ animated: Bool) {
 		super.viewDidAppear(animated)
+		debugLog("viewDidAppear")
 		// iOS first shows the keyboard at its default height and sometimes grants the
 		// requested one only on a later layout pass: ask again once shown, and once more after.
 		requestHeightAgain()
@@ -500,6 +505,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
 				guard let self else { return }
 				heightRetryPending = false
+				// Granted meanwhile: nothing to ask.
+				guard view.bounds.height > max(preferredContentSize.height, Self.landscapeHeight) * 1.5 else { return }
 				debugLog("height retry \(heightRetries) at \(Int(view.bounds.height))")
 				requestHeightAgain()
 				view.setNeedsLayout()
