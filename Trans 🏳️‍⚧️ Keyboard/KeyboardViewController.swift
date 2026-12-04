@@ -2631,9 +2631,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Narrowest cell a 24 pt emoji fits in uncut.
 	private static let emojiCellWidth: CGFloat = 32
-	/// Each emoji's cell in a scrolling row (4+ suggestions, emoji search): snugger than
-	/// `emojiCellWidth`, so more show.
-	private static let scrollingEmojiWidth: CGFloat = 30
+	/// Each emoji's cell in a scrolling row (4+ emoji). Same as `emojiCellWidth`: narrower
+	/// cells (28, 30) clipped the emoji on the phone.
+	private static let scrollingEmojiWidth: CGFloat = emojiCellWidth
 	/// Most emoji the bar offers for a word; past 3 they scroll in their slot.
 	private static let maxBarEmoji = 24
 	
@@ -2843,7 +2843,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					return attributes
 				}
 			}) { [weak self] in self?.typeEmoji(emoji) }
-		}, itemWidth: Self.scrollingEmojiWidth + 2)
+		}, itemWidth: Self.emojiCellWidth)
 		found.offset = emojiResultsScroll.query == query ? emojiResultsScroll.offset : 0
 		found.onScroll = { [weak self] in self?.emojiResultsScroll = (query, $0) }
 		let row = UIStackView(arrangedSubviews: [close, field, found])
