@@ -173,7 +173,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Height: iOS keeps 224 pt until the view holds a subview laid out with Auto Layout constraints. `requestHeightAgain()` adds an invisible constrained "heightNudge" view in viewDidAppear (and 0.2 s later); 271 pt then sticks.
 - Layering (old keyboard visible through ours): fixed by `SizingInputView(frame: .zero, inputViewStyle: .keyboard)`, which gives the system backdrop.
 - Keyboards can only insert plain text (`UITextDocumentProxy` has no attributed insert), so paste is always plain.
-- Liquid Glass cost: assigning a new `UIGlassEffect` to a key redraws its glass. `applyAppearance` reconfigures every key on each page switch and several times on launch, so `KeyView.configure` keeps the effect unless the style or tint changed (`glassStyle`, `glassTint`). Before that, tap-dragging from 123 to a symbol could show the page late (the keys were already there, so a quick release still typed).
+- Liquid Glass cost: assigning a new `UIGlassEffect` to a key redraws its glass. `applyAppearance` reconfigures every key on each page switch and several times on launch, so `KeyView.configure` keeps the effect unless the style or tint changed (`glassStyle`, `glassTint`). Before that, tap-dragging from 123 to a symbol could show the page late (the keys were already there, so a quick release still typed). The same repeated glass rebuild slowed opening the keyboard (three or four passes over every key). Both fast after the fix (confirmed on device 2026-12-04).
 - iOS always uses Apple's keyboard for numberPad, decimalPad, phonePad and namePhonePad; third-party keyboards never appear there. Our numpad only shows for number-ish fields that still reach us.
 
 ## 10. Style and preferences
