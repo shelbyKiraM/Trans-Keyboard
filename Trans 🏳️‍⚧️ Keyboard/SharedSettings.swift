@@ -126,6 +126,12 @@ nonisolated enum SharedSettings {
 		}
 	}
 	
+	/// While debug logging is on, the keyboard draws a green dot at each touch. On unless turned off.
+	static var debugTapDots: Bool {
+		get { defaults?.object(forKey: "debugTapDots") as? Bool ?? true }
+		set { defaults?.set(newValue, forKey: "debugTapDots") }
+	}
+	
 	/// TEMP debug: the keyboard posts this for each touch it gets, so the app can count them.
 	static let debugTapNotification = appGroup + ".debugTap"
 	

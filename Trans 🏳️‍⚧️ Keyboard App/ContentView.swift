@@ -58,6 +58,8 @@ struct ContentView: View {
 	@State private var keyboardHasFullAccess = SharedSettings.keyboardHasFullAccess
 	@State private var dictionaryLanguage = SharedSettings.dictionaryLanguage
 	@State private var debugLogging = SharedSettings.debugLogging
+	@AppStorage("debugTapDots", store: SharedSettings.defaults) private var debugTapDots = true
+	@State private var savedLogName: String?
 	/// The script file's text, for the test field.
 	@State private var script = ScriptFile.sync()
 	@State private var pickingScript = false
@@ -159,6 +161,16 @@ struct ContentView: View {
 						Section {
 							Toggle("Debug logging", isOn: $debugLogging)
 							if debugLogging {
+								Toggle("Keyboard tap dots", isOn: $debugTapDots)
+									.onChange(of: debugTapDots) { SharedSettings.postChange() }
+								Button("Save last 2 minutes") { savedLogName = DebugLogFile.save() ?? "" }
+									.alert(savedLogName == "" ? "Nothing logged yet" : "Log saved", isPresented: Binding { savedLogName != nil } set: { if !$0 { savedLogName = nil } }) {
+										Button("OK") {}
+									} message: {
+										if let savedLogName, !savedLogName.isEmpty {
+											Text("Files › On My iPhone › Trans 🏳️‍⚧️ Keyboard › Debug logs › \(savedLogName)")
+										}
+									}
 								Button { showingLog = true } label: {
 									HStack {
 										Text("View log")
@@ -170,7 +182,7 @@ struct ContentView: View {
 								.foregroundStyle(.primary)
 							}
 						} footer: {
-							Text("Saves the last 2 minutes of key presses, including what you type, for troubleshooting. Turning it off deletes the log.")
+							Text("Saves the last 2 minutes of key presses, including what you type, for troubleshooting. Turning it off deletes the log. Save last 2 minutes keeps a copy in Files, which turning it off doesn't delete.")
 						}
 						Section {
 							Text("Glide typing word list: hermitdave/FrequencyWords (OpenSubtitles 2018), CC-BY-SA 4.0. Next-word pairs: Peter Norvig, norvig.com/ngrams.")
@@ -1068,6 +1080,31 @@ nonisolated private extension KeyboardTheme.RGBA {
 extension Notification.Name {
 	/// The keyboard flipped a toggle on its tools page.
 	static let keyboardChangedSettings = Notification.Name("keyboardChangedSettings")
+}
+
+/// Copies of the debug log kept past its 2-minute window, in Documents/Debug logs (Files).
+enum DebugLogFile {
+	/// Saves the log's last 2 minutes; returns the file name, or nil when there is nothing.
+	static func save() -> String? {
+		guard let text = SharedSettings.debugLogURL.flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) else { return nil }
+		// Lines start with a CACurrentMediaTime stamp, the same clock in the keyboard and the app.
+		let now = CACurrentMediaTime()
+		let lines = text.split(separator: "\n").filter { line in
+			line.split(separator: " ", maxSplits: 1).first.flatMap { Double($0) }.map { now - $0 < 120 } ?? false
+		}
+		guard !lines.isEmpty else { return nil }
+		let folder = URL.documentsDirectory.appending(path: "Debug logs")
+		try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		let stamp = DateFormatter()
+		stamp.dateFormat = "yyyy-MM-dd HH.mm.ss"
+		let name = "debug " + stamp.string(from: .now) + ".log"
+		do {
+			try (lines.joined(separator: "\n") + "\n").write(to: folder.appending(path: name), atomically: true, encoding: .utf8)
+		} catch {
+			return nil
+		}
+		return name
+	}
 }
 
 /// The keyboard's debug log, newest last.

@@ -209,7 +209,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		
 		suggestionBar.axis = .horizontal
 		suggestionBar.distribution = .fillEqually
-		suggestionBar.spacing = 6
+		// Slots nearly touch, so words reach close to the dividers between them.
+		suggestionBar.spacing = 1
 		glassContainer.contentView.addSubview(suggestionBar)
 		
 		touchSurface.isMultipleTouchEnabled = true
@@ -289,6 +290,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func showTapDot(at point: CGPoint) {
 		guard debugLogging else { return }
 		SharedSettings.postDebugTap()
+		guard debugTapDots else { return }
 		let dot = UIView(frame: CGRect(x: point.x - 7, y: point.y - 7, width: 14, height: 14))
 		dot.backgroundColor = .systemGreen
 		dot.layer.cornerRadius = 7
@@ -390,6 +392,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Reads the app's settings: on appear, and live when the app posts a change.
 	private func reloadSettings() {
+		// Launch timing in the debug log: how long reading the settings and laying out takes.
+		let started = CACurrentMediaTime()
+		defer { debugLog("reloadSettings \(Int((CACurrentMediaTime() - started) * 1000)) ms") }
 		theme = KeyboardTheme.current(dark: appearsDark)
 		let oldBarFont = KeyboardFonts.bar
 		KeyboardFonts.keys = KeyFontChoice.load(.keys)
@@ -410,6 +415,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		emojiPage.skinTone = skinTone
 		EmojiWords.custom = SharedSettings.customEmoji
 		debugLogging = SharedSettings.debugLogging
+		debugTapDots = SharedSettings.debugTapDots
 		// Also live, so edits in the app's Learned data field aren't overwritten by old copies.
 		learnedPairs = SharedSettings.learnedPairs
 		learnedWords = SharedSettings.learnedWords
@@ -549,6 +555,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	// TEMP: tap debugging, when Debug logging is on in the app. Appends to Library/debug.log
 	// in the App Group container and keeps only the last two minutes.
 	private var debugLogging = false
+	private var debugTapDots = true
 	private var lastLogTrim: CFTimeInterval = 0
 	
 	private func debugLog(_ message: String) {
@@ -1841,6 +1848,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func switchLayer(_ target: KeyboardLayer) {
+		let started = CACurrentMediaTime()
+		defer { debugLog("layer \(target) \(Int((CACurrentMediaTime() - started) * 1000)) ms") }
 		let previous = layer
 		if target == .tools && previous != .tools { layerBeforeTools = previous }
 		layer = target
@@ -2576,7 +2585,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			configuration.baseForegroundColor = color
 			// Text centers between the bar's top line and the keys (equal insets: the font's line box
 			// puts capitals and baseline evenly; a lift made it look high, more so with taller bars).
-			configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 2, bottom: 6, trailing: 2)
+			configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 1, bottom: 6, trailing: 1)
 			configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
 				var attributes = attributes
 				attributes.font = KeyboardFonts.bar.font(ofSize: long ? 13 : 17, weight: isSelected ? .bold : .regular)
@@ -2605,7 +2614,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				button.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
 			])
 			button.contentVerticalAlignment = .center
-			slot.tag = isSelected ? Self.selectedSlotTag : 0
 			suggestionBar.addArrangedSubview(slot)
 		}
 		if !emoji.isEmpty {
@@ -2710,10 +2718,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		return slot
 	}
 	
-	/// Hairline dividers between slots, hidden next to the pick and empty slots, like Apple's.
+	/// Hairline dividers between slots, the pick's too; none next to empty slots.
 	private func addDividers(to stack: UIStackView, color: UIColor) {
 		let slots = stack.arrangedSubviews
-		for index in slots.indices.dropFirst() where slots[index - 1].tag == 0 && slots[index].tag == 0 {
+		for index in slots.indices.dropFirst() where slots[index - 1].tag != Self.placeholderSlotTag && slots[index].tag != Self.placeholderSlotTag {
 			let divider = FadedLine(vertical: true)
 			divider.backgroundColor = color.withAlphaComponent(0.2)
 			divider.isUserInteractionEnabled = false
@@ -2976,7 +2984,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		suggestionBar.addArrangedSubview(row)
 	}
 	
-	private static let selectedSlotTag = 2
 	private static let placeholderSlotTag = 1
 	
 	private func placeholderSlot() -> UIView {
@@ -3404,7 +3411,13 @@ final class KeyView: UIVisualEffectView {
 	
 	func configure(style: KeyboardTheme.GlassStyle, tint: UIColor?, flatColor: UIColor, labelColor: UIColor,
 								 border: UIColor?, borderWidth: Double) {
-		effect = Self.effect(style, tint: tint)
+		// A new glass effect makes the key redraw its glass; switching pages reconfigures every
+		// key, and new effects on all of them held up drawing the 123 page. Only on a change.
+		if glassStyle != style || glassTint != tint {
+			effect = Self.effect(style, tint: tint)
+			glassStyle = style
+			glassTint = tint
+		}
 		fill.isHidden = style != .flat
 		fill.backgroundColor = flatColor
 		// Borders are a flat-style option; the fill only shows in flat, so it carries them.
@@ -3437,6 +3450,10 @@ final class KeyView: UIVisualEffectView {
 			}
 		}
 	}
+	
+	/// The glass in use, so `configure` keeps it when unchanged.
+	private var glassStyle: KeyboardTheme.GlassStyle?
+	private var glassTint: UIColor?
 	
 	/// Text `show(text:size:stacked:)` may stack, laid out in `layoutSubviews`.
 	private var stackedText: (String, CGFloat)?

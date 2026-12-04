@@ -74,7 +74,7 @@ xcrun devicectl device install app --device 00008140-000A501C3A38801C "<dd>/Buil
 ```
 
 - Install relaunches app; Shelby tests in Try it field.
-- Debug log: written only while app's Debug logging switch on (off by default; turning off deletes log, keeps last 2 minutes). File: App Group `Library/debug.log`. Fetch:
+- Debug log: written only while app's Debug logging switch on (off by default; turning off deletes log, keeps last 2 minutes). File: App Group `Library/debug.log`. With logging on, the app's Advanced tab has "Keyboard tap dots" (`SharedSettings.debugTapDots`, on by default; hides the keyboard's green touch dots, the tap counter still counts) and "Save last 2 minutes" (`DebugLogFile.save`: copies the log's last 120 s to the app's Documents/Debug logs/debug <date time>.log, in Files; turning logging off doesn't delete these). The log has `reloadSettings N ms` and `layer <page> N ms` lines for launch and page-switch timing. Fetch:
 
 ```
 xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-type appGroupDataContainer --domain-identifier group.com.testproject.UnwatchedUITests --source Library/debug.log --destination <file>
@@ -116,7 +116,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 
 ## 6. Suggestion bar
 
-- Gboard style: three slots max 33% each, faint dividers, typed word left, picked word middle. Picked word bold, no capsule.
+- Gboard style: three slots max 33% each, faint dividers, typed word left, picked word middle. Picked word bold, no capsule. Dividers show on both sides of the bold pick too (hidden only next to empty placeholder slots, `placeholderSlotTag`). Slots sit 1 pt apart (`suggestionBar.spacing`) with 1 pt button insets, so words reach close to the dividers (was 6 pt and 2 pt).
 - Tapping suggestion → next-word predictions (no space added, Gboard behavior).
 - Words over 14 chars: 13 pt, 2 lines, centered; zero-width space before `@` so emails wrap there.
 - Notices (toggle states etc.) show in bar; old toast gone.
@@ -173,6 +173,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Height: iOS keeps 224 pt until the view holds a subview laid out with Auto Layout constraints. `requestHeightAgain()` adds an invisible constrained "heightNudge" view in viewDidAppear (and 0.2 s later); 271 pt then sticks.
 - Layering (old keyboard visible through ours): fixed by `SizingInputView(frame: .zero, inputViewStyle: .keyboard)`, which gives the system backdrop.
 - Keyboards can only insert plain text (`UITextDocumentProxy` has no attributed insert), so paste is always plain.
+- Liquid Glass cost: assigning a new `UIGlassEffect` to a key redraws its glass. `applyAppearance` reconfigures every key on each page switch and several times on launch, so `KeyView.configure` keeps the effect unless the style or tint changed (`glassStyle`, `glassTint`). Before that, tap-dragging from 123 to a symbol could show the page late (the keys were already there, so a quick release still typed).
 - iOS always uses Apple's keyboard for numberPad, decimalPad, phonePad and namePhonePad; third-party keyboards never appear there. Our numpad only shows for number-ish fields that still reach us.
 
 ## 10. Style and preferences
