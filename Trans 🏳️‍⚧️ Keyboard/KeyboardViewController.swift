@@ -191,10 +191,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	override func viewDidLoad() {
 		super.viewDidLoad()
-		// Launch timing in the debug log: when our code starts, against when keys show.
-		debugLogging = SharedSettings.debugLogging
-		debugLog("viewDidLoad")
-		defer { debugLog("viewDidLoad done") }
 		// Light and dark mode can bring a different theme.
 		registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in self.applyAppearance() }
 		view.backgroundColor = .clear
@@ -352,7 +348,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	override func viewDidAppear(_ animated: Bool) {
 		super.viewDidAppear(animated)
-		debugLog("viewDidAppear")
 		// iOS first shows the keyboard at its default height and sometimes grants the
 		// requested one only on a later layout pass: ask again once shown, and once more after.
 		requestHeightAgain()
@@ -392,9 +387,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Reads the app's settings: on appear, and live when the app posts a change.
 	private func reloadSettings() {
-		// Launch timing in the debug log: how long reading the settings and laying out takes.
-		let started = CACurrentMediaTime()
-		defer { debugLog("reloadSettings \(Int((CACurrentMediaTime() - started) * 1000)) ms") }
 		theme = KeyboardTheme.current(dark: appearsDark)
 		let oldBarFont = KeyboardFonts.bar
 		KeyboardFonts.keys = KeyFontChoice.load(.keys)
@@ -1848,8 +1840,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func switchLayer(_ target: KeyboardLayer) {
-		let started = CACurrentMediaTime()
-		defer { debugLog("layer \(target) \(Int((CACurrentMediaTime() - started) * 1000)) ms") }
 		let previous = layer
 		if target == .tools && previous != .tools { layerBeforeTools = previous }
 		layer = target

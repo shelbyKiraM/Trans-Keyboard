@@ -74,7 +74,7 @@ xcrun devicectl device install app --device 00008140-000A501C3A38801C "<dd>/Buil
 ```
 
 - Install relaunches app; Shelby tests in Try it field.
-- Debug log: written only while app's Debug logging switch on (off by default; turning off deletes log, keeps last 2 minutes). File: App Group `Library/debug.log`. With logging on, the app's Advanced tab has "Keyboard tap dots" (`SharedSettings.debugTapDots`, on by default; hides the keyboard's green touch dots, the tap counter still counts) and "Save last 2 minutes" (`DebugLogFile.save`: copies the log's last 120 s to the app's Documents/Debug logs/debug <date time>.log, in Files; turning logging off doesn't delete these). The log has `reloadSettings N ms` and `layer <page> N ms` lines for launch and page-switch timing. Fetch:
+- Debug log: written only while app's Debug logging switch on (off by default; turning off deletes log, keeps last 2 minutes). File: App Group `Library/debug.log`. With logging on, the app's Advanced tab has "Keyboard tap dots" (`SharedSettings.debugTapDots`, on by default; hides the keyboard's green touch dots, the tap counter still counts) and "Save last 2 minutes" (`DebugLogFile.save`: copies the log's last 120 s to the app's Documents/Debug logs/debug <date time>.log, in Files; turning logging off doesn't delete these). Fetch:
 
 ```
 xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-type appGroupDataContainer --domain-identifier group.com.testproject.UnwatchedUITests --source Library/debug.log --destination <file>
