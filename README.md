@@ -77,4 +77,5 @@ These parts are not under the MPL. They keep their own terms:
 - `emoji.txt` comes from Unicode's `emoji-test.txt`. It uses the Unicode License.
 - `words.txt` comes from [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords) (OpenSubtitles 2018). It uses CC BY-SA 4.0.
 - `bigrams.txt` comes from Peter Norvig's [`count_2w.txt`](https://norvig.com/ngrams/). Its source states no license.
-- The sticker art in `Flux Sprocket Stickers/` is not licensed for reuse.
+- The Flux Sprocket stickers show Shelby's original character. Shelby commissioned the art from an artist. All rights reserved. Do not reuse them.
+- Some other stickers in the pack are memes and fan art by other people. They are not under the MPL.
