@@ -210,7 +210,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		// Light and dark mode can bring a different theme.
-		registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in self.applyAppearance() }
+		registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, previous: UITraitCollection) in
+			if previous.userInterfaceStyle != self.traitCollection.userInterfaceStyle { self.fieldAppearanceStale = true }
+			self.applyAppearance()
+		}
 		view.backgroundColor = .clear
 		inputView?.backgroundColor = .clear
 		// Without this the input view keeps the system height and ignores our height constraint.
@@ -693,6 +696,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		debugLog("textDidChange")
 		// The app has just changed the document's contents, the document context has been updated.
 		updateFieldKind()
+		fieldAppearanceStale = false
 		applyAppearance()
 		if (beforeInput ?? "").isEmpty,
 			 (textDocumentProxy.documentContextAfterInput ?? "").isEmpty {
@@ -838,13 +842,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Set while a light/dark change reloads the settings, so that reload can't start another.
 	private var switchingTheme = false
 	
+	/// Set when the system turns light or dark, cleared at the field's next text change. A field
+	/// such as Aloha Browser's address bar asks for a dark keyboard in dark mode and keeps asking until its
+	/// next text change, so after a switch to light (from Control Center) the keyboard stayed dark,
+	/// white text and all, until then. Meanwhile the system decides.
+	private var fieldAppearanceStale = false
+	
+	/// The field asks for a dark keyboard (and has asked since the last light/dark switch).
+	private var fieldAsksDark: Bool {
+		!fieldAppearanceStale && textDocumentProxy.keyboardAppearance == .dark
+	}
+	
 	/// Dark keyboard: the field asks for one, or the system is in dark mode.
 	private var appearsDark: Bool {
-		textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
+		fieldAsksDark || traitCollection.userInterfaceStyle == .dark
 	}
 	
 	private func applyAppearance() {
-		let dark = textDocumentProxy.keyboardAppearance == .dark
+		let dark = fieldAsksDark
 		// On the view, not the controller: an override on the controller hid the system's own
 		// light/dark from `traitCollection`, so once a dark field had set it, going light never
 		// reached the trait-change handler and the light theme never came back.
