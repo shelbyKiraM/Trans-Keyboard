@@ -764,7 +764,7 @@ struct ContentView: View {
 	private func borderWidthRow(_ title: String, _ keyPath: WritableKeyPath<KeyboardTheme, Double?>) -> some View {
 		let width = Binding(get: { theme[keyPath: keyPath] ?? KeyboardTheme.defaultBorderWidth },
 												set: { theme[keyPath: keyPath] = $0 })
-		return NumberSlider(title: title, value: width, range: 0.5...4, step: 0.5, defaultValue: KeyboardTheme.defaultBorderWidth, limits: 0...30, unit: "pt", fractionDigits: 1)
+		return NumberSlider(title: title, value: width, range: 0.5...4, step: 0.5, bumpStep: 0.1, defaultValue: KeyboardTheme.defaultBorderWidth, limits: 0...30, unit: "pt", fractionDigits: 1)
 	}
 	
 	private var trailWidth: Binding<Double> {
