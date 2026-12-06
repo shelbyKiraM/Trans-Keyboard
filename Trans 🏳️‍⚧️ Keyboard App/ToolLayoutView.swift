@@ -46,7 +46,7 @@ struct ToolLayoutView: View {
 						let right = area == .rightPanel
 						let width = right ? $rightWidth : $leftWidth
 						// Design px: the keyboard is 1320 wide and a letter key 112.
-						NumberSlider(title: "Width (a letter key is 112)", value: width, range: 130...450, step: 10,
+						NumberSlider(title: "Width (a letter key is 112)", value: width, range: 130...450, step: 10, bumpStep: 1,
 													 defaultValue: right ? 160 : 140, limits: 40...1300) {
 							SharedSettings.setSidePanelWidth(width.wrappedValue, right: right)
 							SharedSettings.postChange()
