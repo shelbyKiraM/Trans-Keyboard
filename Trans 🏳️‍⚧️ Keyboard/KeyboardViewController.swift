@@ -87,6 +87,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var backspaceSwipeDeletesForward = false
 	/// Hold time before a key's alt menu opens, also when resting on it in a page slide (`SharedSettings.altMenuDelay`).
 	private var altMenuDelay = 350
+	/// How long a notice stays up, in ms (`SharedSettings.noticeDuration`).
+	private var noticeDuration = 1500
 	/// Ctrl was tapped: the next letter types its control character.
 	private var controlArmed = false
 	/// Set while a held opener ("(" from its popup or the code keys) is typed: auto-close does
@@ -236,7 +238,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		glassContainer.contentView.addSubview(touchSurface)
 		// Above the touch surface, which it lets through outside its grid and category strip.
 		emojiPage.isHidden = true
-		emojiPage.onPick = { [weak self] emoji in self?.typeEmoji(emoji) }
+		emojiPage.onPick = { [weak self] emoji in
+			self?.typeEmoji(emoji)
+			if let name = EmojiCatalog.name(of: emoji) { self?.showNotice(name) }
+		}
 		emojiPage.onSwitch = { [weak self] in self?.showSymbols(!(self?.showsSymbols ?? false)) }
 		glassContainer.contentView.addSubview(emojiPage)
 		// Above the touch surface too, which gets ABC and ⌫ below it.
@@ -439,6 +444,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		terminalMode = SharedSettings.terminalMode
 		backspaceSwipeDeletesForward = SharedSettings.backspaceSwipeDeletesForward
 		altMenuDelay = SharedSettings.altMenuDelay
+		noticeDuration = SharedSettings.noticeDuration
 		portraitHeight = CGFloat(SharedSettings.portraitHeight)
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		topToolRow = SharedSettings.topToolRow
@@ -764,7 +770,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Top of the key rows in design space. iOS fixes the keyboard's height, so the key-size
 	/// setting moves this instead: bigger keys, slimmer suggestion bar (at least 75 px).
 	private var keysTop: CGFloat {
-		let size = CGFloat(min(max(theme.keySize ?? 1, 0.9), 1.1))
+		let limits = KeyboardTheme.keySizeLimits
+		let size = CGFloat(min(max(theme.keySize ?? 1, limits.lowerBound), limits.upperBound))
 		return max(75, KeyboardLayout.designSize.height / size - KeyboardLayout.keysAreaHeight)
 	}
 	
@@ -1077,7 +1084,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				barDrags[id] = (row, point.x, 0, touch.timestamp, 0)
 			}
 			debugLog("bar down \(button?.configuration?.title ?? "-")")
-			if let title = button?.configuration?.title, let name = EmojiCatalog.name(of: title) { showEmojiName(name) }
+			if let title = button?.configuration?.title, let name = EmojiCatalog.name(of: title) { showNotice(name, untilReleased: true) }
 			if let word = (button as? SuggestionButton)?.removableWord {
 				let hold = DispatchWorkItem { [weak self] in
 					guard let self, barTouches[id] != nil, (barDrags[id]?.moved ?? 0) < 10 else { return }
@@ -1106,7 +1113,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		switch phase {
 		case .ended, .cancelled:
-			hideEmojiName()
+			hideNotice()
 		default:
 			break
 		}
@@ -1911,16 +1918,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .failure(.notText):
 			showNotice("Script must return text")
 		}
-	}
-	
-	private func showNotice(_ text: String) {
-		clearBar()
-		let label = UILabel()
-		label.text = text
-		label.textAlignment = .center
-		label.font = KeyboardFonts.bar.font(ofSize: 15)
-		label.textColor = .secondaryLabel
-		suggestionBar.addArrangedSubview(label)
 	}
 	
 	private func deleteBackward() {
@@ -3229,15 +3226,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Replaces the word before the caret, with no space after it. The bar stays up with
 	/// the picked word highlighted, so tapping another option swaps it again.
 	/// Tap feedback: the tapped word grows and fades while the bar fades in its new words.
-	/// Gboard's remove-suggestion dialog: covers the keyboard in the accent color and asks
-	/// "Stop suggesting 'word'?" with Cancel and OK.
-	/// The name of a bar emoji under the finger, in a capsule at the keyboard's very top, like
-	/// iOS's "Copied" notice. It lies over the bar on a translucent background color (the bar
-	/// text's opposite), so it reads at any bar text size, dark or light.
-	private lazy var emojiNameLabel: PaddedLabel = {
+	/// Notices ("Writer", "Nothing to undo", an emoji's name) in a capsule at the keyboard's very
+	/// top, like iOS's "Copied" notice, so the bar keeps its suggestions. It lies over the bar on a
+	/// translucent background color (the bar text's opposite), so it reads at any bar text size,
+	/// dark or light, and touches pass through it.
+	private lazy var noticeLabel: PaddedLabel = {
 		let label = PaddedLabel()
 		label.font = .systemFont(ofSize: 13, weight: .medium)
-		label.isUserInteractionEnabled = false
 		label.layer.cornerCurve = .continuous
 		label.clipsToBounds = true
 		label.isUserInteractionEnabled = false
@@ -3245,25 +3240,31 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		return label
 	}()
 
-	private func showEmojiName(_ name: String) {
-		if emojiNameLabel.superview == nil { view.addSubview(emojiNameLabel) }
-		view.bringSubviewToFront(emojiNameLabel)
-		emojiNameLabel.text = name
-		emojiNameLabel.textColor = barTextColor
-		emojiNameLabel.backgroundColor = UIColor.systemBackground.resolvedColor(with: appearanceTraits).withAlphaComponent(0.85)
-		let size = emojiNameLabel.sizeThatFits(CGSize(width: view.bounds.width - 16, height: 40))
+	/// Shows `text` for `noticeDuration`; with `untilReleased`, until `hideNotice()` (a bar emoji
+	/// under the finger) and then for that long.
+	private func showNotice(_ text: String, untilReleased: Bool = false) {
+		if noticeLabel.superview == nil { view.addSubview(noticeLabel) }
+		view.bringSubviewToFront(noticeLabel)
+		noticeLabel.text = text
+		noticeLabel.textColor = barTextColor
+		noticeLabel.backgroundColor = UIColor.systemBackground.resolvedColor(with: appearanceTraits).withAlphaComponent(0.85)
+		let size = noticeLabel.sizeThatFits(CGSize(width: view.bounds.width - 16, height: 40))
 		let width = min(size.width, view.bounds.width - 16)
-		emojiNameLabel.frame = CGRect(x: (view.bounds.width - width) / 2, y: 0, width: width, height: size.height)
-		emojiNameLabel.layer.cornerRadius = size.height / 2
-		emojiNameLabel.layer.removeAllAnimations()
-		emojiNameLabel.alpha = 1
+		noticeLabel.frame = CGRect(x: (view.bounds.width - width) / 2, y: 0, width: width, height: size.height)
+		noticeLabel.layer.cornerRadius = size.height / 2
+		noticeLabel.layer.removeAllAnimations()
+		noticeLabel.alpha = 1
+		if !untilReleased { hideNotice() }
 	}
 
-	private func hideEmojiName() {
-		guard emojiNameLabel.alpha > 0 else { return }
-		UIView.animate(withDuration: 0.25, delay: 0.6) { self.emojiNameLabel.alpha = 0 }
+	/// Fades the notice out after `noticeDuration`.
+	private func hideNotice() {
+		guard noticeLabel.alpha > 0 else { return }
+		UIView.animate(withDuration: 0.25, delay: Double(noticeDuration) / 1000) { self.noticeLabel.alpha = 0 }
 	}
 
+	/// Gboard's remove-suggestion dialog: covers the keyboard in the accent color and asks
+	/// "Stop suggesting 'word'?" with Cancel and OK.
 	private func showRemoveSuggestion(_ word: String) {
 		let overlay = UIView(frame: view.bounds)
 		overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]

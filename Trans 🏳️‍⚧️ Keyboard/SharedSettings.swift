@@ -104,8 +104,10 @@ nonisolated enum SharedSettings {
 	/// keyboard on a 440 pt wide iPhone. Everything scales with it; Key size splits it between
 	/// keys and bar.
 	static let portraitHeightRange = 220...400
+	/// What typing a height may set, past the slider's ends.
+	static let portraitHeightLimits = 100...800
 	static var portraitHeight: Int {
-		get { min(max(defaults?.object(forKey: "portraitHeight") as? Int ?? 271, portraitHeightRange.lowerBound), portraitHeightRange.upperBound) }
+		get { min(max(defaults?.object(forKey: "portraitHeight") as? Int ?? 271, portraitHeightLimits.lowerBound), portraitHeightLimits.upperBound) }
 		set { defaults?.set(newValue, forKey: "portraitHeight") }
 	}
 	
@@ -116,10 +118,19 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "glideAimEnabled") }
 	}
 	
+	/// Milliseconds a notice ("Writer", an emoji's name) stays at the keyboard's top, 500–5000.
+	static let noticeDurationRange = 500...5000
+	static let noticeDurationLimits = 0...60000
+	static var noticeDuration: Int {
+		get { min(max(defaults?.object(forKey: "noticeDuration") as? Int ?? 1500, noticeDurationLimits.lowerBound), noticeDurationLimits.upperBound) }
+		set { defaults?.set(newValue, forKey: "noticeDuration") }
+	}
+	
 	/// Milliseconds before a key's alt menu (hold popup) opens, 0–1000: holding the key, or
 	/// resting on it during a 123 slide.
+	static let altMenuDelayLimits = 0...10000
 	static var altMenuDelay: Int {
-		get { min(max(defaults?.object(forKey: "altMenuDelay") as? Int ?? 350, 0), 1000) }
+		get { min(max(defaults?.object(forKey: "altMenuDelay") as? Int ?? 350, altMenuDelayLimits.lowerBound), altMenuDelayLimits.upperBound) }
 		set { defaults?.set(newValue, forKey: "altMenuDelay") }
 	}
 	
@@ -399,6 +410,10 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 		case .tool: toolBorder ?? specialBorder
 		}
 	}
+	
+	/// Key sizes typing may set (the slider is 0.9–1.1). Past about 1.11 the bar is at its 75 px
+	/// minimum, so bigger does nothing more.
+	static let keySizeLimits = 0.5...1.5
 	
 	func borderWidth(_ kind: KeyKind) -> Double {
 		let width = switch kind {

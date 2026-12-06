@@ -45,14 +45,10 @@ struct ToolLayoutView: View {
 					if area == .leftPanel || area == .rightPanel {
 						let right = area == .rightPanel
 						let width = right ? $rightWidth : $leftWidth
-						VStack(alignment: .leading) {
-							// Design px: the keyboard is 1320 wide and a letter key 112.
-							Text("Width: \(Int(width.wrappedValue)) (a letter key is 112)")
-							Slider(value: width, in: 130...450, step: 10) { editing in
-								guard !editing else { return }
-								SharedSettings.setSidePanelWidth(width.wrappedValue, right: right)
-								SharedSettings.postChange()
-							}
+						// Design px: the keyboard is 1320 wide and a letter key 112.
+						NumberSlider(title: "Width (a letter key is 112)", value: width, range: 130...450, step: 10, limits: 40...1300) {
+							SharedSettings.setSidePanelWidth(width.wrappedValue, right: right)
+							SharedSettings.postChange()
 						}
 					}
 					Button("Reset to default") { resetting = area }
