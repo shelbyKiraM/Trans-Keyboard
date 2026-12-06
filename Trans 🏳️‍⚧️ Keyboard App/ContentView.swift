@@ -477,7 +477,7 @@ struct ContentView: View {
 			}
 		}
 		.onChange(of: font.wrappedValue) { SharedSettings.postChange() }
-		NumberSlider(title: "\(title) text size", value: scale, range: 0.5...1.5, step: 0.05, defaultValue: 1,
+		NumberSlider(title: "\(title) text size", value: scale, range: 0.5...1.5, step: 0.05, bumpStep: 0.01, defaultValue: 1,
 								 limits: KeyFontChoice.scaleLimits, unit: "%", display: 100,
 								 titleFont: Font(font.wrappedValue.font(ofSize: 17 * scale.wrappedValue)))
 			.onChange(of: scale.wrappedValue) { SharedSettings.postChange() }
