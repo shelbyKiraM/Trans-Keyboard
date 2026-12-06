@@ -16,6 +16,8 @@ struct NumberSlider: View {
 	@Binding var value: Double
 	let range: ClosedRange<Double>
 	let step: Double
+	/// What the reset button (after an "are you sure") puts back.
+	let defaultValue: Double
 	/// What typing may set; the slider's own range when nil.
 	var limits: ClosedRange<Double>?
 	var unit = ""
@@ -30,6 +32,7 @@ struct NumberSlider: View {
 	/// value is typed, not while dragging, so the ends hold still under the finger.
 	@State private var ends: ClosedRange<Double>?
 	@FocusState private var focused: Bool
+	@State private var confirmingReset = false
 
 	var body: some View {
 		VStack(alignment: .leading) {
@@ -47,9 +50,25 @@ struct NumberSlider: View {
 				Stepper(title, onIncrement: { bump(step) }, onDecrement: { bump(-step) })
 					.labelsHidden()
 			}
-			Slider(value: $value, in: ends ?? range, step: step) { editing in
-				if !editing { onCommit() }
+			HStack {
+				Slider(value: $value, in: ends ?? range, step: step) { editing in
+					if !editing { onCommit() }
+				}
+				Button {
+					confirmingReset = true
+				} label: {
+					Image(systemName: "arrow.counterclockwise")
+				}
+				.buttonStyle(.borderless)
+				.disabled(value == defaultValue)
+				.accessibilityLabel("Reset \(title)")
 			}
+		}
+		.alert("Reset \(title)?", isPresented: $confirmingReset) {
+			Button("Reset", role: .destructive) { set(defaultValue) }
+			Button("Cancel", role: .cancel) {}
+		} message: {
+			Text("Back to \(format(defaultValue))\(unit.isEmpty ? "" : " " + unit).")
 		}
 		.onAppear {
 			text = formatted
@@ -67,8 +86,10 @@ struct NumberSlider: View {
 		}
 	}
 
-	private var formatted: String {
-		(value * display).formatted(.number.precision(.fractionLength(0...fractionDigits)).grouping(.never))
+	private var formatted: String { format(value) }
+
+	private func format(_ number: Double) -> String {
+		(number * display).formatted(.number.precision(.fractionLength(0...fractionDigits)).grouping(.never))
 	}
 
 	/// Puts the typed value in, kept to the range; anything unreadable puts the old one back.
@@ -90,7 +111,11 @@ struct NumberSlider: View {
 		let limits = limits ?? range
 		// Rounded to the step, so a typed 273 bumps to 275, not 278.
 		let stepped = ((value + by) / step).rounded() * step
-		value = min(max(stepped, limits.lowerBound), limits.upperBound)
+		set(min(max(stepped, limits.lowerBound), limits.upperBound))
+	}
+
+	private func set(_ newValue: Double) {
+		value = newValue
 		text = formatted
 		stretchEnds()
 		onCommit()

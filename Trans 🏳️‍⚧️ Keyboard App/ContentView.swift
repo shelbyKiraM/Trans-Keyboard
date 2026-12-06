@@ -389,7 +389,7 @@ struct ContentView: View {
 					}
 				}
 				VStack(alignment: .leading) {
-					NumberSlider(title: "Key size", value: keySize, range: 0.9...1.1, step: 0.02, limits: KeyboardTheme.keySizeLimits,
+					NumberSlider(title: "Key size", value: keySize, range: 0.9...1.1, step: 0.02, defaultValue: 1, limits: KeyboardTheme.keySizeLimits,
 											 unit: "%", display: 100)
 					Text("Splits the keyboard's height between keys and suggestion bar: bigger keys make the bar slimmer.")
 						.font(.footnote).foregroundStyle(.secondary)
@@ -397,7 +397,7 @@ struct ContentView: View {
 				VStack(alignment: .leading) {
 					NumberSlider(title: "Keyboard height (portrait)", value: Self.double($portraitHeight),
 											 range: Double(SharedSettings.portraitHeightRange.lowerBound)...Double(SharedSettings.portraitHeightRange.upperBound),
-											 step: 1, limits: Double(SharedSettings.portraitHeightLimits.lowerBound)...Double(SharedSettings.portraitHeightLimits.upperBound),
+											 step: 1, defaultValue: 271, limits: Double(SharedSettings.portraitHeightLimits.lowerBound)...Double(SharedSettings.portraitHeightLimits.upperBound),
 											 unit: "pt", onCommit: SharedSettings.postChange)
 					Text("Keys and suggestion bar together; 271 is the stock keyboard's. Taller makes both bigger, and Key size above shares it out between them.")
 						.font(.footnote).foregroundStyle(.secondary)
@@ -414,7 +414,7 @@ struct ContentView: View {
 						.font(.footnote).foregroundStyle(.secondary)
 				}
 				VStack(alignment: .leading) {
-					NumberSlider(title: "Alt menu delay", value: Self.double($altMenuDelay), range: 0...1000, step: 50,
+					NumberSlider(title: "Alt menu delay", value: Self.double($altMenuDelay), range: 0...1000, step: 50, defaultValue: 350,
 											 limits: Double(SharedSettings.altMenuDelayLimits.lowerBound)...Double(SharedSettings.altMenuDelayLimits.upperBound),
 											 unit: "ms", onCommit: SharedSettings.postChange)
 					Text("How long to hold a key, or rest on one while sliding from 123, before its alt menu opens.")
@@ -423,7 +423,7 @@ struct ContentView: View {
 				VStack(alignment: .leading) {
 					NumberSlider(title: "Notice time", value: Self.double($noticeDuration),
 											 range: Double(SharedSettings.noticeDurationRange.lowerBound)...Double(SharedSettings.noticeDurationRange.upperBound),
-											 step: 250, limits: Double(SharedSettings.noticeDurationLimits.lowerBound)...Double(SharedSettings.noticeDurationLimits.upperBound),
+											 step: 250, defaultValue: 1500, limits: Double(SharedSettings.noticeDurationLimits.lowerBound)...Double(SharedSettings.noticeDurationLimits.upperBound),
 											 unit: "ms", onCommit: SharedSettings.postChange)
 					Text("How long notices (\"Writer\", \"Nothing to undo\", an emoji's name) stay at the keyboard's top.")
 						.font(.footnote).foregroundStyle(.secondary)
@@ -477,7 +477,7 @@ struct ContentView: View {
 			}
 		}
 		.onChange(of: font.wrappedValue) { SharedSettings.postChange() }
-		NumberSlider(title: "\(title) text size", value: scale, range: 0.5...1.5, step: 0.05,
+		NumberSlider(title: "\(title) text size", value: scale, range: 0.5...1.5, step: 0.05, defaultValue: 1,
 								 limits: KeyFontChoice.scaleLimits, unit: "%", display: 100,
 								 titleFont: Font(font.wrappedValue.font(ofSize: 17 * scale.wrappedValue)))
 			.onChange(of: scale.wrappedValue) { SharedSettings.postChange() }
@@ -677,7 +677,7 @@ struct ContentView: View {
 				if theme.toolBorder != nil { borderWidthRow("Tool border width", \.toolBorderWidth) }
 			}
 			VStack(alignment: .leading) {
-				NumberSlider(title: "Glide trail width", value: trailWidth, range: 2...20, step: 1, limits: 0...100, unit: "pt")
+				NumberSlider(title: "Glide trail width", value: trailWidth, range: 2...20, step: 1, defaultValue: KeyboardTheme.defaultTrailWidth, limits: 0...100, unit: "pt")
 				Capsule()
 					.fill(theme.trail.map(Color.init(rgba:)) ?? trailFallback)
 					.frame(width: 160, height: trailWidth.wrappedValue)
@@ -764,7 +764,7 @@ struct ContentView: View {
 	private func borderWidthRow(_ title: String, _ keyPath: WritableKeyPath<KeyboardTheme, Double?>) -> some View {
 		let width = Binding(get: { theme[keyPath: keyPath] ?? KeyboardTheme.defaultBorderWidth },
 												set: { theme[keyPath: keyPath] = $0 })
-		return NumberSlider(title: title, value: width, range: 0.5...4, step: 0.5, limits: 0...30, unit: "pt", fractionDigits: 1)
+		return NumberSlider(title: title, value: width, range: 0.5...4, step: 0.5, defaultValue: KeyboardTheme.defaultBorderWidth, limits: 0...30, unit: "pt", fractionDigits: 1)
 	}
 	
 	private var trailWidth: Binding<Double> {
