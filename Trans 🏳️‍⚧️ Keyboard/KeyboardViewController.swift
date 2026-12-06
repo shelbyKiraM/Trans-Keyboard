@@ -3019,9 +3019,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			button.titleLabel?.minimumScaleFactor = 0.6
 			button.addAction(UIAction { [weak self] action in
 				self?.pulse(action.sender as? UIView)
-				self?.history.begin(.other)
-				self?.history.insert(text)
-				self?.history.endGroup()
+				self?.typeColorFormat(text)
 			}, for: .touchUpInside)
 			let slot = UIView()
 			button.translatesAutoresizingMaskIntoConstraints = false
@@ -3035,6 +3033,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			suggestionBar.addArrangedSubview(slot)
 		}
 		addDividers(to: suggestionBar, color: color)
+	}
+	
+	/// Types a color format and copies it. Into a field holding only hex digits (Apple's color picker's
+	/// "sRGB Hex Color #" field, which refuses "#"), hex goes in bare and in the field's case.
+	private func typeColorFormat(_ format: String) {
+		var text = format
+		let field = (textDocumentProxy.documentContextBeforeInput ?? "") + (textDocumentProxy.selectedText ?? "")
+			+ (textDocumentProxy.documentContextAfterInput ?? "")
+		if text.hasPrefix("#"), !field.isEmpty, field.allSatisfy(\.isHexDigit) {
+			text.removeFirst()
+			if field.contains(where: \.isUppercase), !field.contains(where: \.isLowercase) { text = text.uppercased() }
+		}
+		debugLog("color type \(text) field=\(field.prefix(12))")
+		history.begin(.other)
+		history.insert(text)
+		history.endGroup()
+		// Copied too, with its "#", for a field that refuses typed text: its own Paste still works.
+		if hasFullAccess { UIPasteboard.general.string = format }
 	}
 	
 	// MARK: Emoji search
