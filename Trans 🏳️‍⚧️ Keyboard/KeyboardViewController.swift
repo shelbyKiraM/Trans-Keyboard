@@ -756,6 +756,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// light/dark from `traitCollection`, so once a dark field had set it, going light never
 		// reached the trait-change handler and the light theme never came back.
 		view.overrideUserInterfaceStyle = dark ? .dark : .unspecified
+		debugLog("appearance dark=\(appearsDark) field=\(dark ? "dark" : "default") system=\(traitCollection.userInterfaceStyle == .dark ? "dark" : "light") theme=\(theme.name ?? "-")")
 		// Switching themes by appearance: a light/dark change brings the other theme.
 		if SharedSettings.autoTheme, !switchingTheme, KeyboardTheme.current(dark: appearsDark) != theme {
 			switchingTheme = true
@@ -774,10 +775,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			setContent(of: keyViews[index], for: key.action)
 			keyViews[index].setHint(layer == .letters ? key.hint : nil)
 		}
-		for slot in suggestionBar.arrangedSubviews {
-			for case let button as UIButton in slot.subviews {
-				button.configuration?.baseForegroundColor = barTextColor
-			}
+		// Light ↔ dark: redraw the bar, so its words, dividers and chevrons all take the new color.
+		if barTextColor != barColorShown {
+			barColorShown = barTextColor
+			redrawBar?()
 		}
 		// The theme's popup color makes both popups solid; without one they keep their own looks.
 		let popup = theme.popup.map(UIColor.init(rgba:))
@@ -911,7 +912,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Text drawn on the keyboard's backdrop rather than on keys (suggestions, emoji page bar):
 	/// the system label color, so it stays readable in light mode whatever the key label color.
-	private var barTextColor: UIColor { .label }
+	/// The system's label color for the light or dark the theme follows (`appearsDark`). Resolved
+	/// here, not left dynamic: after a dark → light switch the bar's buttons kept dynamic `.label`
+	/// white while the theme went light (seen 2026-12-06).
+	private var barTextColor: UIColor { UIColor.label.resolvedColor(with: appearanceTraits) }
+	private var barColorShown: UIColor?
+	private var appearanceTraits: UITraitCollection { UITraitCollection(userInterfaceStyle: appearsDark ? .dark : .light) }
 	
 	/// A toggle key's icon: full label color when on, faded when off. (Not the glide color:
 	/// keys can be that color too, which hid the icon.)
