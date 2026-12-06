@@ -397,7 +397,7 @@ struct ContentView: View {
 				VStack(alignment: .leading) {
 					NumberSlider(title: "Keyboard height (portrait)", value: Self.double($portraitHeight),
 											 range: Double(SharedSettings.portraitHeightRange.lowerBound)...Double(SharedSettings.portraitHeightRange.upperBound),
-											 step: 5, limits: Double(SharedSettings.portraitHeightLimits.lowerBound)...Double(SharedSettings.portraitHeightLimits.upperBound),
+											 step: 1, limits: Double(SharedSettings.portraitHeightLimits.lowerBound)...Double(SharedSettings.portraitHeightLimits.upperBound),
 											 unit: "pt", onCommit: SharedSettings.postChange)
 					Text("Keys and suggestion bar together; 271 is the stock keyboard's. Taller makes both bigger, and Key size above shares it out between them.")
 						.font(.footnote).foregroundStyle(.secondary)
