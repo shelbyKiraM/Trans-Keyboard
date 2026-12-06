@@ -66,3 +66,13 @@ Some features need Full Access, such as saving the words the keyboard learns.
 ## Notes
 
 `NOTES.md` tells how the keyboard works and why. Read its Contents table first.
+
+## License
+
+The code is under the Mozilla Public License 2.0. Read `LICENSE`.
+
+These parts are not under the MPL. They keep their own licenses:
+
+- The Source Code Pro fonts (`SourceCodePro*.ttf`) use the SIL Open Font License 1.1.
+- `emoji.txt` comes from Unicode's `emoji-test.txt`. It uses the Unicode License.
+- The sticker art in `Flux Sprocket Stickers/` is not licensed for reuse.
