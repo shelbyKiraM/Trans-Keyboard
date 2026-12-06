@@ -38,7 +38,7 @@ The project uses the bundle ID `com.testproject.UnwatchedUITests` and the App Gr
 
 1. In Xcode, select each target. Open Signing & Capabilities.
 2. Set Team to your team.
-3. Change the bundle ID prefix `com.testproject.UnwatchedUITests` to your own prefix. Keep the end of each ID:
+3. In the Bundle Identifier field, change the prefix `com.testproject.UnwatchedUITests` to your own prefix. Keep the end of each ID:
 
 	| Target | Bundle ID |
 	|---|---|
