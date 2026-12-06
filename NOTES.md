@@ -22,7 +22,7 @@ What keyboard does, how built, why things are as they are. Read table of content
 ## 1. Overview
 
 - Custom iOS keyboard extension "Trans 🏳️‍⚧️" + container app ("Trans 🏳️‍⚧️ Keyboard") for setup/settings.
-- Personal project: only for Shelby's phones: main iPhone 16 Pro Max (iOS 27.2, `00008140-000A501C3A38801C`) and "Kira", an iPhone 14 Pro Max used less (`00008120-000A386636A0C01E`). Same hands on both. Not for release, so debug code stays (gated by app's Debug logging switch).
+- Personal project: only for Shelby's phones: main iPhone 16 Pro Max (iOS 27.2, `<main iPhone ID>`) and "Kira", an iPhone 14 Pro Max used less (`<Kira ID>`). Same hands on both. Not for release, so debug code stays (gated by app's Debug logging switch).
 - Liquid Glass keys (or Flat style), glide typing, Gboard-style suggestions, developer mode for code, tools page, landscape side panels.
 
 ## 2. Files
@@ -70,18 +70,18 @@ Root: `CLAUDE.md` (hard tabs), `MyApp-Info.plist`, `MyApp.entitlements`, Xcode p
 
 ```
 xcodebuild -project "Trans 🏳️‍⚧️ Keyboard.xcodeproj" -scheme "Trans 🏳️‍⚧️ Keyboard App" -configuration Release -destination 'generic/platform=iOS' -derivedDataPath <dd> -allowProvisioningUpdates build
-xcrun devicectl device install app --device 00008140-000A501C3A38801C "<dd>/Build/Products/Release-iphoneos/Trans 🏳️‍⚧️ Keyboard App.app"
-xcrun devicectl device install app --device 00008120-000A386636A0C01E "<dd>/Build/Products/Release-iphoneos/Trans 🏳️‍⚧️ Keyboard App.app"
+xcrun devicectl device install app --device <main iPhone ID> "<dd>/Build/Products/Release-iphoneos/Trans 🏳️‍⚧️ Keyboard App.app"
+xcrun devicectl device install app --device <Kira ID> "<dd>/Build/Products/Release-iphoneos/Trans 🏳️‍⚧️ Keyboard App.app"
 ```
 
-- Install on both phones (same build installs on both). A "connection could not be established" error on install is usually transient: run it again.
+- Install on both phones (same build installs on both). `xcrun devicectl list devices` shows each phone's ID. A "connection could not be established" error on install is usually transient: run it again.
 - Shared settings (incl. key aim) can be read off a phone: copy `Library/Preferences/group.com.testproject.UnwatchedUITests.plist` from the appGroupDataContainer the same way as the debug log below; JSON values (keyAim, themes) are data blobs in it.
 
 - Install relaunches app; Shelby tests in Try it field.
 - Debug log: written only while app's Debug logging switch on (off by default; turning off deletes log, keeps last 2 minutes). File: App Group `Library/debug.log`. With logging on, the app's Advanced tab has "Keyboard tap dots" (`SharedSettings.debugTapDots`, on by default; hides the keyboard's green touch dots, the tap counter still counts) and "Save last 2 minutes" (`DebugLogFile.save`: copies the log's last 120 s to the app's Documents/Debug logs/debug <date time>.log, in Files; turning logging off doesn't delete these). Fetch:
 
 ```
-xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-type appGroupDataContainer --domain-identifier group.com.testproject.UnwatchedUITests --source Library/debug.log --destination <file>
+xcrun devicectl device copy from --device <main iPhone ID> --domain-type appGroupDataContainer --domain-identifier group.com.testproject.UnwatchedUITests --source Library/debug.log --destination <file>
 ```
 
 - Live syslog via pymobiledevice3 broken on iOS 27.2.
