@@ -75,7 +75,7 @@ nonisolated enum KeyFont: String, CaseIterable {
 /// A font choice for one part of the keyboard: family and size scale.
 nonisolated struct KeyFontChoice: Equatable {
 	var font: KeyFont
-	/// 0.7 to 1.5 times the built-in sizes.
+	/// 0.5 to 1.5 times the built-in sizes.
 	var scale: Double
 
 	static let `default` = KeyFontChoice(font: .americanTypewriter, scale: 1)
@@ -89,7 +89,7 @@ nonisolated struct KeyFontChoice: Equatable {
 		let defaults = SharedSettings.defaults
 		let font = (defaults?.string(forKey: part.rawValue + "Font")).flatMap(KeyFont.init(rawValue:)) ?? Self.default.font
 		let scale = defaults?.object(forKey: part.rawValue + "FontScale") as? Double ?? 1
-		return KeyFontChoice(font: font, scale: min(max(scale, 0.7), 1.5))
+		return KeyFontChoice(font: font, scale: min(max(scale, 0.5), 1.5))
 	}
 
 	enum Part: String { case keys, bar }

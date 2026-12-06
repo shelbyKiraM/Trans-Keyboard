@@ -446,7 +446,7 @@ struct ContentView: View {
 		VStack(alignment: .leading) {
 			Text("\(title) text size: \(Int((scale.wrappedValue * 100).rounded()))%")
 				.font(Font(font.wrappedValue.font(ofSize: 17 * scale.wrappedValue)))
-			Slider(value: scale, in: 0.7...1.5, step: 0.05)
+			Slider(value: scale, in: 0.5...1.5, step: 0.05)
 				.onChange(of: scale.wrappedValue) { SharedSettings.postChange() }
 		}
 	}
