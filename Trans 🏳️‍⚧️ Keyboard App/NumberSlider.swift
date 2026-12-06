@@ -16,6 +16,8 @@ struct NumberSlider: View {
 	@Binding var value: Double
 	let range: ClosedRange<Double>
 	let step: Double
+	/// What − and + move by; the slider's step when nil.
+	var bumpStep: Double?
 	/// What the reset button (after an "are you sure") puts back.
 	let defaultValue: Double
 	/// What typing may set; the slider's own range when nil.
@@ -46,8 +48,8 @@ struct NumberSlider: View {
 					.frame(width: 72)
 					.focused($focused)
 				if !unit.isEmpty { Text(unit).foregroundStyle(.secondary) }
-				// Bumps by one slider step, also past the slider's ends (within `limits`).
-				Stepper(title, onIncrement: { bump(step) }, onDecrement: { bump(-step) })
+				// Bumps by `bumpStep`, also past the slider's ends (within `limits`).
+				Stepper(title, onIncrement: { bump(1) }, onDecrement: { bump(-1) })
 					.labelsHidden()
 			}
 			HStack {
@@ -107,10 +109,11 @@ struct NumberSlider: View {
 		stretchEnds()
 	}
 
-	private func bump(_ by: Double) {
+	private func bump(_ direction: Double) {
 		let limits = limits ?? range
+		let step = bumpStep ?? step
 		// Rounded to the step, so a typed 273 bumps to 275, not 278.
-		let stepped = ((value + by) / step).rounded() * step
+		let stepped = ((value + direction * step) / step).rounded() * step
 		set(min(max(stepped, limits.lowerBound), limits.upperBound))
 	}
 

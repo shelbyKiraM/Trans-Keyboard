@@ -389,7 +389,7 @@ struct ContentView: View {
 					}
 				}
 				VStack(alignment: .leading) {
-					NumberSlider(title: "Key size", value: keySize, range: 0.9...1.1, step: 0.02, defaultValue: 1, limits: KeyboardTheme.keySizeLimits,
+					NumberSlider(title: "Key size", value: keySize, range: 0.9...1.1, step: 0.02, bumpStep: 0.01, defaultValue: 1, limits: KeyboardTheme.keySizeLimits,
 											 unit: "%", display: 100)
 					Text("Splits the keyboard's height between keys and suggestion bar: bigger keys make the bar slimmer.")
 						.font(.footnote).foregroundStyle(.secondary)
@@ -397,7 +397,7 @@ struct ContentView: View {
 				VStack(alignment: .leading) {
 					NumberSlider(title: "Keyboard height (portrait)", value: Self.double($portraitHeight),
 											 range: Double(SharedSettings.portraitHeightRange.lowerBound)...Double(SharedSettings.portraitHeightRange.upperBound),
-											 step: 1, defaultValue: 271, limits: Double(SharedSettings.portraitHeightLimits.lowerBound)...Double(SharedSettings.portraitHeightLimits.upperBound),
+											 step: 5, bumpStep: 1, defaultValue: 271, limits: Double(SharedSettings.portraitHeightLimits.lowerBound)...Double(SharedSettings.portraitHeightLimits.upperBound),
 											 unit: "pt", onCommit: SharedSettings.postChange)
 					Text("Keys and suggestion bar together; 271 is the stock keyboard's. Taller makes both bigger, and Key size above shares it out between them.")
 						.font(.footnote).foregroundStyle(.secondary)
