@@ -423,7 +423,7 @@ struct ContentView: View {
 				VStack(alignment: .leading) {
 					NumberSlider(title: "Notice time", value: Self.double($noticeDuration),
 											 range: Double(SharedSettings.noticeDurationRange.lowerBound)...Double(SharedSettings.noticeDurationRange.upperBound),
-											 step: 250, defaultValue: 1500, limits: Double(SharedSettings.noticeDurationLimits.lowerBound)...Double(SharedSettings.noticeDurationLimits.upperBound),
+											 step: 250, bumpStep: 50, defaultValue: 1500, limits: Double(SharedSettings.noticeDurationLimits.lowerBound)...Double(SharedSettings.noticeDurationLimits.upperBound),
 											 unit: "ms", onCommit: SharedSettings.postChange)
 					Text("How long notices (\"Writer\", \"Nothing to undo\", an emoji's name) stay at the keyboard's top.")
 						.font(.footnote).foregroundStyle(.secondary)
