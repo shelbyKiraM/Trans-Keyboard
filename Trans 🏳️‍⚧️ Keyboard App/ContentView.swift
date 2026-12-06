@@ -414,7 +414,7 @@ struct ContentView: View {
 						.font(.footnote).foregroundStyle(.secondary)
 				}
 				VStack(alignment: .leading) {
-					NumberSlider(title: "Alt menu delay", value: Self.double($altMenuDelay), range: 0...1000, step: 50, defaultValue: 350,
+					NumberSlider(title: "Alt menu delay", value: Self.double($altMenuDelay), range: 0...1000, step: 50, bumpStep: 5, defaultValue: 350,
 											 limits: Double(SharedSettings.altMenuDelayLimits.lowerBound)...Double(SharedSettings.altMenuDelayLimits.upperBound),
 											 unit: "ms", onCommit: SharedSettings.postChange)
 					Text("How long to hold a key, or rest on one while sliding from 123, before its alt menu opens.")
