@@ -109,7 +109,7 @@ xcrun devicectl device copy from --device 00008140-000A501C3A38801C --domain-typ
 - Side panels (`leftPanelWidth`, `rightPanelWidth`, 250 by default, set by sliders under each panel in Tools layout: `SharedSettings.sidePanelWidth(right:)`, read in `reloadSettings`) at x < 0 and x > 1320 in design space, laid out from `ToolLayout`. They reach into the letter area's 19 px side margin (6 px gap to the outer letters, 12 px between panel keys). Default left: gear, dev, (); text style 𝙰𝓑𝑪, cut, copy; side panels, dismiss, tab; paste, format. Default right: undo, redo; line start, line end; ↑, ↓; ←, →. The tools key reads ABC while the tools page shows. Shown when view wider than 600 pt (landscape) or "side panels in portrait" setting on.
   - Left, 2 columns: undo/redo, cut/copy, paste/format, tab (special color)/side-panels toggle.
   - Right, 3 columns: dev keys, auto-pair, open app / line start, up, line end / left, down, right; dismiss across row 3.
-- Numpad layer: Apple-style digits. Left column (x 20 w 190): + - , ABC. Digits 3 columns (x 228, pitch 294, w 276). Bottom: `.` 0 ⌫. Right column (x 1110): tools, space, tall return. Opens automatically for number fields we receive, not from 123 key (Shelby's choice).
+- Numpad layer: Apple-style digits. Left column (x 20 w 190): + - , ABC. Digits 3 columns (x 228, pitch 294, w 276). Bottom: `.` 0 ⌫. Right column (x 1110): tools, space, tall return. Opens automatically for number fields we receive, not from 123 key (Shelby's choice). Its space key (right of 6) shows the SF Symbol `space` (␣); space is blank on other pages (2026-12-06).
 
 ## 5. Field types
 

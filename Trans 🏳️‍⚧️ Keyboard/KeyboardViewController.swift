@@ -920,6 +920,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			keyView.show(symbol: ["shift", "shift.fill", "capslock.fill"][shift == .off ? 0 : shift == .on ? 1 : 2])
 		case .backspace:
 			keyView.show(symbol: "delete.left")
+		case .space where layer == .numpad:
+			// Small and among digits there, so it says what it is: ␣.
+			keyView.show(symbol: "space")
 		case .space:
 			keyView.show(text: "", size: 16)
 		case .globe:
