@@ -382,7 +382,8 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 		let width = switch kind {
 		case .letter: borderWidth
 		case .special: specialBorderWidth
-		case .tool: toolBorderWidth ?? specialBorderWidth
+		// With its own border color off, a tool key's border is the special keys' in color and width.
+		case .tool: toolBorder == nil ? specialBorderWidth : toolBorderWidth ?? specialBorderWidth
 		}
 		return width ?? Self.defaultBorderWidth
 	}
