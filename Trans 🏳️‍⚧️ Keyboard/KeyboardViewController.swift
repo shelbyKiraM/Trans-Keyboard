@@ -2408,7 +2408,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if unique.isEmpty && emoji.isEmpty && word.isEmpty { return showSuggestions([]) }
 		// A typed symbol shortcut has no "typed" slot: there is no word to keep.
 		let typed = word.isEmpty ? [] : ["\"\(word)\""]
-		showSuggestions(typed + unique.prefix((emoji.isEmpty ? slots : slots - 1) - typed.count), selected: picked, emoji: emoji)
+		// Nothing picked: space keeps the word as typed, so its quoted slot is the bold one.
+		showSuggestions(typed + unique.prefix((emoji.isEmpty ? slots : slots - 1) - typed.count),
+										selected: picked ?? typed.first, emoji: emoji)
 	}
 	
 	/// Domain endings offered while an address's domain is typed ("a@g." or "a@g.co").
@@ -2577,14 +2579,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			return
 		}
 		var ordered = all ? words : Array(words.prefix(emoji.isEmpty ? slots : slots - 1))
+		// The typed word in quotes keeps the case it was typed in ("SigMAH" stays so under caps lock).
+		func typed(_ word: String) -> Bool { word.count > 2 && word.hasPrefix("\"") && word.hasSuffix("\"") }
 		if shift == .locked {
 			// Caps lock: every suggestion in capitals, as it would be typed.
-			ordered = ordered.map { $0.isWebAddress ? $0 : $0.uppercased() }
+			ordered = ordered.map { $0.isWebAddress || typed($0) ? $0 : $0.uppercased() }
 		} else if !devRow && atSentenceStart
 								&& (shift != .off || currentWord.first?.isUppercase == true || lastPick?.word.first?.isUppercase == true) {
 			// The first word of a sentence or paragraph is offered capitalized, unless shift was
 			// turned off there (then the words stay lowercase).
-			ordered = ordered.map { $0.capitalizedFirst }
+			ordered = ordered.map { typed($0) ? $0 : $0.capitalizedFirst }
 		}
 		// Casing can make two options the same ("may", "May" at a sentence start).
 		ordered = ordered.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
@@ -2595,11 +2599,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let selectedIndex = selected.flatMap { selected in
 			ordered.firstIndex(of: selected) ?? ordered.firstIndex { $0.caseInsensitiveCompare(selected) == .orderedSame }
 		}
-		if let selectedIndex {
+		// The typed word in quotes, bold when space keeps it, stays first like always.
+		let keepsPlace = selectedIndex.map { typed(ordered[$0]) } ?? false
+		if let selectedIndex, !keepsPlace {
 			let pick = ordered.remove(at: selectedIndex)
 			ordered.insert(pick, at: min(middle, ordered.count))
 		}
-		let selectedWord = selectedIndex.map { _ in ordered[min(middle, ordered.count - 1)] }
+		let selectedWord = selectedIndex.map { keepsPlace ? ordered[$0] : ordered[min(middle, ordered.count - 1)] }
 		shownSuggestions = ordered + emoji
 		shownWords = ordered
 		let color = barTextColor
