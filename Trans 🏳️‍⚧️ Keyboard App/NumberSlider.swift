@@ -43,6 +43,9 @@ struct NumberSlider: View {
 					.frame(width: 72)
 					.focused($focused)
 				if !unit.isEmpty { Text(unit).foregroundStyle(.secondary) }
+				// Bumps by one slider step, also past the slider's ends (within `limits`).
+				Stepper(title, onIncrement: { bump(step) }, onDecrement: { bump(-step) })
+					.labelsHidden()
 			}
 			Slider(value: $value, in: ends ?? range, step: step) { editing in
 				if !editing { onCommit() }
@@ -81,6 +84,16 @@ struct NumberSlider: View {
 		}
 		text = formatted
 		stretchEnds()
+	}
+
+	private func bump(_ by: Double) {
+		let limits = limits ?? range
+		// Rounded to the step, so a typed 273 bumps to 275, not 278.
+		let stepped = ((value + by) / step).rounded() * step
+		value = min(max(stepped, limits.lowerBound), limits.upperBound)
+		text = formatted
+		stretchEnds()
+		onCommit()
 	}
 
 	private func stretchEnds() {
