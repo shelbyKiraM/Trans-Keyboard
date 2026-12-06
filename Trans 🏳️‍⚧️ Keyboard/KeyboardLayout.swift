@@ -103,6 +103,8 @@ enum KeyboardLayout {
 	
 	/// Four rows filling the key area down to its bottom edge, 18 px apart like the columns.
 	private static let rowTops: [CGFloat] = [153, 322.5, 492, 661.5]
+	/// Height a row takes with its gap: the top tool row (`topRow`) adds this above the rows.
+	static let rowPitch: CGFloat = 169.5
 	private static let keyHeight: CGFloat = 151.5
 	
 	/// The emoji page's grid (and the color picker) over the top three rows, and its category buttons between ABC
@@ -115,15 +117,24 @@ enum KeyboardLayout {
 	
 	/// `top` moves every key row so the first starts there (the key-size setting).
 	/// `sidePanels` adds the landscape tool columns left and right of the keys.
+	/// `topRow` puts the top tool row at `top` and the other rows one `rowPitch` lower.
 	static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
 									 sidePanels: Bool = false, toolsKeySide: ToolsKeySide = .off,
-									 terminalMode: Bool = false, top: CGFloat = keysTop) -> [KeySpec] {
+									 terminalMode: Bool = false, top: CGFloat = keysTop, topRow: Bool = false) -> [KeySpec] {
 		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: toolsKeySide, terminal: terminalMode)
 		if sidePanels { keys += sidePanelKeys(terminal: terminalMode) }
+		let rowsTop = top + (topRow ? rowPitch : 0)
 		keys = keys.map {
 			var spec = $0
-			spec.frame = spec.frame.offsetBy(dx: 0, dy: top - keysTop)
+			spec.frame = spec.frame.offsetBy(dx: 0, dy: rowsTop - keysTop)
 			return spec
+		}
+		if topRow {
+			// One line, across the letters (and the side panels when they show).
+			let row = Array(ToolLayout.rows(.topRow, terminal: terminalMode).prefix(1))
+			keys += toolKeys(row, from: sidePanels ? -leftPanelWidth + 10 : 19,
+											 to: designSize.width + (sidePanels ? rightPanelWidth - 10 : -19), gap: 18, showsGlobe: false)
+				.map { var spec = $0; spec.frame = spec.frame.offsetBy(dx: 0, dy: top - keysTop); return spec }
 		}
 		if layer != .numpad && layer != .emoji {
 			let tools = toolsButtonFrame(top: top, sidePanels: sidePanels)

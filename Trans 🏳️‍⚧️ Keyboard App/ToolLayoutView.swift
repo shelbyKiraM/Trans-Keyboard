@@ -38,7 +38,11 @@ struct ToolLayoutView: View {
 						Text("Skipped: " + problems.joined(separator: ", "))
 							.font(.footnote).foregroundStyle(.red)
 					}
-					if area != .toolsPage {
+					if area == .topRow {
+						Text("Only the first line is used. Shown above the top letter row on every page while Typing › Top tool row is on.")
+							.font(.footnote).foregroundStyle(.secondary)
+					}
+					if area == .leftPanel || area == .rightPanel {
 						let right = area == .rightPanel
 						let width = right ? $rightWidth : $leftWidth
 						VStack(alignment: .leading) {

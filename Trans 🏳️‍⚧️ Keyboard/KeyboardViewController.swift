@@ -108,6 +108,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	/// The side panels in portrait too (the tools page's panel key, or the app's switch).
 	private var sidePanelsInPortrait = false
+	/// The top tool row above the letters (`SharedSettings.topToolRow`; hold the side panels key).
+	private var topToolRow = false
 	private var skinTone = 0
 	/// The keyboard's own edits, for the undo and redo keys.
 	private lazy var history = EditHistory { [unowned self] in textDocumentProxy }
@@ -439,6 +441,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		altMenuDelay = SharedSettings.altMenuDelay
 		portraitHeight = CGFloat(SharedSettings.portraitHeight)
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
+		topToolRow = SharedSettings.topToolRow
 		sidePanels = wantsSidePanels
 		skinTone = SharedSettings.skinTone
 		dictionaryLanguage = SharedSettings.dictionaryLanguage
@@ -544,7 +547,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func updateHeight() {
 		let compact = view.window?.windowScene?.traitCollection.verticalSizeClass == .compact
 		|| traitCollection.verticalSizeClass == .compact
-		let height = compact ? Self.landscapeHeight : portraitHeight
+		// The top tool row adds a row's height, so the other keys keep their size.
+		let height = (compact ? Self.landscapeHeight : portraitHeight)
+			* (rowsTop + KeyboardLayout.keysAreaHeight) / (keysTop + KeyboardLayout.keysAreaHeight)
 		if heightConstraint?.constant != height { heightConstraint?.constant = height }
 		sizingView.preferredHeight = height
 		// The host sizes the keyboard from this, not from our constraints, on current iOS.
@@ -601,7 +606,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// (see handleBarTouch), not by the buttons themselves.
 		touchSurface.frame = view.bounds
 		emojiPage.frame = view.bounds
-		let emojiOffset = keysTop - KeyboardLayout.keysTop
+		let emojiOffset = rowsTop - KeyboardLayout.keysTop
 		emojiPage.gridFrame = viewRect(KeyboardLayout.emojiGridFrame.offsetBy(dx: 0, dy: emojiOffset))
 		emojiPage.categoryFrame = viewRect(KeyboardLayout.emojiCategoryFrame.offsetBy(dx: 0, dy: emojiOffset))
 		colorPage.frame = view.bounds
@@ -708,7 +713,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Points per design px.
 	private var designScale: CGPoint {
 		CGPoint(x: view.bounds.width / (designMaxX - designMinX),
-						y: view.bounds.height / (keysTop + KeyboardLayout.keysAreaHeight))
+						y: view.bounds.height / (rowsTop + KeyboardLayout.keysAreaHeight))
 	}
 	
 	/// Landscape always has them (portrait phones are at most 440 pt wide); portrait if turned on.
@@ -763,11 +768,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		return max(75, KeyboardLayout.designSize.height / size - KeyboardLayout.keysAreaHeight)
 	}
 	
+	/// Top of the four main key rows: below the top tool row when it shows.
+	private var rowsTop: CGFloat { keysTop + (topToolRow ? KeyboardLayout.rowPitch : 0) }
+	
 	private func rebuildKeys() {
 		switchAimLayoutIfNeeded()
 		keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, field: fieldKind,
 															 sidePanels: sidePanels, toolsKeySide: toolsKeySide, terminalMode: terminalMode,
-															 top: keysTop)
+															 top: keysTop, topRow: topToolRow)
 		while keyViews.count < keys.count {
 			let keyView = KeyView()
 			glassContainer.contentView.insertSubview(keyView, belowSubview: touchSurface)
@@ -1220,6 +1228,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					UIImpactFeedbackGenerator(style: .light).impactOccurred()
 				}
 			}
+		case .tool(.sidePanels):
+			// A tap toggles the side panels; holding offers Side and Top (the top tool row).
+			let delay = altMenuDelay
+			active.task = Task { [weak self] in
+				try? await Task.sleep(for: .milliseconds(delay))
+				guard !Task.isCancelled else { return }
+				self?.showPanelMenu(id)
+			}
 		case .tool(.textStyle):
 			active.task = Task { [weak self] in
 				try? await Task.sleep(for: .milliseconds(450))
@@ -1415,6 +1431,19 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					break
 				}
 			}
+		case .alternates where keys.indices.contains(active.key) && keys[active.key].action == .tool(.sidePanels):
+			// The panel menu: toggle the picked one.
+			switch alternatesView.selected.map(Self.panelMenuChoice) {
+			case "Side": perform(.tool(.sidePanels))
+			case "Top":
+				topToolRow.toggle()
+				if hasFullAccess { SharedSettings.topToolRow = topToolRow; SharedSettings.postKeyboardChange() }
+				updateHeight()
+				rebuildKeys()
+				view.setNeedsLayout()
+			default: break
+			}
+			alternatesView.isHidden = true
 		case .alternates:
 			if let character = alternatesView.selected {
 				// A held opener, picked as itself, types with auto-close flipped.
@@ -1428,8 +1457,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .glide:
 			// Match off the main thread so taps right after a glide are not held up.
 			guard let decoder else { debugLog("glide dropped: no decoder"); break }
-			// The decoder knows the letter keys without the developer row: shift the path to match.
-			let offset = keysTop - KeyboardLayout.keysTop
+			// The decoder knows the letter keys at their default height: shift the path to match
+			// (key size and the top tool row move them).
+			let offset = rowsTop - KeyboardLayout.keysTop
 			let path = active.path.map { CGPoint(x: $0.x, y: $0.y - offset) }
 			let personal = learnedWordsLowercased, missed = missedWords, limit = max(4, slots + 1)
 			rejectedGlide = nil
@@ -1464,6 +1494,33 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func viewPoint(_ point: CGPoint) -> CGPoint {
 		let scale = designScale
 		return CGPoint(x: (point.x - designMinX) * scale.x, y: point.y * scale.y)
+	}
+	
+	/// The side panels key's hold menu: Side (the side panels) and Top (the top tool row), each
+	/// with a check while on. Released on one, it toggles that one.
+	private func showPanelMenu(_ id: ObjectIdentifier) {
+		guard var active = activeTouches[id], active.mode == .tap else { return }
+		let key = keys[active.key]
+		let options = [("Side", sidePanelsInPortrait), ("Top", topToolRow)].map { $0.1 ? "\($0.0) ✓" : $0.0 }
+		let cell = CGSize(width: 220, height: 138), margin = AlternatesView.padding
+		let width = cell.width * 2
+		let origin = CGPoint(x: min(max(designMinX + margin, key.frame.midX - width / 2), designMaxX - margin - width),
+												 y: max(margin, key.frame.minY - cell.height - 12))
+		let frames = (0..<2).map { CGRect(x: origin.x + CGFloat($0) * cell.width, y: origin.y, width: cell.width, height: cell.height) }
+		keyViews[active.key].isPressed = false
+		updatePopup(for: nil)
+		active.mode = .alternates
+		activeTouches[id] = active
+		alternatesView.show(options, frames: frames, toView: viewRect,
+												accent: UIColor(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
+		alternatesOrigin = active.path.last ?? .zero
+		alternatesView.select(nearest: alternatesOrigin)
+		UIImpactFeedbackGenerator(style: .light).impactOccurred()
+	}
+	
+	/// "Side ✓" → "Side".
+	private static func panelMenuChoice(_ option: String) -> String {
+		String(option.prefix { $0 != " " })
 	}
 	
 	/// Opens the hold popup above the held key, in two rows.
@@ -3397,7 +3454,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// Holding at an edge keeps moving that way: space sits near the bottom, and lines
 		// and words can be longer than the keyboard is wide.
 		let edge: CursorEdge? =
-		point.y >= keysTop + KeyboardLayout.keysAreaHeight - Self.cursorEdgeZone ? .down
+		point.y >= rowsTop + KeyboardLayout.keysAreaHeight - Self.cursorEdgeZone ? .down
 		: point.y <= keysTop + Self.cursorEdgeZone ? .up
 		: point.x <= designMinX + 35 ? .left
 		: point.x >= designMaxX - 35 ? .right

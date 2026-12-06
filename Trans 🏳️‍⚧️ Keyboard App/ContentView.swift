@@ -47,6 +47,7 @@ struct ContentView: View {
 	@State private var devRow = SharedSettings.devRow
 	@State private var autoPair = SharedSettings.autoPair
 	@State private var sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
+	@State private var topToolRow = SharedSettings.topToolRow
 	@State private var skinTone = SharedSettings.skinTone
 	@AppStorage("emojiSearchExitsToLetters", store: SharedSettings.defaults) private var emojiSearchExitsToLetters = true
 	@AppStorage("suggestionCount", store: SharedSettings.defaults) private var suggestionCount = 3
@@ -360,9 +361,14 @@ struct ContentView: View {
 			guard sidePanelsInPortrait != SharedSettings.sidePanelsInPortrait else { return }
 			SharedSettings.sidePanelsInPortrait = sidePanelsInPortrait; SharedSettings.postChange()
 		}
+		.onChange(of: topToolRow) {
+			guard topToolRow != SharedSettings.topToolRow else { return }
+			SharedSettings.topToolRow = topToolRow; SharedSettings.postChange()
+		}
 		.onReceive(NotificationCenter.default.publisher(for: .keyboardChangedSettings)) { _ in
 			autoPair = SharedSettings.autoPair
 			sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
+			topToolRow = SharedSettings.topToolRow
 			devRow = SharedSettings.devRow
 			keyboardHasFullAccess = SharedSettings.keyboardHasFullAccess
 		}
@@ -420,6 +426,11 @@ struct ContentView: View {
 				Toggle("Developer mode (code keys and completions)", isOn: $devRow)
 				Toggle("Auto-close brackets and quotes", isOn: $autoPair)
 				Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)
+				VStack(alignment: .leading, spacing: 2) {
+					Toggle("Top tool row", isOn: $topToolRow)
+					Text("A row of tool keys above the letters, on every page; edit it in Tools layout. On the keyboard, hold the side panels key for Side and Top.")
+						.font(.footnote).foregroundStyle(.secondary)
+				}
 				Picker("Tools key beside space", selection: $toolsKeySide) {
 					Text("Left").tag(ToolsKeySide.left)
 					Text("Right").tag(ToolsKeySide.right)

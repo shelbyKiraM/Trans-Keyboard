@@ -16,13 +16,14 @@ import Foundation
 
 nonisolated enum ToolLayout {
 	enum Area: String, CaseIterable {
-		case toolsPage, leftPanel, rightPanel
+		case toolsPage, leftPanel, rightPanel, topRow
 
 		var title: String {
 			switch self {
 			case .toolsPage: "Tools page"
 			case .leftPanel: "Left side panel"
 			case .rightPanel: "Right side panel"
+			case .topRow: "Top tool row"
 			}
 		}
 
@@ -62,6 +63,8 @@ nonisolated enum ToolLayout {
 
 				dismiss
 				"""
+			case .topRow:
+				"tab undo redo cut copy paste left right"
 			}
 		}
 	}

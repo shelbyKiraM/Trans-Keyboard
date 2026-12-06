@@ -94,6 +94,12 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "backspaceSwipeDeletesForward") }
 	}
 	
+	/// A row of tool keys above the top letter row (`ToolLayout.Area.topRow`), on every page.
+	static var topToolRow: Bool {
+		get { defaults?.bool(forKey: "topToolRow") ?? false }
+		set { defaults?.set(newValue, forKey: "topToolRow") }
+	}
+	
 	/// The keyboard's height in portrait (pt), suggestion bar included. 271 matches the stock
 	/// keyboard on a 440 pt wide iPhone. Everything scales with it; Key size splits it between
 	/// keys and bar.
