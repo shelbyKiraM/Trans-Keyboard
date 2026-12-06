@@ -993,6 +993,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				barDrags[id] = (row, point.x, 0, touch.timestamp, 0)
 			}
 			debugLog("bar down \(button?.configuration?.title ?? "-")")
+			if let title = button?.configuration?.title, let name = EmojiCatalog.name(of: title) { showEmojiName(name) }
 			if let word = (button as? SuggestionButton)?.removableWord {
 				let hold = DispatchWorkItem { [weak self] in
 					guard let self, barTouches[id] != nil, (barDrags[id]?.moved ?? 0) < 10 else { return }
@@ -1018,6 +1019,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			}
 			drag.lastX = x
 			barDrags[id] = drag
+		}
+		switch phase {
+		case .ended, .cancelled:
+			hideEmojiName()
+		default:
+			break
 		}
 		switch phase {
 		case .ended:
@@ -2557,6 +2564,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// keyboard's current pick. `emoji` share the last slot, leaving two for words.
 	/// `all` shows every word instead, each in an equal share of the bar (email endings).
 	private func showSuggestions(_ words: [String], selected: String? = nil, emoji: [String] = [], all: Bool = false) {
+		let emoji = EmojiWords.genderOrdered(emoji)
 		clearBar()
 		barShowsPredictions = false
 		redrawBar = { [weak self] in self?.showSuggestions(words, selected: selected, emoji: emoji, all: all) }
@@ -3020,6 +3028,39 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Tap feedback: the tapped word grows and fades while the bar fades in its new words.
 	/// Gboard's remove-suggestion dialog: covers the keyboard in the accent color and asks
 	/// "Stop suggesting 'word'?" with Cancel and OK.
+	/// The name of a bar emoji under the finger, in a capsule at the keyboard's very top, like
+	/// iOS's "Copied" notice. It lies over the bar on a translucent background color (the bar
+	/// text's opposite), so it reads at any bar text size, dark or light.
+	private lazy var emojiNameLabel: PaddedLabel = {
+		let label = PaddedLabel()
+		label.font = .systemFont(ofSize: 13, weight: .medium)
+		label.isUserInteractionEnabled = false
+		label.layer.cornerCurve = .continuous
+		label.clipsToBounds = true
+		label.isUserInteractionEnabled = false
+		label.alpha = 0
+		return label
+	}()
+
+	private func showEmojiName(_ name: String) {
+		if emojiNameLabel.superview == nil { view.addSubview(emojiNameLabel) }
+		view.bringSubviewToFront(emojiNameLabel)
+		emojiNameLabel.text = name
+		emojiNameLabel.textColor = barTextColor
+		emojiNameLabel.backgroundColor = UIColor.systemBackground.resolvedColor(with: appearanceTraits).withAlphaComponent(0.85)
+		let size = emojiNameLabel.sizeThatFits(CGSize(width: view.bounds.width - 16, height: 40))
+		let width = min(size.width, view.bounds.width - 16)
+		emojiNameLabel.frame = CGRect(x: (view.bounds.width - width) / 2, y: 0, width: width, height: size.height)
+		emojiNameLabel.layer.cornerRadius = size.height / 2
+		emojiNameLabel.layer.removeAllAnimations()
+		emojiNameLabel.alpha = 1
+	}
+
+	private func hideEmojiName() {
+		guard emojiNameLabel.alpha > 0 else { return }
+		UIView.animate(withDuration: 0.25, delay: 0.6) { self.emojiNameLabel.alpha = 0 }
+	}
+
 	private func showRemoveSuggestion(_ word: String) {
 		let overlay = UIView(frame: view.bounds)
 		overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -3889,4 +3930,16 @@ final class SuggestionButton: UIButton {
 enum KeyboardFonts {
 	static var keys = KeyFontChoice.default
 	static var bar = KeyFontChoice.default
+}
+
+/// A label with room around its text, for the emoji name capsule.
+final class PaddedLabel: UILabel {
+	private let insets = UIEdgeInsets(top: 2, left: 10, bottom: 3, right: 10)
+
+	override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: insets)) }
+
+	override func sizeThatFits(_ size: CGSize) -> CGSize {
+		let fit = super.sizeThatFits(CGSize(width: size.width - insets.left - insets.right, height: size.height))
+		return CGSize(width: fit.width + insets.left + insets.right, height: fit.height + insets.top + insets.bottom)
+	}
 }

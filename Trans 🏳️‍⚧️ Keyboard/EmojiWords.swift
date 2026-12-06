@@ -128,6 +128,43 @@ enum EmojiWords {
 		return result.map { toned($0, tone) }
 	}
 
+	/// Gendered forms of one emoji grouped where the first of them stands, woman, person, then
+	/// man (👩‍🎤 🧑‍🎤 👨‍🎤, 🏃‍♀️ 🏃 🏃‍♂️, 👧 🧒 👦). Everything else keeps its place.
+	static func genderOrdered(_ emoji: [String]) -> [String] {
+		let groups = Dictionary(grouping: emoji, by: genderless)
+		var done = Set<String>()
+		var result: [String] = []
+		for item in emoji where done.insert(genderless(item)).inserted {
+			result += groups[genderless(item)]!.sorted { genderRank($0) < genderRank($1) }
+		}
+		return result
+	}
+
+	/// Woman, man and person forms swap to each other's scalars.
+	private static let genderSwaps: [UInt32: UInt32] = [
+		0x1F469: 0x1F9D1, 0x1F468: 0x1F9D1,  // woman, man → person
+		0x1F467: 0x1F9D2, 0x1F466: 0x1F9D2,  // girl, boy → child
+		0x1F475: 0x1F9D3, 0x1F474: 0x1F9D3,  // old woman, old man → older person
+	]
+
+	/// The emoji with its gender taken out: the person form, without a ♀/♂ sign.
+	private static func genderless(_ emoji: String) -> String {
+		var scalars = Array(emoji.unicodeScalars)
+		// "‍♀️" / "‍♂️" endings (🏃‍♀️ → 🏃).
+		if let sign = scalars.lastIndex(where: { $0 == "\u{2640}" || $0 == "\u{2642}" }), sign > 0, scalars[sign - 1] == "\u{200D}" {
+			scalars.removeSubrange((sign - 1)...)
+		}
+		return String(String.UnicodeScalarView(scalars.map { genderSwaps[$0.value].flatMap(Unicode.Scalar.init) ?? $0 }))
+	}
+
+	/// 0 woman, 1 person, 2 man.
+	private static func genderRank(_ emoji: String) -> Int {
+		let scalars = emoji.unicodeScalars.map(\.value)
+		if scalars.contains(where: [0x1F469, 0x1F467, 0x1F475, 0x2640].contains) { return 0 }
+		if scalars.contains(where: [0x1F468, 0x1F466, 0x1F474, 0x2642].contains) { return 2 }
+		return 1
+	}
+
 	/// The five skin-tone modifiers, U+1F3FB…U+1F3FF.
 	static func toned(_ emoji: String, _ tone: Int) -> String {
 		guard (1...5).contains(tone), let modifier = Unicode.Scalar(0x1F3FA + tone) else { return emoji }

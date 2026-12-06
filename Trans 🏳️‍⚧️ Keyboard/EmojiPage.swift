@@ -71,6 +71,29 @@ enum EmojiCatalog {
 	/// hand-picked words, like the stock keyboard's.
 	static func emoji(namedBy word: String) -> [Emoji] { byNameWord[word] ?? [] }
 
+	/// Unicode's name for an emoji, with its skin tone if it has one ("woman singer: medium-light
+	/// skin tone"). Nil for text that isn't an emoji in the catalog.
+	static func name(of text: String) -> String? {
+		let tones = ["light", "medium-light", "medium", "medium-dark", "dark"]
+		var tone: String?
+		var plain = String.UnicodeScalarView()
+		for scalar in text.unicodeScalars {
+			if (0x1F3FB...0x1F3FF).contains(scalar.value) { tone = tones[Int(scalar.value - 0x1F3FB)]; continue }
+			if scalar != "\u{FE0F}" { plain.append(scalar) }
+		}
+		guard let name = byText[String(plain)] else { return nil }
+		return tone.map { "\(name): \($0) skin tone" } ?? name
+	}
+
+	/// Names by emoji text without variation selectors, so toned forms (which drop them) match.
+	private static let byText: [String: String] = {
+		var names: [String: String] = [:]
+		for emoji in categories.flatMap(\.emoji) {
+			names[String(String.UnicodeScalarView(emoji.text.unicodeScalars.filter { $0 != "\u{FE0F}" }))] = emoji.name
+		}
+		return names
+	}()
+
 	/// Words too common in names to pick an emoji ("face with tears of joy").
 	private static let vagueNameWords: Set<String> = ["with", "and", "the", "face", "button", "sign", "symbol",
 		"mark", "light", "medium", "dark", "skin", "tone", "person", "man", "woman", "flag", "black", "white",
