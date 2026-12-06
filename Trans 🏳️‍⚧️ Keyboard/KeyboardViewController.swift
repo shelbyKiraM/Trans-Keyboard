@@ -366,6 +366,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
+		appearedAt = Date()
+		reachedHeight = false
+		// The second is up: lay out again, so a keyboard still hidden as too short shows.
+		DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { [weak self] in self?.view.setNeedsLayout() }
 		emojiSearch = nil
 		textStyle = .regular
 		if showsSymbols { showSymbols(false) }
@@ -406,6 +410,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Height re-requests while iOS keeps the keyboard full-screen (`viewDidLayoutSubviews`).
 	private var heightRetryPending = false
 	private var heightRetries = 0
+	/// When the keyboard last appeared, and whether it has been at its own height since. Until it
+	/// has (for at most a second, so a height iOS never grants can't keep it hidden), a layout
+	/// too short stays invisible too.
+	private var appearedAt = Date.distantPast
+	private var reachedHeight = false
 	
 	private func requestHeightAgain() {
 		heightConstraint?.isActive = false
@@ -578,7 +587,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// to 0.4 s before the requested height: keys scaled to that showed huge and stretched.
 		// Stay invisible until the height is the keyboard's own.
 		let tooTall = view.bounds.height > max(preferredContentSize.height, Self.landscapeHeight) * 1.5
-		view.alpha = tooTall ? 0 : 1
+		// After that, iOS sometimes shows its default 224 pt for about 0.2 s: the keyboard popped
+		// down and back up (seen when an app reloads it on a light/dark switch).
+		let tooShort = view.bounds.height < preferredContentSize.height * 0.9
+		if !tooTall, !tooShort { reachedHeight = true }
+		let settling = !reachedHeight && Date().timeIntervalSince(appearedAt) < 1
+		view.alpha = tooTall || (tooShort && settling) ? 0 : 1
 		// Sometimes iOS kept it full-screen for seconds: keep asking for the height until granted.
 		if tooTall, view.window != nil, !heightRetryPending, heightRetries < 20 {
 			heightRetryPending = true
