@@ -842,7 +842,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// light/dark from `traitCollection`, so once a dark field had set it, going light never
 		// reached the trait-change handler and the light theme never came back.
 		view.overrideUserInterfaceStyle = dark ? .dark : .unspecified
-		debugLog("appearance dark=\(appearsDark) field=\(dark ? "dark" : "default") system=\(traitCollection.userInterfaceStyle == .dark ? "dark" : "light") theme=\(theme.name ?? "-")")
+		let appearance = "dark=\(appearsDark) field=\(dark ? "dark" : "default") system=\(traitCollection.userInterfaceStyle == .dark ? "dark" : "light") theme=\(theme.name ?? "-")"
+		if appearance != loggedAppearance { loggedAppearance = appearance; debugLog("appearance \(appearance)") }
 		// Switching themes by appearance: a light/dark change brings the other theme.
 		if SharedSettings.autoTheme, !switchingTheme, KeyboardTheme.current(dark: appearsDark) != theme {
 			switchingTheme = true
@@ -1003,6 +1004,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// white while the theme went light (seen 2026-12-06).
 	private var barTextColor: UIColor { UIColor.label.resolvedColor(with: appearanceTraits) }
 	private var barColorShown: UIColor?
+	/// The last appearance logged: logged only when it changes (it ran several times a keystroke).
+	private var loggedAppearance = ""
 	private var appearanceTraits: UITraitCollection { UITraitCollection(userInterfaceStyle: appearsDark ? .dark : .light) }
 	
 	/// A toggle key's icon: full label color when on, faded when off. (Not the glide color:
@@ -1338,17 +1341,22 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				}
 				updatePopup(for: index)
 				active.key = index
-				// Resting on a key with alternates opens its popup, like the stock keyboard. Only
-				// after a real slide, so a small wobble keeps holding #+= for the tools page.
+				// Resting on a key with alternates opens its popup, like the stock keyboard (and the
+				// side panels key its Side/Top menu). Only after a real slide, so a small wobble
+				// keeps holding #+= for the tools page.
 				if hypot(point.x - start.x, point.y - start.y) > 45 {
 					active.task?.cancel()
 					active.task = nil
-					if case .character = keys[index].action, !keys[index].alternates.isEmpty {
+					let action = keys[index].action
+					let panels = action == .tool(.sidePanels)
+					var character = false
+					if case .character = action { character = !keys[index].alternates.isEmpty }
+					if panels || character {
 						let delay = altMenuDelay
 						active.task = Task { [weak self] in
 							try? await Task.sleep(for: .milliseconds(delay))
 							guard !Task.isCancelled else { return }
-							self?.showAlternates(id)
+							if panels { self?.showPanelMenu(id) } else { self?.showAlternates(id) }
 						}
 					}
 				}
@@ -1443,6 +1451,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				view.setNeedsLayout()
 			default: break
 			}
+			if let previous = active.alternatesReturn, layer != previous { switchLayer(previous) }
 			alternatesView.isHidden = true
 		case .alternates:
 			if let character = alternatesView.selected {
@@ -1499,7 +1508,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// The side panels key's hold menu: Side (the side panels) and Top (the top tool row), each
 	/// with a check while on. Released on one, it toggles that one.
 	private func showPanelMenu(_ id: ObjectIdentifier) {
-		guard var active = activeTouches[id], active.mode == .tap else { return }
+		guard var active = activeTouches[id] else { return }
+		switch active.mode {
+		case .tap: break
+		case .layerSlide(let previous): active.alternatesReturn = previous
+		default: return
+		}
 		let key = keys[active.key]
 		let options = [("Side", sidePanelsInPortrait), ("Top", topToolRow)].map { $0.1 ? "\($0.0) ✓" : $0.0 }
 		let cell = CGSize(width: 220, height: 138), margin = AlternatesView.padding
