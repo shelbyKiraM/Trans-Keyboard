@@ -122,6 +122,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var activeTouches: [ObjectIdentifier: ActiveTouch] = [:]
 	private var decoder: GlideDecoder?
 	private var decoderExtraWords: [String]?
+	/// The key points the decoder was built with (default centers moved by glide aim).
+	private var decoderCenters: [Character: CGPoint] = [:]
 	private var lastPick: Pick?
 	private var shownSuggestions: [String] = []
 	/// The words in the bar, without its emoji.
@@ -160,6 +162,13 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var aimChangesSinceSave = 0
 	/// The current word's letter taps, learned when the word is kept (`learnAim`).
 	private var pendingAim: [(letter: String, offset: CGPoint)] = []
+	/// Where glides pass each letter in `aimLayout` (`SharedSettings.glideAimEnabled`); used by
+	/// the decoder and learned from kept glides.
+	private var glideAim = KeyAim()
+	private var glideAimEnabled = true
+	private var glideAimChangesSinceSave = 0
+	/// The last glide's path (decoder space) and its options, learned once its word is kept.
+	private var pendingGlide: (path: [CGPoint], options: [String])?
 	/// Tap model: spread of taps around a key's target (design px), and how much the
 	/// likely next letter counts against distance.
 	private static let tapSigma = CGSize(width: 56, height: 67)
@@ -460,13 +469,19 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// Also live, so edits in the app's Learned data field aren't overwritten by old copies.
 		learnedPairs = SharedSettings.learnedPairs
 		learnedWords = SharedSettings.learnedWords
+		// Glide's decoder first (built in the background), with the glide aim it aims at.
 		aimLayout = currentAimLayout
+		glideAimEnabled = SharedSettings.glideAimEnabled
+		glideAim = SharedSettings.keyAim(aimLayout, .glide)
+		glideAimChangesSinceSave = 0
+		pendingGlide = nil
 		loadVocabulary()
 		missedWords = SharedSettings.missedWords
 		blockedWords = Set(SharedSettings.blockedWords)
 		keyAim = SharedSettings.keyAim(aimLayout)
 		aimChangesSinceSave = 0
 		learningLoaded = true
+		rebuildDecoderForAim()
 		loadPredictor()
 		// Suggestions shown before now had no learned words: show them again with them.
 		if lastPick == nil, activeTouches.isEmpty {
@@ -708,8 +723,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		guard layout != aimLayout else { return }
 		saveKeyAim()
 		pendingAim = []
+		pendingGlide = nil
 		aimLayout = layout
 		keyAim = SharedSettings.keyAim(layout)
+		glideAim = SharedSettings.keyAim(layout, .glide)
+		rebuildDecoderForAim()
 		debugLog("key aim layout \(layout)")
 	}
 	
@@ -718,6 +736,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if aimChangesSinceSave > 0 {
 			aimChangesSinceSave = 0
 			SharedSettings.setKeyAim(keyAim, for: aimLayout)
+		}
+		if glideAimChangesSinceSave > 0 {
+			glideAimChangesSinceSave = 0
+			SharedSettings.setKeyAim(glideAim, for: aimLayout, .glide)
 		}
 	}
 	
@@ -1415,7 +1437,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					decoder.decode(path, personal: personal, missed: missed, limit: limit)
 				}.value
 				self?.debugLog("glide decoded \(words.first ?? "-")")
-				self?.commitGlide(words)
+				self?.commitGlide(words, path: path)
 			}
 		case .cursor, .consumed:
 			break
@@ -1833,6 +1855,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		history.begin(.backspace)
 		if !pendingAim.isEmpty { pendingAim.removeLast() }
+		pendingGlide = nil
 		if let pick = lastPick, beforeInput?.hasSuffix(pick.word) == true {
 			// Backspace right after a glide or pick removes the whole word, like the stock keyboard.
 			for _ in pick.word { history.deleteBackward() }
@@ -2228,12 +2251,50 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// A word ended: its taps move their keys' targets if they spell the word as it stands
 	/// (backspaced taps were dropped; a pick, glide or caret move makes them not match).
 	private func learnAim(autocorrected: Bool) {
+		learnGlideAim()
 		defer { pendingAim = [] }
 		let word = String(currentWord.lowercased().filter(\.isLetter))
 		guard canLearn, !autocorrected, !pendingAim.isEmpty, pendingAim.map(\.letter).joined() == word else { return }
 		for tap in pendingAim { keyAim.learn(tap.letter, tapOffset: tap.offset, spread: Self.tapSigma) }
 		aimChangesSinceSave += pendingAim.count
 		if aimChangesSinceSave >= 20 { saveKeyAim() }
+	}
+	
+	/// The letter keys' centers in the default layout, the space glide paths are in.
+	private static let letterCenters: [Character: CGPoint] = {
+		var centers: [Character: CGPoint] = [:]
+		for key in KeyboardLayout.keys(for: .letters, showsGlobe: false) {
+			if case .character(let character) = key.action, let letter = character.first {
+				centers[letter] = CGPoint(x: key.frame.midX, y: key.frame.midY)
+			}
+		}
+		return centers
+	}()
+	
+	/// A glided word was kept (the next word or a space, return or punctuation follows it): where
+	/// its path passed each letter moves that letter's glide point a little. A word picked from
+	/// the glide's options teaches too: the path was meant for it. Backspace drops the glide.
+	private func learnGlideAim() {
+		guard let glide = pendingGlide else { return }
+		pendingGlide = nil
+		let word = currentWord.lowercased()
+		guard glideAimEnabled, canLearn, glide.options.contains(word) else { return }
+		let points = GlideDecoder.letterPoints(of: word, path: glide.path, centers: Self.letterCenters)
+		for (letter, point) in points {
+			let center = Self.letterCenters[letter]!
+			glideAim.learnOffset(String(letter), CGPoint(x: point.x - center.x, y: point.y - center.y))
+		}
+		glideAimChangesSinceSave += points.count
+		if glideAimChangesSinceSave >= 40 {
+			saveKeyAim()
+			rebuildDecoderForAim()
+		}
+	}
+	
+	/// Rebuilds the decoder when its key points changed (glide aim learned, loaded or turned off).
+	private func rebuildDecoderForAim() {
+		guard let words = decoderExtraWords else { return }
+		buildDecoder(extraWords: words)
 	}
 	
 	/// Records the pair "<word before> <finished>" so predictions learn the user's phrasing.
@@ -2269,21 +2330,23 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func buildDecoder(extraWords: [String]) {
-		guard extraWords != decoderExtraWords,
-					let url = Bundle(for: Self.self).url(forResource: "words", withExtension: "txt") else { return }
-		decoderExtraWords = extraWords
-		var centers: [Character: CGPoint] = [:]
-		for key in KeyboardLayout.keys(for: .letters, showsGlobe: false) {
-			if case .character(let character) = key.action, let letter = character.first {
-				centers[letter] = CGPoint(x: key.frame.midX, y: key.frame.midY)
+		var centers = Self.letterCenters
+		if glideAimEnabled {
+			for (letter, center) in centers {
+				let offset = glideAim.offset(for: String(letter))
+				centers[letter] = CGPoint(x: center.x + offset.x, y: center.y + offset.y)
 			}
 		}
+		guard extraWords != decoderExtraWords || centers != decoderCenters,
+					let url = Bundle(for: Self.self).url(forResource: "words", withExtension: "txt") else { return }
+		decoderExtraWords = extraWords
+		decoderCenters = centers
 		Task { [weak self] in
 			let decoder = await Task.detached(priority: .userInitiated) {
 				GlideDecoder(centers: centers, pitch: KeyboardLayout.pitch, wordsURL: url, extraWords: extraWords)
 			}.value
 			// An older build finishing late must not replace a newer one.
-			guard let self, decoderExtraWords == extraWords else { return }
+			guard let self, decoderExtraWords == extraWords, decoderCenters == centers else { return }
 			self.decoder = decoder
 		}
 	}
@@ -2539,10 +2602,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		return !devRow && ".,?!;:)]}”’".contains(last)
 	}
 	
-	private func commitGlide(_ words: [String]) {
+	private func commitGlide(_ words: [String], path: [CGPoint]) {
 		debugLog("commit start")
 		defer { debugLog("commit end") }
 		guard let best = words.first else { return }
+		// The glide before this one was kept.
+		if emojiSearch == nil { learnGlideAim() }
 		if let query = emojiSearch {
 			// Glided words go into the emoji search, a space apart.
 			let separator = query.isEmpty || query.hasSuffix(" ") ? "" : " "
@@ -2597,6 +2662,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			options = Array(options.prefix(slots))
 		}
 		lastPick = Pick(word: word, options: options)
+		pendingGlide = (path, options.map { $0.lowercased() })
 		rememberBar(word, options: options)
 		showSuggestions(options, selected: word, emoji: emoji(for: word))
 		updateAutoShift()

@@ -134,4 +134,44 @@ final class GlideDecoder: Sendable {
 		}
 		return result
 	}
+	
+	/// Where `path` passes each letter of `word` (repeats once, like the decoder), for glide aim:
+	/// the path's first and last points for the first and last letters, and for the ones between,
+	/// the points in order that lie closest to their keys in all (dynamic programming, so a
+	/// letter that comes back later in the word can't take an earlier letter's point).
+	static func letterPoints(of word: String, path: [CGPoint], centers: [Character: CGPoint]) -> [(Character, CGPoint)] {
+		var letters: [Character] = []
+		for character in word.lowercased() where centers[character] != nil && character != letters.last {
+			letters.append(character)
+		}
+		// Every letter has a key (no "é"), so the points belong to the whole word.
+		let wordLetters = word.lowercased().filter(\.isLetter)
+			.reduce(into: [Character]()) { if $0.last != $1 { $0.append($1) } }
+		guard letters.count >= 2, path.count >= letters.count, letters.count == wordLetters.count else { return [] }
+		let inner = letters.dropFirst().dropLast().map { centers[$0]! }
+		var chosen: [Int] = []
+		if !inner.isEmpty {
+			let n = path.count
+			// cost[i][j]: best total distance with inner letter i at path point j (1…n-2).
+			var cost = [[CGFloat]](repeating: [CGFloat](repeating: .infinity, count: n), count: inner.count)
+			var from = [[Int]](repeating: [Int](repeating: 0, count: n), count: inner.count)
+			for (i, center) in inner.enumerated() {
+				var best: CGFloat = i == 0 ? 0 : .infinity, bestIndex = 0
+				for j in 1..<(n - 1) {
+					if i > 0, cost[i - 1][j - 1] < best { best = cost[i - 1][j - 1]; bestIndex = j - 1 }
+					guard best < .infinity else { continue }
+					cost[i][j] = best + hypot(path[j].x - center.x, path[j].y - center.y)
+					from[i][j] = bestIndex
+				}
+			}
+			guard var j = (1..<(n - 1)).min(by: { cost[inner.count - 1][$0] < cost[inner.count - 1][$1] }),
+						cost[inner.count - 1][j] < .infinity else { return [] }
+			for i in stride(from: inner.count - 1, through: 0, by: -1) {
+				chosen.insert(j, at: 0)
+				j = from[i][j]
+			}
+		}
+		let points = [path[0]] + chosen.map { path[$0] } + [path[path.count - 1]]
+		return Array(zip(letters, points))
+	}
 }

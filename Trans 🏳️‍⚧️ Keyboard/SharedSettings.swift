@@ -94,6 +94,13 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "backspaceSwipeDeletesForward") }
 	}
 	
+	/// Glide typing learns where your glides pass each letter and aims at that (`glideAim`).
+	/// Off: glides use the keys' centers and learn nothing.
+	static var glideAimEnabled: Bool {
+		get { defaults?.object(forKey: "glideAimEnabled") as? Bool ?? true }
+		set { defaults?.set(newValue, forKey: "glideAimEnabled") }
+	}
+	
 	/// Milliseconds before a key's alt menu (hold popup) opens, 0–1000: holding the key, or
 	/// resting on it during a 123 slide.
 	static var altMenuDelay: Int {
@@ -245,13 +252,13 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "blockedWords") }
 	}
 	
-	/// Where the user taps each key, learned from typing, one set per layout.
-	static func keyAim(_ layout: KeyAim.Layout) -> KeyAim {
-		defaults?.data(forKey: layout.key).flatMap { try? JSONDecoder().decode(KeyAim.self, from: $0) } ?? KeyAim()
+	/// Where the user taps (or glides through) each key, learned from typing, one set per layout.
+	static func keyAim(_ layout: KeyAim.Layout, _ kind: KeyAim.Kind = .tap) -> KeyAim {
+		defaults?.data(forKey: layout.key(kind)).flatMap { try? JSONDecoder().decode(KeyAim.self, from: $0) } ?? KeyAim()
 	}
 	
-	static func setKeyAim(_ aim: KeyAim, for layout: KeyAim.Layout) {
-		defaults?.set(try? JSONEncoder().encode(aim), forKey: layout.key)
+	static func setKeyAim(_ aim: KeyAim, for layout: KeyAim.Layout, _ kind: KeyAim.Kind = .tap) {
+		defaults?.set(try? JSONEncoder().encode(aim), forKey: layout.key(kind))
 	}
 	
 	/// JavaScript run by the keyboard's format key: the app's last copy of the script file
@@ -468,35 +475,55 @@ nonisolated struct LearnedData: Codable {
 	var keyAim: KeyAim
 	var keyAimSidePanels = KeyAim()
 	var keyAimLandscape = KeyAim()
+	/// Where glides pass each letter, per layout (offsets only).
+	var glideAim = KeyAim()
+	var glideAimSidePanels = KeyAim()
+	var glideAimLandscape = KeyAim()
 	var recentEmoji: [String]
 	
 	/// The fields, each edited on its own in the app.
 	enum Part: String, CaseIterable, Hashable {
-		case customWords, learnedWords, learnedPairs, missedWords, blockedWords, keyAim, keyAimSidePanels, keyAimLandscape, recentEmoji
+		case customWords, learnedWords, learnedPairs, missedWords, blockedWords, keyAim, keyAimSidePanels, keyAimLandscape,
+				 glideAim, glideAimSidePanels, glideAimLandscape, recentEmoji
 		
-		/// The layout whose tap aim this part holds.
-		var aimLayout: KeyAim.Layout? { KeyAim.Layout.allCases.first { $0.key == rawValue } }
+		/// The layout and kind of aim this part holds, if it is one.
+		var aim: (layout: KeyAim.Layout, kind: KeyAim.Kind)? {
+			for kind in KeyAim.Kind.allCases {
+				if let layout = KeyAim.Layout.allCases.first(where: { $0.key(kind) == rawValue }) { return (layout, kind) }
+			}
+			return nil
+		}
+		var aimLayout: KeyAim.Layout? { aim?.layout }
 	}
 	
-	subscript(aim layout: KeyAim.Layout) -> KeyAim {
+	subscript(aim layout: KeyAim.Layout, kind kind: KeyAim.Kind = .tap) -> KeyAim {
 		get {
-			switch layout {
-			case .portrait: keyAim
-			case .sidePanels: keyAimSidePanels
-			case .landscape: keyAimLandscape
+			switch (kind, layout) {
+			case (.tap, .portrait): keyAim
+			case (.tap, .sidePanels): keyAimSidePanels
+			case (.tap, .landscape): keyAimLandscape
+			case (.glide, .portrait): glideAim
+			case (.glide, .sidePanels): glideAimSidePanels
+			case (.glide, .landscape): glideAimLandscape
 			}
 		}
 		set {
-			switch layout {
-			case .portrait: keyAim = newValue
-			case .sidePanels: keyAimSidePanels = newValue
-			case .landscape: keyAimLandscape = newValue
+			switch (kind, layout) {
+			case (.tap, .portrait): keyAim = newValue
+			case (.tap, .sidePanels): keyAimSidePanels = newValue
+			case (.tap, .landscape): keyAimLandscape = newValue
+			case (.glide, .portrait): glideAim = newValue
+			case (.glide, .sidePanels): glideAimSidePanels = newValue
+			case (.glide, .landscape): glideAimLandscape = newValue
 			}
 		}
 	}
 	
-	var keyAims: [KeyAim.Layout: KeyAim] {
-		Dictionary(uniqueKeysWithValues: KeyAim.Layout.allCases.map { ($0, self[aim: $0]) })
+	/// Every aim set, by kind then layout, for the app's pictures.
+	var keyAims: [KeyAim.Kind: [KeyAim.Layout: KeyAim]] {
+		Dictionary(uniqueKeysWithValues: KeyAim.Kind.allCases.map { kind in
+			(kind, Dictionary(uniqueKeysWithValues: KeyAim.Layout.allCases.map { ($0, self[aim: $0, kind: kind]) }))
+		})
 	}
 	
 	static func load() -> LearnedData {
@@ -504,7 +531,9 @@ nonisolated struct LearnedData: Codable {
 													 learnedPairs: SharedSettings.learnedPairs, missedWords: SharedSettings.missedWords,
 													 keyAim: KeyAim(), recentEmoji: SharedSettings.recentEmoji)
 		data.blockedWords = SharedSettings.blockedWords
-		for layout in KeyAim.Layout.allCases { data[aim: layout] = SharedSettings.keyAim(layout) }
+		for kind in KeyAim.Kind.allCases {
+			for layout in KeyAim.Layout.allCases { data[aim: layout, kind: kind] = SharedSettings.keyAim(layout, kind) }
+		}
 		return data
 	}
 	
@@ -514,7 +543,9 @@ nonisolated struct LearnedData: Codable {
 		SharedSettings.learnedPairs = learnedPairs
 		SharedSettings.missedWords = missedWords
 		SharedSettings.blockedWords = blockedWords
-		for layout in KeyAim.Layout.allCases { SharedSettings.setKeyAim(self[aim: layout], for: layout) }
+		for kind in KeyAim.Kind.allCases {
+			for layout in KeyAim.Layout.allCases { SharedSettings.setKeyAim(self[aim: layout, kind: kind], for: layout, kind) }
+		}
 		SharedSettings.recentEmoji = recentEmoji
 	}
 	
@@ -536,7 +567,7 @@ nonisolated struct LearnedData: Codable {
 			.recentEmoji: recentEmoji.joined(separator: "\n"),
 		]
 		for part in Part.allCases {
-			if let layout = part.aimLayout { parts[part] = Self.json(self[aim: layout].offsets) }
+			if let aim = part.aim { parts[part] = Self.json(self[aim: aim.layout, kind: aim.kind].offsets) }
 		}
 		return parts
 	}
@@ -596,11 +627,11 @@ nonisolated struct LearnedData: Codable {
 							keyAim: KeyAim(), recentEmoji: try words(.recentEmoji))
 		blockedWords = try words(.blockedWords).map { $0.lowercased() }
 		for part in Part.allCases {
-			guard let layout = part.aimLayout else { continue }
+			guard let aim = part.aim else { continue }
 			// A missing field (older copies of the app) keeps that layout empty.
 			guard parts[part] != nil else { continue }
 			guard let offsets = try jsonValue(part, [String: [Double]].self) else { throw PartError(part: part, line: nil) }
-			self[aim: layout] = KeyAim(offsets: offsets)
+			self[aim: aim.layout, kind: aim.kind] = KeyAim(offsets: offsets)
 		}
 	}
 	
@@ -625,6 +656,9 @@ nonisolated struct LearnedData: Codable {
 		keyAim = try container.decode(KeyAim.self, forKey: .keyAim)
 		keyAimSidePanels = try container.decodeIfPresent(KeyAim.self, forKey: .keyAimSidePanels) ?? KeyAim()
 		keyAimLandscape = try container.decodeIfPresent(KeyAim.self, forKey: .keyAimLandscape) ?? KeyAim()
+		glideAim = try container.decodeIfPresent(KeyAim.self, forKey: .glideAim) ?? KeyAim()
+		glideAimSidePanels = try container.decodeIfPresent(KeyAim.self, forKey: .glideAimSidePanels) ?? KeyAim()
+		glideAimLandscape = try container.decodeIfPresent(KeyAim.self, forKey: .glideAimLandscape) ?? KeyAim()
 		recentEmoji = try container.decodeIfPresent([String].self, forKey: .recentEmoji) ?? []
 	}
 	
@@ -645,14 +679,18 @@ nonisolated struct KeyAim: Codable {
 		case portrait, sidePanels, landscape
 		
 		/// Its App Group key, also its learned-data field name.
-		var key: String {
+		func key(_ kind: Kind) -> String {
+			let base = kind == .tap ? "keyAim" : "glideAim"
 			switch self {
-			case .portrait: "keyAim"
-			case .sidePanels: "keyAimSidePanels"
-			case .landscape: "keyAimLandscape"
+			case .portrait: return base
+			case .sidePanels: return base + "SidePanels"
+			case .landscape: return base + "Landscape"
 			}
 		}
 	}
+	
+	/// Taps learn a target and spread per key; glides learn where their paths pass each letter.
+	enum Kind: CaseIterable { case tap, glide }
 	
 	/// Per key: [x, y] offset of the tap target from the key's center (design px), then
 	/// [width, height] scale of its tap spread (1 is the default spread). Older entries have
@@ -675,6 +713,14 @@ nonisolated struct KeyAim: Codable {
 	func scale(for key: String) -> CGSize {
 		guard let value = offsets[key], value.count == 4 else { return CGSize(width: 1, height: 1) }
 		return CGSize(width: value[2], height: value[3])
+	}
+	
+	/// Moves a glide's point for the key a little toward where a kept glide passed it. Only the
+	/// offset: the decoder has no spread.
+	mutating func learnOffset(_ key: String, _ offset: CGPoint) {
+		let old = self.offset(for: key)
+		offsets[key] = [min(max(old.x + (offset.x - old.x) * Self.rate, -Self.maxShift.x), Self.maxShift.x),
+										min(max(old.y + (offset.y - old.y) * Self.rate, -Self.maxShift.y), Self.maxShift.y)]
 	}
 	
 	/// Moves the key's target a little toward this tap and learns how widely taps on it spread

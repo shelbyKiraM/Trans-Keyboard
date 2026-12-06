@@ -52,6 +52,7 @@ struct ContentView: View {
 	@AppStorage("suggestionCount", store: SharedSettings.defaults) private var suggestionCount = 3
 	@AppStorage("backspaceSwipeDeletesForward", store: SharedSettings.defaults) private var backspaceSwipeDeletesForward = false
 	@AppStorage("altMenuDelay", store: SharedSettings.defaults) private var altMenuDelay = 350
+	@AppStorage("glideAimEnabled", store: SharedSettings.defaults) private var glideAimEnabled = true
 	@AppStorage("keysFont", store: SharedSettings.defaults) private var keysFont = KeyFontChoice.default.font
 	@AppStorage("keysFontScale", store: SharedSettings.defaults) private var keysFontScale = 1.0
 	@AppStorage("barFont", store: SharedSettings.defaults) private var barFont = KeyFontChoice.default.font
@@ -390,6 +391,12 @@ struct ContentView: View {
 				Toggle("\".\" shortcut (double-tap space)", isOn: $doubleSpacePeriod)
 				Toggle("Slide right from ⌫ to delete forward", isOn: $backspaceSwipeDeletesForward)
 					.onChange(of: backspaceSwipeDeletesForward) { SharedSettings.postChange() }
+				VStack(alignment: .leading, spacing: 2) {
+					Toggle("Learn glide aim", isOn: $glideAimEnabled)
+						.onChange(of: glideAimEnabled) { SharedSettings.postChange() }
+					Text("Glides learn where you pass each letter and aim there. Off: glides use the key centers and learn nothing (what was learned stays).")
+						.font(.footnote).foregroundStyle(.secondary)
+				}
 				VStack(alignment: .leading) {
 					Text("Alt menu delay: \(altMenuDelay) ms")
 					Slider(value: Binding(get: { Double(altMenuDelay) }, set: { altMenuDelay = Int($0) }),
@@ -799,7 +806,7 @@ struct ContentView: View {
 		Section {
 			ForEach(LearnedData.Part.allCases, id: \.self) { part in
 				// Word lists open as a browsable list; the three keyAim parts share one page.
-				if part.aimLayout == nil || part.aimLayout == .portrait {
+				if part.aim == nil || (part.aim?.layout == .portrait && part.aim?.kind == .tap) {
 					Button {
 						if part.aimLayout == nil { browsingPart = part } else { showingKeyAim = true }
 					} label: {
@@ -857,9 +864,18 @@ struct ContentView: View {
 					Text("Landscape").tag(KeyAim.Layout.landscape)
 				}
 				.pickerStyle(.segmented)
-				KeyAimPicture(aim: keyAims[aimLayout] ?? KeyAim(), accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
+				KeyAimPicture(aim: keyAims[.tap]?[aimLayout] ?? KeyAim(), accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
+			} header: {
+				Text("Taps")
 			} footer: {
 				Text("Gray is each key, purple is where the keyboard now thinks you aim for it. Each layout learns its own.")
+			}
+			Section {
+				KeyAimPicture(aim: keyAims[.glide]?[aimLayout] ?? KeyAim(), accent: Color(rgba: theme.accent ?? KeyboardTheme.defaultAccent))
+			} header: {
+				Text("Glides")
+			} footer: {
+				Text("Purple is the point glide typing matches each letter against: where your kept glides pass it. Learned only while Typing › Learn glide aim is on.")
 			}
 			ForEach(LearnedData.Part.allCases.filter { $0.aimLayout != nil }, id: \.self) { part in
 				Section(part.rawValue) {
@@ -873,7 +889,7 @@ struct ContentView: View {
 				}
 			}
 			Section {
-				Text("Each letter's tap target in portrait, portrait with side panels, and landscape, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). Edits apply when you leave a field. Pasting a shared backup file into a field restores all of it.")
+				Text("Each letter's tap target in portrait, portrait with side panels, and landscape, as its offset in key-layout pixels and then the width and height of its spread (1 is normal). glideAim fields hold each letter's glide point offset only. Edits apply when you leave a field. Pasting a shared backup file into a field restores all of it.")
 					.font(.footnote).foregroundStyle(.secondary)
 			}
 		}
