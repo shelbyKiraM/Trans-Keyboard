@@ -71,8 +71,10 @@ Some features need Full Access, such as saving the words the keyboard learns.
 
 The code is under the Mozilla Public License 2.0. Read `LICENSE`.
 
-These parts are not under the MPL. They keep their own licenses:
+These parts are not under the MPL. They keep their own terms:
 
-- The Source Code Pro fonts (`SourceCodePro*.ttf`) use the SIL Open Font License 1.1.
+- The Source Code Pro fonts (`SourceCodePro*.ttf`) use the SIL Open Font License 1.1. Read `Trans 🏳️‍⚧️ Keyboard/OFL.txt`.
 - `emoji.txt` comes from Unicode's `emoji-test.txt`. It uses the Unicode License.
+- `words.txt` comes from [hermitdave/FrequencyWords](https://github.com/hermitdave/FrequencyWords) (OpenSubtitles 2018). It uses CC BY-SA 4.0.
+- `bigrams.txt` comes from Peter Norvig's [`count_2w.txt`](https://norvig.com/ngrams/). Its source states no license.
 - The sticker art in `Flux Sprocket Stickers/` is not licensed for reuse.
