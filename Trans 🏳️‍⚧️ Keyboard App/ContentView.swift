@@ -53,6 +53,7 @@ struct ContentView: View {
 	@AppStorage("backspaceSwipeDeletesForward", store: SharedSettings.defaults) private var backspaceSwipeDeletesForward = false
 	@AppStorage("altMenuDelay", store: SharedSettings.defaults) private var altMenuDelay = 350
 	@AppStorage("glideAimEnabled", store: SharedSettings.defaults) private var glideAimEnabled = true
+	@AppStorage("portraitHeight", store: SharedSettings.defaults) private var portraitHeight = 271
 	@AppStorage("keysFont", store: SharedSettings.defaults) private var keysFont = KeyFontChoice.default.font
 	@AppStorage("keysFontScale", store: SharedSettings.defaults) private var keysFontScale = 1.0
 	@AppStorage("barFont", store: SharedSettings.defaults) private var barFont = KeyFontChoice.default.font
@@ -383,7 +384,17 @@ struct ContentView: View {
 				VStack(alignment: .leading) {
 					Text("Key size: \(Int(keySize.wrappedValue * 100))%")
 					Slider(value: keySize, in: 0.9...1.1, step: 0.02)
-					Text("The keyboard's height stays the same, so bigger keys make the suggestion bar slimmer.")
+					Text("Splits the keyboard's height between keys and suggestion bar: bigger keys make the bar slimmer.")
+						.font(.footnote).foregroundStyle(.secondary)
+				}
+				VStack(alignment: .leading) {
+					Text("Keyboard height (portrait): \(portraitHeight) pt")
+					Slider(value: Binding(get: { Double(portraitHeight) }, set: { portraitHeight = Int($0) }),
+								 in: Double(SharedSettings.portraitHeightRange.lowerBound)...Double(SharedSettings.portraitHeightRange.upperBound),
+								 step: 5) { editing in
+						if !editing { SharedSettings.postChange() }
+					}
+					Text("Keys and suggestion bar together; 271 is the stock keyboard's. Taller makes both bigger, and Key size above shares it out between them.")
 						.font(.footnote).foregroundStyle(.secondary)
 				}
 				Stepper("Suggestions shown: \(suggestionCount)", value: $suggestionCount, in: 3...5)

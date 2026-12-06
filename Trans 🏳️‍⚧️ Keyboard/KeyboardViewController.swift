@@ -39,8 +39,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		var options: [String]
 	}
 	
-	/// Height in portrait, matching the stock keyboard on a 440 pt wide iPhone.
-	private static let portraitHeight: CGFloat = 271
+	/// Height in portrait (`SharedSettings.portraitHeight`, 271 by default: the stock keyboard's
+	/// on a 440 pt wide iPhone).
+	private var portraitHeight: CGFloat = 271
 	private static let landscapeHeight: CGFloat = 207
 	/// Glide starts once a touch on a letter travels this far (design px, about 1 key).
 	private static let glideThreshold: CGFloat = 100
@@ -260,7 +261,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		view.addSubview(topLine)
 		view.addSubview(alternatesView)
 		
-		let height = view.heightAnchor.constraint(equalToConstant: Self.portraitHeight)
+		let height = view.heightAnchor.constraint(equalToConstant: portraitHeight)
 		height.priority = .required - 1
 		heightConstraint = height
 		
@@ -436,6 +437,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		terminalMode = SharedSettings.terminalMode
 		backspaceSwipeDeletesForward = SharedSettings.backspaceSwipeDeletesForward
 		altMenuDelay = SharedSettings.altMenuDelay
+		portraitHeight = CGFloat(SharedSettings.portraitHeight)
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		sidePanels = wantsSidePanels
 		skinTone = SharedSettings.skinTone
@@ -542,7 +544,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func updateHeight() {
 		let compact = view.window?.windowScene?.traitCollection.verticalSizeClass == .compact
 		|| traitCollection.verticalSizeClass == .compact
-		let height = compact ? Self.landscapeHeight : Self.portraitHeight
+		let height = compact ? Self.landscapeHeight : portraitHeight
 		if heightConstraint?.constant != height { heightConstraint?.constant = height }
 		sizingView.preferredHeight = height
 		// The host sizes the keyboard from this, not from our constraints, on current iOS.

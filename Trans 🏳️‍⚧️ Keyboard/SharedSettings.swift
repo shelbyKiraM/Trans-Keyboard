@@ -94,6 +94,15 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "backspaceSwipeDeletesForward") }
 	}
 	
+	/// The keyboard's height in portrait (pt), suggestion bar included. 271 matches the stock
+	/// keyboard on a 440 pt wide iPhone. Everything scales with it; Key size splits it between
+	/// keys and bar.
+	static let portraitHeightRange = 220...400
+	static var portraitHeight: Int {
+		get { min(max(defaults?.object(forKey: "portraitHeight") as? Int ?? 271, portraitHeightRange.lowerBound), portraitHeightRange.upperBound) }
+		set { defaults?.set(newValue, forKey: "portraitHeight") }
+	}
+	
 	/// Glide typing learns where your glides pass each letter and aims at that (`glideAim`).
 	/// Off: glides use the keys' centers and learn nothing.
 	static var glideAimEnabled: Bool {
