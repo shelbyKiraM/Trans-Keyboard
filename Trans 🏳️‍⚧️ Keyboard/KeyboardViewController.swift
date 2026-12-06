@@ -1231,23 +1231,6 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 					UIImpactFeedbackGenerator(style: .light).impactOccurred()
 				}
 			}
-		case .tool(.sidePanels):
-			// A tap toggles the side panels; holding offers Side and Top (the top tool row).
-			let delay = altMenuDelay
-			active.task = Task { [weak self] in
-				try? await Task.sleep(for: .milliseconds(delay))
-				guard !Task.isCancelled else { return }
-				self?.showPanelMenu(id)
-			}
-		case .tool(.textStyle):
-			active.task = Task { [weak self] in
-				try? await Task.sleep(for: .milliseconds(450))
-				guard !Task.isCancelled, let self, activeTouches[id] != nil else { return }
-				activeTouches[id]?.mode = .consumed
-				keyViews[index].isPressed = false
-				UIImpactFeedbackGenerator(style: .light).impactOccurred()
-				showStylePicker()
-			}
 		case .tool(.escape) where terminalMode:
 			// Holding Esc leaves terminal mode.
 			active.task = Task { [weak self] in
@@ -1258,15 +1241,16 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				UIImpactFeedbackGenerator(style: .light).impactOccurred()
 				run(.terminal)
 			}
-		case .character where !keys[index].alternates.isEmpty:
-			let delay = altMenuDelay
-			active.task = Task { [weak self] in
-				try? await Task.sleep(for: .milliseconds(delay))
-				guard !Task.isCancelled else { return }
-				self?.showAlternates(id)
-			}
 		default:
-			break
+			// Keys with a hold menu open it after the alt menu delay.
+			if let menu = holdMenu(index) {
+				let delay = altMenuDelay
+				active.task = Task {
+					try? await Task.sleep(for: .milliseconds(delay))
+					guard !Task.isCancelled else { return }
+					menu(id)
+				}
+			}
 		}
 		activeTouches[id] = active
 	}
@@ -1341,22 +1325,18 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				}
 				updatePopup(for: index)
 				active.key = index
-				// Resting on a key with alternates opens its popup, like the stock keyboard (and the
-				// side panels key its Side/Top menu). Only after a real slide, so a small wobble
-				// keeps holding #+= for the tools page.
+				// Resting on a key with a hold menu opens it, like the stock keyboard's popups, on
+				// any page. Only after a real slide, so a small wobble keeps holding #+= for the
+				// tools page.
 				if hypot(point.x - start.x, point.y - start.y) > 45 {
 					active.task?.cancel()
 					active.task = nil
-					let action = keys[index].action
-					let panels = action == .tool(.sidePanels)
-					var character = false
-					if case .character = action { character = !keys[index].alternates.isEmpty }
-					if panels || character {
+					if let menu = holdMenu(index) {
 						let delay = altMenuDelay
-						active.task = Task { [weak self] in
+						active.task = Task {
 							try? await Task.sleep(for: .milliseconds(delay))
 							guard !Task.isCancelled else { return }
-							if panels { self?.showPanelMenu(id) } else { self?.showAlternates(id) }
+							menu(id)
 						}
 					}
 				}
@@ -1480,7 +1460,10 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				self?.debugLog("glide decoded \(words.first ?? "-")")
 				self?.commitGlide(words, path: path)
 			}
-		case .cursor, .consumed:
+		case .consumed:
+			// A hold menu opened from a page slide (the style picker) goes back to that page.
+			if let previous = active.alternatesReturn, layer != previous { switchLayer(previous) }
+		case .cursor:
 			break
 		}
 	}
@@ -1538,6 +1521,31 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	/// Opens the hold popup above the held key, in two rows.
+	/// The menu a key opens when held, or rested on during a page slide: a character's
+	/// alternates, the side panels key's Side/Top, the text style key's styles. Nil for keys
+	/// without one.
+	private func holdMenu(_ index: Int) -> ((ObjectIdentifier) -> Void)? {
+		switch keys[index].action {
+		case .tool(.sidePanels): { [weak self] in self?.showPanelMenu($0) }
+		case .tool(.textStyle): { [weak self] in self?.openStylePicker($0) }
+		case .character where !keys[index].alternates.isEmpty: { [weak self] in self?.showAlternates($0) }
+		default: nil
+		}
+	}
+	
+	/// The text style key's hold menu: the styles fill the bar. From a page slide, letting go
+	/// goes back to the page the slide started on.
+	private func openStylePicker(_ id: ObjectIdentifier) {
+		guard var active = activeTouches[id] else { return }
+		if case .layerSlide(let previous) = active.mode { active.alternatesReturn = previous }
+		active.mode = .consumed
+		activeTouches[id] = active
+		keyViews[active.key].isPressed = false
+		updatePopup(for: nil)
+		UIImpactFeedbackGenerator(style: .light).impactOccurred()
+		showStylePicker()
+	}
+	
 	private func showAlternates(_ id: ObjectIdentifier) {
 		guard var active = activeTouches[id] else { return }
 		switch active.mode {
