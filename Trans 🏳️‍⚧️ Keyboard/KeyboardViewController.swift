@@ -28,6 +28,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		var task: Task<Void, Never>?
 		/// A held key has started repeating.
 		var repeated = false
+		/// A popup opened by resting on a key during a page slide (123): picking from it goes back here.
+		var alternatesReturn: KeyboardLayer?
 	}
 	
 	/// A word chosen from the suggestion bar (by glide or by tap). The bar keeps showing
@@ -82,6 +84,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var terminalMode = false
 	/// Sliding right from ⌫ deletes forward (`SharedSettings.backspaceSwipeDeletesForward`).
 	private var backspaceSwipeDeletesForward = false
+	/// Hold time before a key's alt menu opens, also when resting on it in a page slide (`SharedSettings.altMenuDelay`).
+	private var altMenuDelay = 350
 	/// Ctrl was tapped: the next letter types its control character.
 	private var controlArmed = false
 	/// Set while a held opener ("(" from its popup or the code keys) is typed: auto-close does
@@ -400,6 +404,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		autoPair = SharedSettings.autoPair
 		terminalMode = SharedSettings.terminalMode
 		backspaceSwipeDeletesForward = SharedSettings.backspaceSwipeDeletesForward
+		altMenuDelay = SharedSettings.altMenuDelay
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		sidePanels = wantsSidePanels
 		skinTone = SharedSettings.skinTone
@@ -1155,8 +1160,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				run(.terminal)
 			}
 		case .character where !keys[index].alternates.isEmpty:
+			let delay = altMenuDelay
 			active.task = Task { [weak self] in
-				try? await Task.sleep(for: .milliseconds(350))
+				try? await Task.sleep(for: .milliseconds(delay))
 				guard !Task.isCancelled else { return }
 				self?.showAlternates(id)
 			}
@@ -1236,6 +1242,20 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				}
 				updatePopup(for: index)
 				active.key = index
+				// Resting on a key with alternates opens its popup, like the stock keyboard. Only
+				// after a real slide, so a small wobble keeps holding #+= for the tools page.
+				if hypot(point.x - start.x, point.y - start.y) > 45 {
+					active.task?.cancel()
+					active.task = nil
+					if case .character = keys[index].action, !keys[index].alternates.isEmpty {
+						let delay = altMenuDelay
+						active.task = Task { [weak self] in
+							try? await Task.sleep(for: .milliseconds(delay))
+							guard !Task.isCancelled else { return }
+							self?.showAlternates(id)
+						}
+					}
+				}
 			}
 		case .alternates:
 			if hypot(point.x - alternatesOrigin.x, point.y - alternatesOrigin.y) > 30 {
@@ -1322,6 +1342,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 				flipPairing = own && character.count == 1 && KeyboardLayout.pairOpeners.contains(Character(character))
 				perform(.character(character))
 				flipPairing = false
+				if let previous = active.alternatesReturn, layer != previous { switchLayer(previous) }
 			}
 			alternatesView.isHidden = true
 		case .glide:
@@ -1367,7 +1388,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// Opens the hold popup above the held key, in two rows.
 	private func showAlternates(_ id: ObjectIdentifier) {
-		guard var active = activeTouches[id], active.mode == .tap else { return }
+		guard var active = activeTouches[id] else { return }
+		switch active.mode {
+		case .tap: break
+		case .layerSlide(let previous): active.alternatesReturn = previous
+		default: return
+		}
 		let key = keys[active.key]
 		// One row like the stock keyboard (cells narrow to fit up to 12 accents); longer
 		// options (".com") or more than 12 use two rows.

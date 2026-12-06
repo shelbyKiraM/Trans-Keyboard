@@ -94,6 +94,13 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "backspaceSwipeDeletesForward") }
 	}
 	
+	/// Milliseconds before a key's alt menu (hold popup) opens, 0–1000: holding the key, or
+	/// resting on it during a 123 slide.
+	static var altMenuDelay: Int {
+		get { min(max(defaults?.object(forKey: "altMenuDelay") as? Int ?? 350, 0), 1000) }
+		set { defaults?.set(newValue, forKey: "altMenuDelay") }
+	}
+	
 	/// How many suggestions the bar shows, 3 (Gboard's) to 5.
 	static var suggestionCount: Int {
 		get { min(max(defaults?.object(forKey: "suggestionCount") as? Int ?? 3, 3), 5) }

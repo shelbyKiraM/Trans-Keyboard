@@ -51,6 +51,7 @@ struct ContentView: View {
 	@AppStorage("emojiSearchExitsToLetters", store: SharedSettings.defaults) private var emojiSearchExitsToLetters = true
 	@AppStorage("suggestionCount", store: SharedSettings.defaults) private var suggestionCount = 3
 	@AppStorage("backspaceSwipeDeletesForward", store: SharedSettings.defaults) private var backspaceSwipeDeletesForward = false
+	@AppStorage("altMenuDelay", store: SharedSettings.defaults) private var altMenuDelay = 350
 	@AppStorage("keysFont", store: SharedSettings.defaults) private var keysFont = KeyFontChoice.default.font
 	@AppStorage("keysFontScale", store: SharedSettings.defaults) private var keysFontScale = 1.0
 	@AppStorage("barFont", store: SharedSettings.defaults) private var barFont = KeyFontChoice.default.font
@@ -389,6 +390,15 @@ struct ContentView: View {
 				Toggle("\".\" shortcut (double-tap space)", isOn: $doubleSpacePeriod)
 				Toggle("Slide right from ⌫ to delete forward", isOn: $backspaceSwipeDeletesForward)
 					.onChange(of: backspaceSwipeDeletesForward) { SharedSettings.postChange() }
+				VStack(alignment: .leading) {
+					Text("Alt menu delay: \(altMenuDelay) ms")
+					Slider(value: Binding(get: { Double(altMenuDelay) }, set: { altMenuDelay = Int($0) }),
+								 in: 0...1000, step: 50) { editing in
+						if !editing { SharedSettings.postChange() }
+					}
+					Text("How long to hold a key, or rest on one while sliding from 123, before its alt menu opens.")
+						.font(.footnote).foregroundStyle(.secondary)
+				}
 				Toggle("Developer mode (code keys and completions)", isOn: $devRow)
 				Toggle("Auto-close brackets and quotes", isOn: $autoPair)
 				Toggle("Side tool panels in portrait (always in landscape)", isOn: $sidePanelsInPortrait)
