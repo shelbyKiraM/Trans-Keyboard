@@ -256,13 +256,36 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		heightConstraint = height
 		
 		rebuildKeys()
-		loadPredictor()
-		observeSettingChanges()
-		// TEMP: logs where every touch lands and which view would receive it.
-		let probe = UITapGestureRecognizer()
-		probe.delegate = self
-		probe.cancelsTouchesInView = false
-		view.addGestureRecognizer(probe)
+	}
+	
+	/// Everything that isn't drawing the keys, run once the keyboard is on screen and working
+	/// (the main loop's next turn after `viewDidAppear`), so the keys come up as fast as they can.
+	private var setUpAfterRender = false
+	/// Between `viewWillAppear` and `afterRender`: only drawing happens.
+	private var waitingForRender = false
+	private func afterRender() {
+		waitingForRender = false
+		if !setUpAfterRender {
+			setUpAfterRender = true
+			observeSettingChanges()
+			// TEMP: logs where every touch lands and which view would receive it.
+			let probe = UITapGestureRecognizer()
+			probe.delegate = self
+			probe.cancelsTouchesInView = false
+			view.addGestureRecognizer(probe)
+		}
+		// Learning first: it starts glide's decoder. The rest isn't needed to type.
+		loadLearning()
+		if hasFullAccess && !SharedSettings.keyboardHasFullAccess {
+			SharedSettings.keyboardHasFullAccess = true
+			SharedSettings.postKeyboardChange()
+		}
+		loadEmojiPageIfNeeded()
+	}
+	
+	/// The emoji page's emoji, read on first need: after render, or when the page opens first.
+	private func loadEmojiPageIfNeeded() {
+		if emojiPage.categories.isEmpty && !showsSymbols { emojiPage.categories = EmojiCatalog.categories }
 	}
 	
 	/// TEMP: the suggestion bar sometimes gets no touches while keys do. Log any view in the
@@ -327,22 +350,18 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		textStyle = .regular
 		if showsSymbols { showSymbols(false) }
 		wordBars = []  // a new field
-		if hasFullAccess && !SharedSettings.keyboardHasFullAccess {
-			SharedSettings.keyboardHasFullAccess = true
-			SharedSettings.postKeyboardChange()
-		}
+		waitingForRender = true
 		reloadSettings()
 		updateFieldKind()
 		updateAutoShift()
-		showStartPredictionsIfAtWordStart()
 	}
 	
 	override func viewIsAppearing(_ animated: Bool) {
 		super.viewIsAppearing(animated)
 		// iOS ignores a keyboard height constraint added before the view is in its window.
-		heightConstraint?.isActive = false
-		updateHeight()
-		heightConstraint?.isActive = true
+		// The full request (with the constrained nudge view iOS needs) goes in before the first
+		// frame, so the keyboard comes up at full height; viewDidAppear asks again in case.
+		requestHeightAgain()
 	}
 	
 	override func viewWillDisappear(_ animated: Bool) {
@@ -358,6 +377,9 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.requestHeightAgain() }
 		// Light or dark may have changed while the keyboard was away: pick the theme for now.
 		applyAppearance()
+		// The next turn of the main loop: the first frame is committed by then, and glide's
+		// decoder (built in the background) starts as soon as possible.
+		DispatchQueue.main.async { [weak self] in self?.afterRender() }
 	}
 	
 	private var heightNudge: UIView?
@@ -413,28 +435,48 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		EmojiWords.custom = SharedSettings.customEmoji
 		debugLogging = SharedSettings.debugLogging
 		debugTapDots = SharedSettings.debugTapDots
-		// Also live, so edits in the app's Learned data field aren't overwritten by old copies.
-		learnedPairs = SharedSettings.learnedPairs
-		learnedWords = SharedSettings.learnedWords
-		missedWords = SharedSettings.missedWords
-		blockedWords = Set(SharedSettings.blockedWords)
-		aimLayout = currentAimLayout
-		keyAim = SharedSettings.keyAim(aimLayout)
-		aimChangesSinceSave = 0
 		updateStallTimer()
 		rebuildKeys()
-		if shownSuggestions.isEmpty {
+		if waitingForRender {
+			// The bar fills in `afterRender`.
+		} else if shownSuggestions.isEmpty {
 			// Code mode turned off in the app: words again, not a blank bar.
 			if devRow { showSuggestions([]) } else { showStartPredictionsIfAtWordStart() }
 		} else if KeyboardFonts.bar != oldBarFont {
 			redrawBar?()
 		}
 		applyAppearance()
-		loadVocabulary()
 		updateHeight()
 		view.setNeedsLayout()
 		view.layoutIfNeeded()
 	}
+	
+	/// Learned data, key and glide aim, vocabulary and the word models: everything typing
+	/// learns from or ranks with, but nothing the keys need to show. On appear it runs in
+	/// `afterRender`; live changes from the app load it at once.
+	/// Until the first load, nothing learned is written (`canLearn`), so the empty copies
+	/// can't overwrite what's saved.
+	private func loadLearning() {
+		// Also live, so edits in the app's Learned data field aren't overwritten by old copies.
+		learnedPairs = SharedSettings.learnedPairs
+		learnedWords = SharedSettings.learnedWords
+		aimLayout = currentAimLayout
+		loadVocabulary()
+		missedWords = SharedSettings.missedWords
+		blockedWords = Set(SharedSettings.blockedWords)
+		keyAim = SharedSettings.keyAim(aimLayout)
+		aimChangesSinceSave = 0
+		learningLoaded = true
+		loadPredictor()
+		// Suggestions shown before now had no learned words: show them again with them.
+		if lastPick == nil, activeTouches.isEmpty {
+			if !currentWord.isEmpty { showTypingSuggestions() } else if devRow { showSuggestions([]) } else { showStartPredictionsIfAtWordStart() }
+		}
+	}
+	
+	private var learningLoaded = false
+	/// Learned data may be written: Full Access, and the saved copy has been read.
+	private var canLearn: Bool { hasFullAccess && learningLoaded }
 	
 	private func observeSettingChanges() {
 		let observer = Unmanaged.passUnretained(self).toOpaque()
@@ -445,7 +487,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 			Task { @MainActor in
 				// Give the app's write a moment to reach the shared store before reading it.
 				try? await Task.sleep(for: .milliseconds(120))
-				if pageRequest { controller.showRequestedPage() } else { controller.reloadSettings() }
+				if pageRequest {
+					controller.showRequestedPage()
+				} else {
+					controller.reloadSettings()
+					controller.loadLearning()
+				}
 			}
 		}
 		for name in [SharedSettings.changedNotification, SharedSettings.pageRequestNotification] {
@@ -667,9 +714,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	private func saveKeyAim() {
-		guard aimChangesSinceSave > 0, hasFullAccess else { return }
-		aimChangesSinceSave = 0
-		SharedSettings.setKeyAim(keyAim, for: aimLayout)
+		guard canLearn else { return }
+		if aimChangesSinceSave > 0 {
+			aimChangesSinceSave = 0
+			SharedSettings.setKeyAim(keyAim, for: aimLayout)
+		}
 	}
 	
 	/// The design-space span across the view's width; wider when the side panels show.
@@ -1882,6 +1931,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		let previous = layer
 		if target == .tools && previous != .tools { layerBeforeTools = previous }
 		layer = target
+		if target == .emoji { loadEmojiPageIfNeeded() }
 		rebuildKeys()
 		if target == .emoji || previous == .emoji || target == .color || previous == .color {
 			// The emoji page's bar is its search field and the color page's its color formats;
@@ -2108,7 +2158,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// lowercase, except words with a capital after the first letter (addEventListener, iPhone).
 	/// A word in all capitals was typed with caps lock, so it is stored lowercase too.
 	private func learnWord(_ word: String, uses: Int = 1) {
-		guard hasFullAccess, word.count > 1 else { return }
+		guard canLearn, word.count > 1 else { return }
 		let mixedCase = word.contains(where: \.isLowercase) && word.dropFirst().contains(where: \.isUppercase)
 		let key = mixedCase ? word : word.lowercased()
 		learnedWords[key, default: 0] += uses
@@ -2124,7 +2174,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	
 	/// The user replaced glide's `wrong` result with `right`: teach both.
 	private func learnCorrection(from wrong: String, to right: String) {
-		guard hasFullAccess, wrong.caseInsensitiveCompare(right) != .orderedSame else { return }
+		guard canLearn, wrong.caseInsensitiveCompare(right) != .orderedSame else { return }
 		learnWord(right, uses: 3)
 		missedWords[wrong.lowercased(), default: 0] += 1
 		SharedSettings.missedWords = missedWords
@@ -2180,7 +2230,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func learnAim(autocorrected: Bool) {
 		defer { pendingAim = [] }
 		let word = String(currentWord.lowercased().filter(\.isLetter))
-		guard hasFullAccess, !autocorrected, !pendingAim.isEmpty, pendingAim.map(\.letter).joined() == word else { return }
+		guard canLearn, !autocorrected, !pendingAim.isEmpty, pendingAim.map(\.letter).joined() == word else { return }
 		for tap in pendingAim { keyAim.learn(tap.letter, tapOffset: tap.offset, spread: Self.tapSigma) }
 		aimChangesSinceSave += pendingAim.count
 		if aimChangesSinceSave >= 20 { saveKeyAim() }
@@ -2190,7 +2240,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Saving to the App Group needs Full Access.
 	private func learnPair(ending finished: String) {
 		let words = wordsBeforeCaret
-		guard hasFullAccess, words.count >= 2, words.last == finished else { return }
+		guard canLearn, words.count >= 2, words.last == finished else { return }
 		let before = beforeInput ?? ""
 		// Do not pair across a sentence end.
 		let previousEnd = before.dropLast(finished.count).trimmingCharacters(in: .whitespaces).last
@@ -3121,6 +3171,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	/// Never suggests `word` again, and forgets it: learned and custom words, and pairs ending in it.
 	private func removeSuggestion(_ word: String) {
 		let lower = word.lowercased()
+		guard learningLoaded else { return }
 		debugLog("remove suggestion \(lower)")
 		blockedWords.insert(lower)
 		SharedSettings.blockedWords = blockedWords.sorted()

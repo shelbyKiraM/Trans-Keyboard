@@ -195,8 +195,9 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 	/// Most recent first. Shown as the first section, behind the clock button.
 	var recents: [String] = [] { didSet { if recents != oldValue { grid.reloadSections([0]) } } }
 	var labelColor: UIColor = .label { didSet { updateCategoryButtons() } }
-	/// What the page shows: the emoji, or the symbols. Recents belong to each.
-	var categories = EmojiCatalog.categories {
+	/// What the page shows: the emoji, or the symbols. Recents belong to each. Empty until the
+	/// keyboard sets it after its first render (reading emoji.txt would slow the launch).
+	var categories: [EmojiCatalog.Category] = [] {
 		didSet { makeCategoryButtons(); grid.reloadData() }
 	}
 	/// The strip's last button: emoji page ↔ symbols page.
