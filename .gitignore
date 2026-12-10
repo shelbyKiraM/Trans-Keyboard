@@ -3,3 +3,4 @@ custom-themes/*
 !custom-themes/.gitkeep
 xcuserdata/
 Flux Sprocket Stickers/Stickers.xcassets/Flux Sprocket.stickerpack/tg */
+scripts/device-id.local

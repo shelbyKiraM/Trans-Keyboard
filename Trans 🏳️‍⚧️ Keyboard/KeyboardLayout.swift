@@ -105,7 +105,7 @@ enum KeyboardLayout {
 	private static let rowTops: [CGFloat] = [153, 322.5, 492, 661.5]
 	/// Height a row takes with its gap: the top tool row (`topRow`) adds this above the rows.
 	static let rowPitch: CGFloat = 169.5
-	private static let keyHeight: CGFloat = 151.5
+	static let keyHeight: CGFloat = 151.5
 	
 	/// The emoji page's grid (and the color picker) over the top three rows, and its category buttons between ABC
 	/// and ⌫, before the `top` offset.
@@ -117,19 +117,19 @@ enum KeyboardLayout {
 	
 	/// `top` moves every key row so the first starts there (the key-size setting).
 	/// `sidePanels` adds the landscape tool columns left and right of the keys.
-	/// `topRow` puts the top tool row at `top` and the other rows one `rowPitch` lower, plus `topRowGap`.
+	/// `topRow` puts the top tool row at `top` and the other rows one `rowPitch` lower.
 	/// `topRowFlipped` (with `topRow`) moves the tool row to the very top and the suggestion bar's band
-	/// down to just above the letters; the gap then sits under the tool row.
+	/// down to just under the tool row.
 	static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
 									 sidePanels: Bool = false, toolsKeySide: ToolsKeySide = .off,
 									 terminalMode: Bool = false, top: CGFloat = keysTop, topRow: Bool = false,
-									 topRowFlipped: Bool = false, topRowGap: CGFloat = 0) -> [KeySpec] {
+									 topRowFlipped: Bool = false) -> [KeySpec] {
 		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: toolsKeySide, terminal: terminalMode)
 		if sidePanels { keys += sidePanelKeys(terminal: terminalMode) }
 		let flipped = topRow && topRowFlipped
 		// Where the suggestion bar's band starts: the top (0) unless flipped.
-		let barTop = flipped ? rowPitch + topRowGap : 0
-		let rowsTop = top + (topRow ? rowPitch + topRowGap : 0)
+		let barTop = flipped ? rowPitch : 0
+		let rowsTop = top + (topRow ? rowPitch : 0)
 		keys = keys.map {
 			var spec = $0
 			spec.frame = spec.frame.offsetBy(dx: 0, dy: rowsTop - keysTop)

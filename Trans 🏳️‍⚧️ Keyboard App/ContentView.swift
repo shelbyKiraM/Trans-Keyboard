@@ -56,8 +56,7 @@ struct ContentView: View {
 	@AppStorage("noticeDuration", store: SharedSettings.defaults) private var noticeDuration = 1500
 	@AppStorage("glideAimEnabled", store: SharedSettings.defaults) private var glideAimEnabled = true
 	@AppStorage("portraitHeight", store: SharedSettings.defaults) private var portraitHeight = 271
-	@AppStorage("topRowFlipped", store: SharedSettings.defaults) private var topRowFlipped = false
-	@AppStorage("topRowGap", store: SharedSettings.defaults) private var topRowGap = 0.0
+	@AppStorage("topRowFlipped", store: SharedSettings.defaults) private var topRowFlipped = true
 	@AppStorage("noticeTop", store: SharedSettings.defaults) private var noticeTop = 1.0
 	@AppStorage("noticeTest", store: SharedSettings.defaults) private var noticeTest = false
 	@AppStorage("keysFont", store: SharedSettings.defaults) private var keysFont = KeyFontChoice.default.font
@@ -155,6 +154,16 @@ struct ContentView: View {
 						themeFileSection
 					}
 					.navigationTitle("Theme")
+					.toolbar {
+						ToolbarItem(placement: .topBarTrailing) {
+							// Shows the app and keyboard in the other scheme; the iOS setting itself stays.
+							let dark = (previewScheme ?? colorScheme) == .dark
+							Button { previewScheme = dark ? .light : .dark } label: {
+								Image(systemName: dark ? "sun.max" : "moon")
+							}
+							.accessibilityLabel(dark ? "Show light mode" : "Show dark mode")
+						}
+					}
 				}
 			}
 			Tab("Advanced", systemImage: "gearshape.2", value: AppTab.advanced) {
@@ -440,14 +449,6 @@ struct ContentView: View {
 					Toggle("Top tool row", isOn: $topToolRow)
 					Text("A row of tool keys above the letters, on every page; edit it in Tools layout. On the keyboard, hold the side panels key for Side and Top.")
 						.font(.footnote).foregroundStyle(.secondary)
-				}
-				if topToolRow {
-					VStack(alignment: .leading) {
-						NumberSlider(title: "Gap above letters", value: $topRowGap, range: 0...30, step: 1, bumpStep: 0.1, defaultValue: 0,
-												 limits: SharedSettings.topRowGapLimits, unit: "pt", fractionDigits: 1, onCommit: SharedSettings.postChange)
-						Text("Space between the top tool row and the letters. The keyboard gets taller by the same amount.")
-							.font(.footnote).foregroundStyle(.secondary)
-					}
 				}
 				Picker("Tools key beside space", selection: $toolsKeySide) {
 					Text("Left").tag(ToolsKeySide.left)

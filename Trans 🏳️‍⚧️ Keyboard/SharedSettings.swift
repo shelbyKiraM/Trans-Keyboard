@@ -103,16 +103,10 @@ nonisolated enum SharedSettings {
 	/// The suggestion bar and the top tool row swap: tools at the very top, the bar above the letters.
 	/// Only with `topToolRow` on.
 	static var topRowFlipped: Bool {
-		get { defaults?.bool(forKey: "topRowFlipped") ?? false }
+		get { defaults?.bool(forKey: "topRowFlipped") ?? true }
 		set { defaults?.set(newValue, forKey: "topRowFlipped") }
 	}
 
-	/// Extra space (pt) between the top tool row and the letters. Adds the same to the keyboard's height.
-	static let topRowGapLimits = 0.0...100.0
-	static var topRowGap: Double {
-		get { min(max(defaults?.object(forKey: "topRowGap") as? Double ?? 0, topRowGapLimits.lowerBound), topRowGapLimits.upperBound) }
-		set { defaults?.set(newValue, forKey: "topRowGap") }
-	}
 
 	/// Distance (pt) from the keyboard's top to notices ("Writer", an emoji's name): the slider's 0–50,
 	/// and typed values up to `noticeTopLimits`.
