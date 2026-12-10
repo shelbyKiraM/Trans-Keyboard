@@ -351,17 +351,22 @@ final class EmojiFlowLayout: UICollectionViewLayout {
 		side = max(1, collectionView.bounds.height / CGFloat(Self.rows))
 		attributes = []
 		sectionStart = []
+		// Half a column between sections, so each group reads apart.
+		let gap = side / 2
+		var x: CGFloat = 0
 		for section in 0..<collectionView.numberOfSections {
 			sectionStart.append(attributes.count)
-			for item in 0..<collectionView.numberOfItems(inSection: section) {
-				let index = attributes.count
+			let count = collectionView.numberOfItems(inSection: section)
+			let sectionColumns = (count + Self.rows - 1) / Self.rows
+			for item in 0..<count {
 				let attribute = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: item, section: section))
-				attribute.frame = CGRect(x: CGFloat(index / Self.rows) * side, y: CGFloat(index % Self.rows) * side,
+				attribute.frame = CGRect(x: x + CGFloat(item / Self.rows) * side, y: CGFloat(item % Self.rows) * side,
 																 width: side, height: side)
 				attributes.append(attribute)
 			}
+			x += CGFloat(sectionColumns) * side + (count > 0 ? gap : 0)
 		}
-		contentWidth = CGFloat((attributes.count + Self.rows - 1) / Self.rows) * side
+		contentWidth = x
 	}
 
 	override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {

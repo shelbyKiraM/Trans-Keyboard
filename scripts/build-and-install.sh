@@ -31,6 +31,16 @@ if ! xcodebuild -project "$project" -scheme "$scheme" -configuration Debug \
 fi
 echo "Simulator build OK"
 
+echo "== Install on simulator (booted)"
+sim_app="$(find "${TMPDIR:-/tmp}/trans-keyboard-derived/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)"
+if xcrun simctl install booted "$sim_app" 2>/dev/null; then
+	xcrun simctl terminate booted com.testproject.UnwatchedUITests >/dev/null 2>&1
+	xcrun simctl launch booted com.testproject.UnwatchedUITests >/dev/null 2>&1
+	echo "Installed on simulator"
+else
+	echo "WARNING: simulator install skipped (no booted simulator)"
+fi
+
 if [ ! -f "$device_file" ]; then
 	echo "No scripts/device-id.local; skipping iPhone install"
 	echo "$source_hash" > "$stamp"
