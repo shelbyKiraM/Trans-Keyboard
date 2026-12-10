@@ -3330,7 +3330,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		noticeLabel.text = text
 		noticeLabel.textColor = barTextColor
 		noticeLabel.backgroundColor = theme.notice.map { UIColor(rgba: $0) }
-			?? UIColor.systemBackground.resolvedColor(with: appearanceTraits).withAlphaComponent(0.85)
+			?? UIColor(red: 0x54 / 255, green: 0x2d / 255, blue: 0x92 / 255, alpha: 0x7f / 255)
 		let size = noticeLabel.sizeThatFits(CGSize(width: view.bounds.width - 16, height: 40))
 		let width = min(size.width, view.bounds.width - 16)
 		noticeLabel.frame = CGRect(x: (view.bounds.width - width) / 2, y: noticeY, width: width, height: size.height)

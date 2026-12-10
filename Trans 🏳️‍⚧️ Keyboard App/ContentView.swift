@@ -715,7 +715,7 @@ struct ContentView: View {
 		Section {
 			Toggle("Flip suggestions and top tool row", isOn: $topRowFlipped)
 				.onChange(of: topRowFlipped) { SharedSettings.postChange() }
-			colorRow("Notice background", \.notice, fallback: Color(uiColor: .systemBackground).opacity(0.85))
+			colorRow("Notice background", \.notice, fallback: Color(red: 0x54 / 255, green: 0x2d / 255, blue: 0x92 / 255, opacity: 0x7f / 255))
 			NumberSlider(title: "Notice position", value: $noticeTop, range: 0...50, step: 1, bumpStep: 1, defaultValue: 1,
 									 limits: SharedSettings.noticeTopLimits, unit: "pt", onCommit: SharedSettings.postChange)
 			Toggle("Test notice (lorem ipsum)", isOn: $noticeTest)

@@ -12,6 +12,15 @@ scheme="Trans 🏳️‍⚧️ Keyboard App"
 derived="${TMPDIR:-/tmp}/trans-keyboard-derived"
 app="$derived/Build/Products/Release-iphoneos/Trans 🏳️‍⚧️ Keyboard App.app"
 device_file="$root/scripts/device-id.local"
+stamp="$derived.stamp"
+
+# Skip when no source changed since the last successful run (the Stop hook runs after every turn).
+# Pass --force to build anyway.
+source_hash="$(find "$root" -path "$root/.git" -prune -o \( -name '*.swift' -o -name '*.plist' -o -name '*.entitlements' -o -name '*.pbxproj' \) -type f -print0 | sort -z | xargs -0 cat | shasum | cut -d' ' -f1)"
+if [ "${1:-}" != "--force" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$source_hash" ]; then
+	echo "No code changes since last build; skipped (use --force to build)"
+	exit 0
+fi
 
 echo "== Simulator build (Debug)"
 if ! xcodebuild -project "$project" -scheme "$scheme" -configuration Debug \
@@ -24,6 +33,7 @@ echo "Simulator build OK"
 
 if [ ! -f "$device_file" ]; then
 	echo "No scripts/device-id.local; skipping iPhone install"
+	echo "$source_hash" > "$stamp"
 	exit 0
 fi
 
@@ -61,4 +71,5 @@ if [ "$failed" -ne 0 ]; then
 	echo "WARNING: one or more iPhone installs failed (phone off, locked, or not connected)"
 	exit 1
 fi
+echo "$source_hash" > "$stamp"
 exit 0
