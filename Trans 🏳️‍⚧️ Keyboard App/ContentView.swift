@@ -324,6 +324,8 @@ struct ContentView: View {
 	private func followSystemAppearance() {
 		let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
 		guard let style = scene?.traitCollection.userInterfaceStyle else { return }
+		// While a preview is on, the scene shows the preview's scheme: not a system change.
+		guard previewScheme == nil else { return }
 		let light = style != .dark
 		guard light != systemLight else { return }
 		systemLight = light
@@ -712,7 +714,6 @@ struct ContentView: View {
 	private var topRowSection: some View {
 		Section {
 			Toggle("Flip suggestions and top tool row", isOn: $topRowFlipped)
-				.disabled(!topToolRow)
 				.onChange(of: topRowFlipped) { SharedSettings.postChange() }
 			colorRow("Notice background", \.notice, fallback: Color(uiColor: .systemBackground).opacity(0.85))
 			NumberSlider(title: "Notice position", value: $noticeTop, range: 0...50, step: 1, bumpStep: 1, defaultValue: 1,

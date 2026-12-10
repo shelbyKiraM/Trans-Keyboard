@@ -96,14 +96,14 @@ nonisolated enum SharedSettings {
 	
 	/// A row of tool keys above the top letter row (`ToolLayout.Area.topRow`), on every page.
 	static var topToolRow: Bool {
-		get { defaults?.bool(forKey: "topToolRow") ?? false }
+		get { defaults?.object(forKey: "topToolRow") as? Bool ?? true }
 		set { defaults?.set(newValue, forKey: "topToolRow") }
 	}
 	
 	/// The suggestion bar and the top tool row swap: tools at the very top, the bar above the letters.
 	/// Only with `topToolRow` on.
 	static var topRowFlipped: Bool {
-		get { defaults?.bool(forKey: "topRowFlipped") ?? true }
+		get { defaults?.object(forKey: "topRowFlipped") as? Bool ?? true }
 		set { defaults?.set(newValue, forKey: "topRowFlipped") }
 	}
 
@@ -164,7 +164,7 @@ nonisolated enum SharedSettings {
 	}
 	
 	static var toolsKeySide: ToolsKeySide {
-		get { defaults?.string(forKey: "toolsKeySide").flatMap(ToolsKeySide.init) ?? .right }
+		get { defaults?.string(forKey: "toolsKeySide").flatMap(ToolsKeySide.init) ?? .left }
 		set { defaults?.set(newValue.rawValue, forKey: "toolsKeySide") }
 	}
 	
@@ -252,7 +252,7 @@ nonisolated enum SharedSettings {
 	
 	/// Edited tool layouts (`ToolLayout.Area` raw value → text). Missing areas use the default.
 	static var toolLayout: [String: String] {
-		get { defaults?.dictionary(forKey: "toolLayout") as? [String: String] ?? [:] }
+		get { defaults?.dictionary(forKey: "toolLayout") as? [String: String] ?? CodeDefaults.toolLayout }
 		set { defaults?.set(newValue, forKey: "toolLayout") }
 	}
 	
@@ -480,9 +480,8 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	)
 	
 	static func load() -> KeyboardTheme {
-		guard let data = SharedSettings.defaults?.data(forKey: defaultsKey),
-					let theme = try? JSONDecoder().decode(KeyboardTheme.self, from: data)
-						else { return KeyboardTheme() }
+		let data = SharedSettings.defaults?.data(forKey: defaultsKey) ?? Data(CodeDefaults.darkThemeJSON.utf8)
+		guard let theme = try? JSONDecoder().decode(KeyboardTheme.self, from: data) else { return KeyboardTheme() }
 		return theme
 	}
 	
@@ -496,7 +495,7 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	/// The theme for light mode when `SharedSettings.autoTheme` is on; nil until one is set.
 	/// The main theme (`load`) is the dark one then.
 	static func loadLight() -> KeyboardTheme? {
-		guard let data = SharedSettings.defaults?.data(forKey: lightDefaultsKey) else { return nil }
+		let data = SharedSettings.defaults?.data(forKey: lightDefaultsKey) ?? Data(CodeDefaults.lightThemeJSON.utf8)
 		return try? JSONDecoder().decode(KeyboardTheme.self, from: data)
 	}
 	
@@ -792,4 +791,16 @@ nonisolated struct KeyAim: Codable {
 										min(max(width, Self.scaleRange.lowerBound), Self.scaleRange.upperBound),
 										min(max(height, Self.scaleRange.lowerBound), Self.scaleRange.upperBound)]
 	}
+}
+
+/// Defaults until the user changes them: the author's theme and tool layout. Learned words are not here.
+enum CodeDefaults {
+	static let darkThemeJSON = "{\"glass\":\"flat\",\"letterKey\":\"#090911\",\"trail\":\"#9370db\",\"notice\":\"#542d927f\",\"border\":\"#6b48b3\",\"specialBorderWidth\":1.8,\"trailWidth\":9,\"popup\":\"#141526\",\"borderWidth\":1,\"specialBorder\":\"#6b48b3\",\"toolBorderWidth\":1.5,\"keySize\":1,\"label\":\"#f8f8f2\",\"specialKey\":\"#141526\",\"accent\":\"#6b48b3\"}"
+	static let lightThemeJSON = "{\"border\":\"#cba6f7\",\"label\":\"#4c4f69\",\"specialBorder\":\"#cba6f7\",\"trail\":\"#8839ef\",\"keySize\":1,\"accent\":\"#8839ef\",\"borderWidth\":1.5,\"notice\":\"#542d927f\",\"letterKey\":\"#eff1f5\",\"trailWidth\":9,\"glass\":\"flat\",\"specialKey\":\"#ccd0da\",\"specialBorderWidth\":2,\"toolKey\":\"#dce0e8\"}"
+	static let toolLayout: [String: String] = [
+		"rightPanel": "wordStart wordEnd\n\nup down\n\nleft right\n\ndismiss",
+		"topRow": "dismiss tab undo redo openApp copy colorPicker  sidePanels format left right ",
+		"toolsPage": "format:R devKeys autoPair:R textStyle:R copy paste:R openApp sidePanels:R colorPicker dismiss\n\nsymbols:123 tab undo linestart up lineend redo terminal:R deleteForward:delete\n\n123 wordStart left down right wordEnd backspace\n\nabc emoji format:R space longDot:R return\n",
+		"leftPanel": "tab\n\nundo redo\n\n?:2 longExclamation:3\n\nsidePanels",
+	]
 }
