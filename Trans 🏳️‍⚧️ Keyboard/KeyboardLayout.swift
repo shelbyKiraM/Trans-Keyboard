@@ -110,7 +110,7 @@ enum KeyboardLayout {
 	/// The emoji page's grid (and the color picker) over the top three rows, and its category buttons between ABC
 	/// and ⌫, before the `top` offset.
 	static let emojiGridFrame = CGRect(x: 0, y: rowTops[0], width: designSize.width,
-																		 height: rowTops[2] + keyHeight - rowTops[0])
+																		 height: rowTops[3] - rowTops[0])
 	static let emojiCategoryFrame = CGRect(x: 228, y: rowTops[3], width: 904, height: keyHeight)
 	private static let keyWidth: CGFloat = 112
 	private static let sideKeyWidth: CGFloat = 150

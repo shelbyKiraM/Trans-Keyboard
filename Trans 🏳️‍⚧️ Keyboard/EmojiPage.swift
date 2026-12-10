@@ -188,7 +188,7 @@ enum SymbolCatalog {
 	}
 }
 
-final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
 	/// Called with the emoji to type, already in the chosen skin tone.
 	var onPick: ((String) -> Void)?
 	var skinTone = 0 { didSet { if skinTone != oldValue { grid.reloadData() } } }
@@ -207,7 +207,7 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 	var categoryFrame: CGRect = .zero { didSet { setNeedsLayout() } }
 
 	private static let rows = 5
-	private let layout = UICollectionViewFlowLayout()
+	private let layout = EmojiFlowLayout()
 	private lazy var grid = UICollectionView(frame: .zero, collectionViewLayout: layout)
 	private let categoryBar = UIStackView()
 	/// Hairline between the search field and the grid, like the keyboard's top and bottom lines.
@@ -216,9 +216,6 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 
 	override init(frame: CGRect) {
 		super.init(frame: frame)
-		layout.scrollDirection = .horizontal
-		layout.minimumLineSpacing = 0
-		layout.minimumInteritemSpacing = 0
 		grid.dataSource = self
 		grid.delegate = self
 		grid.showsHorizontalScrollIndicator = false
@@ -289,7 +286,7 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 		grid.layoutIfNeeded()
 		if let x = grid.layoutAttributesForItem(at: IndexPath(item: 0, section: section))?.frame.minX {
 			let maxX = max(0, grid.contentSize.width - grid.bounds.width)
-			grid.setContentOffset(CGPoint(x: min(x - layout.sectionInset.left, maxX), y: 0), animated: animated)
+			grid.setContentOffset(CGPoint(x: min(x, maxX), y: 0), animated: animated)
 		}
 	}
 
@@ -321,17 +318,6 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 
 	private var itemSide: CGFloat { max(1, grid.bounds.height / CGFloat(Self.rows)) }
 
-	func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
-											sizeForItemAt indexPath: IndexPath) -> CGSize {
-		CGSize(width: itemSide, height: itemSide)
-	}
-
-	func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
-											insetForSectionAt section: Int) -> UIEdgeInsets {
-		// A small gap between categories; none around an empty recents section.
-		collectionView.numberOfItems(inSection: section) == 0 ? .zero : UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
-	}
-
 	func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
 		onPick?(emoji(at: indexPath))
 	}
@@ -343,6 +329,53 @@ final class EmojiPageView: UIView, UICollectionViewDataSource, UICollectionViewD
 		guard let section = grid.indexPathForItem(at: probe)?.section, section != currentSection else { return }
 		currentSection = section
 		updateCategoryButtons()
+	}
+}
+
+/// Five rows filled top to bottom, then the next column, across every section: no gaps between groups.
+final class EmojiFlowLayout: UICollectionViewLayout {
+	private static let rows = 5
+	private var attributes: [UICollectionViewLayoutAttributes] = []
+	/// Index into `attributes` of each section's first item.
+	private var sectionStart: [Int] = []
+	private var side: CGFloat = 1
+	private var contentWidth: CGFloat = 0
+
+	override var collectionViewContentSize: CGSize {
+		CGSize(width: contentWidth, height: collectionView?.bounds.height ?? 0)
+	}
+
+	override func prepare() {
+		super.prepare()
+		guard let collectionView else { return }
+		side = max(1, collectionView.bounds.height / CGFloat(Self.rows))
+		attributes = []
+		sectionStart = []
+		for section in 0..<collectionView.numberOfSections {
+			sectionStart.append(attributes.count)
+			for item in 0..<collectionView.numberOfItems(inSection: section) {
+				let index = attributes.count
+				let attribute = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: item, section: section))
+				attribute.frame = CGRect(x: CGFloat(index / Self.rows) * side, y: CGFloat(index % Self.rows) * side,
+																 width: side, height: side)
+				attributes.append(attribute)
+			}
+		}
+		contentWidth = CGFloat((attributes.count + Self.rows - 1) / Self.rows) * side
+	}
+
+	override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+		guard indexPath.section < sectionStart.count else { return nil }
+		let index = sectionStart[indexPath.section] + indexPath.item
+		return index < attributes.count ? attributes[index] : nil
+	}
+
+	override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
+		attributes.filter { $0.frame.intersects(rect) }
+	}
+
+	override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {
+		newBounds.height != collectionView?.bounds.height
 	}
 }
 

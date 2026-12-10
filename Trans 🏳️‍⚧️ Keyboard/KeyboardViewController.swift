@@ -648,11 +648,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// (see handleBarTouch), not by the buttons themselves.
 		touchSurface.frame = view.bounds
 		emojiPage.frame = view.bounds
-		// Full height: the emoji page keeps its five rows whether or not the top tool row shows.
-		emojiPage.gridFrame = viewRect(KeyboardLayout.emojiGridFrame)
-		emojiPage.categoryFrame = viewRect(KeyboardLayout.emojiCategoryFrame)
+		// Follows the letters down past the top tool row, so the five rows stay full below it.
+		let emojiOffset = rowsTop - KeyboardLayout.keysTop
+		// With the top tool row on, the grid gets a few points more height.
+		var emojiGrid = viewRect(KeyboardLayout.emojiGridFrame.offsetBy(dx: 0, dy: emojiOffset))
+		if topToolRow { emojiGrid.size.height += 2 }
+		emojiPage.gridFrame = emojiGrid
+		emojiPage.categoryFrame = viewRect(KeyboardLayout.emojiCategoryFrame.offsetBy(dx: 0, dy: emojiOffset))
 		colorPage.frame = view.bounds
-		colorPage.controlsFrame = viewRect(KeyboardLayout.emojiGridFrame)
+		colorPage.controlsFrame = viewRect(KeyboardLayout.emojiGridFrame.offsetBy(dx: 0, dy: emojiOffset))
 		let radius = 9 * min(scale.x, scale.y) * 3
 		for (index, key) in keys.enumerated() {
 			keyViews[index].frame = viewRect(key.frame)
