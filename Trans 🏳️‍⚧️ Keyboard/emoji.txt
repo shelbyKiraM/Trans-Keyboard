@@ -1,8 +1,8 @@
 # Smileys & Emotion
+😁	beaming face with smiling eyes	beaming | eye | eyes | face | grin | grinning | happy | nice | smile | smiling | teeth
 😀	grinning face	cheerful | cheery | face | grin | grinning | happy | laugh | nice | smile | smiling | teeth
 😃	grinning face with big eyes	awesome | big | eyes | face | grin | grinning | happy | mouth | open | smile | smiling | teeth | yay
 😄	grinning face with smiling eyes	eye | eyes | face | grin | grinning | happy | laugh | lol | mouth | open | smile | smiling
-😁	beaming face with smiling eyes	beaming | eye | eyes | face | grin | grinning | happy | nice | smile | smiling | teeth
 😆	grinning squinting face	closed | eyes | face | grinning | haha | hahaha | happy | laugh | lol | mouth | open | rofl | smile | smiling | squinting
 😅	grinning face with sweat	cold | dejected | excited | face | grinning | mouth | nervous | open | smile | smiling | stress | stressed | sweat
 🤣	rolling on the floor laughing	crying | face | floor | funny | haha | happy | hehe | hilarious | joy | laugh | lmao | lol | rofl | roflmao | rolling | tear
@@ -130,20 +130,6 @@
 🙈	see-no-evil monkey	embarrassed | evil | face | forbidden | forgot | gesture | hide | monkey | no | omg | prohibited | scared | secret | smh | watch
 🙉	hear-no-evil monkey	animal | ears | evil | face | forbidden | gesture | hear | listen | monkey | no | not | prohibited | secret | shh | tmi
 🙊	speak-no-evil monkey	animal | evil | face | forbidden | gesture | monkey | no | not | oops | prohibited | quiet | secret | speak | stealth
-💌	love letter	heart | letter | love | mail | romance | valentine
-💘	heart with arrow	143 | adorbs | arrow | cupid | date | emotion | heart | ily | love | romance | valentine
-💝	heart with ribbon	143 | anniversary | emotion | heart | ily | kisses | ribbon | valentine | xoxo
-💖	sparkling heart	143 | emotion | excited | good | heart | ily | kisses | morning | night | sparkle | sparkling | xoxo
-💗	growing heart	143 | emotion | excited | growing | heart | heartpulse | ily | kisses | muah | nervous | pulse | xoxo
-💓	beating heart	143 | beating | cardio | emotion | heart | heartbeat | ily | love | pulsating | pulse
-💞	revolving hearts	143 | adorbs | anniversary | emotion | heart | hearts | revolving
-💕	two hearts	143 | anniversary | date | dating | emotion | heart | hearts | ily | kisses | love | loving | two | xoxo
-💟	heart decoration	143 | decoration | emotion | heart | hearth | purple | white
-❣️	heart exclamation	bang | exclamation | heart | heavy | mark | punctuation
-💔	broken heart	break | broken | crushed | emotion | heart | heartbroken | lonely | sad
-❤️‍🔥	heart on fire	burn | fire | heart | love | lust | sacred
-❤️‍🩹	mending heart	healthier | heart | improving | mending | recovering | recuperating | well
-💋	kiss mark	dating | emotion | heart | kiss | kissing | lips | mark | romance | sexy
 💯	hundred points	100 | a+ | agree | clearly | definitely | faithful | fleek | full | hundred | keep | perfect | point | score | true | truth | yup
 💢	anger symbol	anger | angry | comic | mad | symbol | upset
 🫯	fight cloud	argument | brawl | debate | disagreement | fight | ruckus | wrestle
@@ -1426,6 +1412,20 @@
 🖤	black heart	black | evil | heart | wicked
 🩶	grey heart	143 | emotion | gray | grey | heart | ily | love | silver | slate | special
 🤍	white heart	143 | heart | white
+💌	love letter	heart | letter | love | mail | romance | valentine
+💘	heart with arrow	143 | adorbs | arrow | cupid | date | emotion | heart | ily | love | romance | valentine
+💝	heart with ribbon	143 | anniversary | emotion | heart | ily | kisses | ribbon | valentine | xoxo
+💖	sparkling heart	143 | emotion | excited | good | heart | ily | kisses | morning | night | sparkle | sparkling | xoxo
+💗	growing heart	143 | emotion | excited | growing | heart | heartpulse | ily | kisses | muah | nervous | pulse | xoxo
+💓	beating heart	143 | beating | cardio | emotion | heart | heartbeat | ily | love | pulsating | pulse
+💞	revolving hearts	143 | adorbs | anniversary | emotion | heart | hearts | revolving
+💕	two hearts	143 | anniversary | date | dating | emotion | heart | hearts | ily | kisses | love | loving | two | xoxo
+💟	heart decoration	143 | decoration | emotion | heart | hearth | purple | white
+❣️	heart exclamation	bang | exclamation | heart | heavy | mark | punctuation
+💔	broken heart	break | broken | crushed | emotion | heart | heartbroken | lonely | sad
+❤️‍🔥	heart on fire	burn | fire | heart | love | lust | sacred
+❤️‍🩹	mending heart	healthier | heart | improving | mending | recovering | recuperating | well
+💋	kiss mark	dating | emotion | heart | kiss | kissing | lips | mark | romance | sexy
 🏧	ATM sign	atm | automated | bank | cash | money | sign | teller
 🚮	litter in bin sign	bin | litter | litterbin | sign
 🚰	potable water	drinking | potable | water
