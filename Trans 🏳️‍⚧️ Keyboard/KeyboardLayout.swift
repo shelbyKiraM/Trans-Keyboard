@@ -117,13 +117,19 @@ enum KeyboardLayout {
 	
 	/// `top` moves every key row so the first starts there (the key-size setting).
 	/// `sidePanels` adds the landscape tool columns left and right of the keys.
-	/// `topRow` puts the top tool row at `top` and the other rows one `rowPitch` lower.
+	/// `topRow` puts the top tool row at `top` and the other rows one `rowPitch` lower, plus `topRowGap`.
+	/// `topRowFlipped` (with `topRow`) moves the tool row to the very top and the suggestion bar's band
+	/// down to just above the letters; the gap then sits under the tool row.
 	static func keys(for layer: KeyboardLayer, showsGlobe: Bool, field: FieldKind = .text,
 									 sidePanels: Bool = false, toolsKeySide: ToolsKeySide = .off,
-									 terminalMode: Bool = false, top: CGFloat = keysTop, topRow: Bool = false) -> [KeySpec] {
+									 terminalMode: Bool = false, top: CGFloat = keysTop, topRow: Bool = false,
+									 topRowFlipped: Bool = false, topRowGap: CGFloat = 0) -> [KeySpec] {
 		var keys = baseKeys(for: layer, showsGlobe: showsGlobe, field: field, toolsKey: toolsKeySide, terminal: terminalMode)
 		if sidePanels { keys += sidePanelKeys(terminal: terminalMode) }
-		let rowsTop = top + (topRow ? rowPitch : 0)
+		let flipped = topRow && topRowFlipped
+		// Where the suggestion bar's band starts: the top (0) unless flipped.
+		let barTop = flipped ? rowPitch + topRowGap : 0
+		let rowsTop = top + (topRow ? rowPitch + topRowGap : 0)
 		keys = keys.map {
 			var spec = $0
 			spec.frame = spec.frame.offsetBy(dx: 0, dy: rowsTop - keysTop)
@@ -134,10 +140,10 @@ enum KeyboardLayout {
 			let row = Array(ToolLayout.rows(.topRow, terminal: terminalMode).prefix(1))
 			keys += toolKeys(row, from: sidePanels ? -leftPanelWidth + 10 : 19,
 											 to: designSize.width + (sidePanels ? rightPanelWidth - 10 : -19), gap: 18, showsGlobe: false)
-				.map { var spec = $0; spec.frame = spec.frame.offsetBy(dx: 0, dy: top - keysTop); return spec }
+				.map { var spec = $0; spec.frame = spec.frame.offsetBy(dx: 0, dy: (flipped ? 0 : top) - keysTop); return spec }
 		}
 		if layer != .numpad && layer != .emoji {
-			let tools = toolsButtonFrame(top: top, sidePanels: sidePanels)
+			let tools = toolsButtonFrame(top: top, sidePanels: sidePanels).offsetBy(dx: 0, dy: barTop)
 			keys.append(KeySpec(action: .layer(.tools), frame: tools))
 			// Terminal mode puts Esc right of it; the suggestion bar starts after both.
 			if terminalMode { keys.append(KeySpec(action: .tool(.escape), frame: tools.offsetBy(dx: tools.width + 12, dy: 0))) }

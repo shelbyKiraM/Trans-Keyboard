@@ -100,6 +100,35 @@ nonisolated enum SharedSettings {
 		set { defaults?.set(newValue, forKey: "topToolRow") }
 	}
 	
+	/// The suggestion bar and the top tool row swap: tools at the very top, the bar above the letters.
+	/// Only with `topToolRow` on.
+	static var topRowFlipped: Bool {
+		get { defaults?.bool(forKey: "topRowFlipped") ?? false }
+		set { defaults?.set(newValue, forKey: "topRowFlipped") }
+	}
+
+	/// Extra space (pt) between the top tool row and the letters. Adds the same to the keyboard's height.
+	static let topRowGapLimits = 0.0...100.0
+	static var topRowGap: Double {
+		get { min(max(defaults?.object(forKey: "topRowGap") as? Double ?? 0, topRowGapLimits.lowerBound), topRowGapLimits.upperBound) }
+		set { defaults?.set(newValue, forKey: "topRowGap") }
+	}
+
+	/// Distance (pt) from the keyboard's top to notices ("Writer", an emoji's name): the slider's 0–50,
+	/// and typed values up to `noticeTopLimits`.
+	static let noticeTopRange = 0.0...50.0
+	static let noticeTopLimits = 0.0...1000.0
+	static var noticeTop: Double {
+		get { min(max(defaults?.object(forKey: "noticeTop") as? Double ?? 1, noticeTopLimits.lowerBound), noticeTopLimits.upperBound) }
+		set { defaults?.set(newValue, forKey: "noticeTop") }
+	}
+
+	/// Keeps a sample notice up at the keyboard's top, to place and color it (the Theme tab's test toggle).
+	static var noticeTest: Bool {
+		get { defaults?.bool(forKey: "noticeTest") ?? false }
+		set { defaults?.set(newValue, forKey: "noticeTest") }
+	}
+
 	/// The keyboard's height in portrait (pt), suggestion bar included. 271 matches the stock
 	/// keyboard on a 440 pt wide iPhone. Everything scales with it; Key size splits it between
 	/// keys and bar.
@@ -432,6 +461,8 @@ nonisolated struct KeyboardTheme: Codable, Equatable {
 	/// Background of key popups: the held key's options and the tap preview. `nil` keeps the
 	/// system material (held keys) and the letter-key color (tap preview).
 	var popup: RGBA?
+	/// Background of notices at the keyboard's top, its alpha is the opacity. `nil` uses the system background at 85%.
+	var notice: RGBA?
 	/// The bar's tools button: an SF Symbol name, or one character of text. `nil` uses `defaultToolsIcon`.
 	var toolsIcon: String?
 	/// The theme's name, shown in the app and saved in theme files ("Catppuccin Mocha").

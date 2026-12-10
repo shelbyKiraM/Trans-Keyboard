@@ -56,6 +56,10 @@ struct ContentView: View {
 	@AppStorage("noticeDuration", store: SharedSettings.defaults) private var noticeDuration = 1500
 	@AppStorage("glideAimEnabled", store: SharedSettings.defaults) private var glideAimEnabled = true
 	@AppStorage("portraitHeight", store: SharedSettings.defaults) private var portraitHeight = 271
+	@AppStorage("topRowFlipped", store: SharedSettings.defaults) private var topRowFlipped = false
+	@AppStorage("topRowGap", store: SharedSettings.defaults) private var topRowGap = 0.0
+	@AppStorage("noticeTop", store: SharedSettings.defaults) private var noticeTop = 1.0
+	@AppStorage("noticeTest", store: SharedSettings.defaults) private var noticeTest = false
 	@AppStorage("keysFont", store: SharedSettings.defaults) private var keysFont = KeyFontChoice.default.font
 	@AppStorage("keysFontScale", store: SharedSettings.defaults) private var keysFontScale = 1.0
 	@AppStorage("barFont", store: SharedSettings.defaults) private var barFont = KeyFontChoice.default.font
@@ -145,6 +149,7 @@ struct ContentView: View {
 					Form {
 						appearanceSection
 						themeSection
+						topRowSection
 						presetSection("Dark themes", ThemePresets.dark, imported: importedThemes.filter { !$0.isLight })
 						presetSection("Light themes", ThemePresets.light, imported: importedThemes.filter(\.isLight))
 						themeFileSection
@@ -436,6 +441,14 @@ struct ContentView: View {
 					Text("A row of tool keys above the letters, on every page; edit it in Tools layout. On the keyboard, hold the side panels key for Side and Top.")
 						.font(.footnote).foregroundStyle(.secondary)
 				}
+				if topToolRow {
+					VStack(alignment: .leading) {
+						NumberSlider(title: "Gap above letters", value: $topRowGap, range: 0...30, step: 1, bumpStep: 0.1, defaultValue: 0,
+												 limits: SharedSettings.topRowGapLimits, unit: "pt", fractionDigits: 1, onCommit: SharedSettings.postChange)
+						Text("Space between the top tool row and the letters. The keyboard gets taller by the same amount.")
+							.font(.footnote).foregroundStyle(.secondary)
+					}
+				}
 				Picker("Tools key beside space", selection: $toolsKeySide) {
 					Text("Left").tag(ToolsKeySide.left)
 					Text("Right").tag(ToolsKeySide.right)
@@ -693,6 +706,25 @@ struct ContentView: View {
 		}
 	}
 	
+	/// The top tool row's flip, and the notice's color, place and test. Notices are the bar's
+	/// "Writer", "Nothing to undo" and an emoji's name, shown at the keyboard's top.
+	private var topRowSection: some View {
+		Section {
+			Toggle("Flip suggestions and top tool row", isOn: $topRowFlipped)
+				.disabled(!topToolRow)
+				.onChange(of: topRowFlipped) { SharedSettings.postChange() }
+			colorRow("Notice background", \.notice, fallback: Color(uiColor: .systemBackground).opacity(0.85))
+			NumberSlider(title: "Notice position", value: $noticeTop, range: 0...50, step: 1, bumpStep: 1, defaultValue: 1,
+									 limits: SharedSettings.noticeTopLimits, unit: "pt", onCommit: SharedSettings.postChange)
+			Toggle("Test notice (lorem ipsum)", isOn: $noticeTest)
+				.onChange(of: noticeTest) { SharedSettings.postChange() }
+		} header: {
+			Text("Top row and notices")
+		} footer: {
+			Text("Flip needs the top tool row on: the tools go to the very top, and the suggestions sit just above the letters. The test notice stays up at the keyboard's top until you turn it off, to place and color it.")
+		}
+	}
+
 	private enum ToolsIcon: Hashable { case trans, flag, sliders, text }
 	private static let transFlag = "\u{1F3F3}\u{FE0F}\u{200D}\u{26A7}\u{FE0F}"
 	

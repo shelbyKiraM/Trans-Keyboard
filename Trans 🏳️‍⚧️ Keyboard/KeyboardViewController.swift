@@ -112,6 +112,14 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private var sidePanelsInPortrait = false
 	/// The top tool row above the letters (`SharedSettings.topToolRow`; hold the side panels key).
 	private var topToolRow = false
+	/// The suggestion bar and top tool row swapped (`SharedSettings.topRowFlipped`).
+	private var topRowFlipped = false
+	/// Points between the top tool row and the letters (`SharedSettings.topRowGap`).
+	private var topRowGap: CGFloat = 0
+	/// Distance from the keyboard's top to notices, in points (`SharedSettings.noticeTop`).
+	private var noticeTop: CGFloat = 1
+	/// The test notice is up (`SharedSettings.noticeTest`).
+	private var noticeTestShown = false
 	private var skinTone = 0
 	/// The keyboard's own edits, for the undo and redo keys.
 	private lazy var history = EditHistory { [unowned self] in textDocumentProxy }
@@ -460,6 +468,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		portraitHeight = CGFloat(SharedSettings.portraitHeight)
 		sidePanelsInPortrait = SharedSettings.sidePanelsInPortrait
 		topToolRow = SharedSettings.topToolRow
+		topRowFlipped = SharedSettings.topRowFlipped
+		topRowGap = CGFloat(SharedSettings.topRowGap)
+		noticeTop = CGFloat(SharedSettings.noticeTop)
+		if noticeLabel.superview != nil { noticeLabel.frame.origin.y = noticeTop }
+		// The test notice stays up while its switch is on; off, it goes.
+		if SharedSettings.noticeTest != noticeTestShown {
+			noticeTestShown = SharedSettings.noticeTest
+			if noticeTestShown { showNotice("Lorem ipsum dolor sit amet, consectetur", untilReleased: true) } else { hideNotice() }
+		}
 		sidePanels = wantsSidePanels
 		skinTone = SharedSettings.skinTone
 		dictionaryLanguage = SharedSettings.dictionaryLanguage
@@ -565,9 +582,12 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	private func updateHeight() {
 		let compact = view.window?.windowScene?.traitCollection.verticalSizeClass == .compact
 		|| traitCollection.verticalSizeClass == .compact
-		// The top tool row adds a row's height, so the other keys keep their size.
-		let height = (compact ? Self.landscapeHeight : portraitHeight)
-			* (rowsTop + KeyboardLayout.keysAreaHeight) / (keysTop + KeyboardLayout.keysAreaHeight)
+		// The top tool row adds a row's height, so the other keys keep their size. Its gap adds
+		// exactly `topRowGap` points on top (see `topRowGapDesign`).
+		let height = compact
+			? Self.landscapeHeight * (rowsTop + KeyboardLayout.keysAreaHeight) / (keysTop + KeyboardLayout.keysAreaHeight)
+			: portraitHeight * (rowsTop - topRowGapDesign + KeyboardLayout.keysAreaHeight) / (keysTop + KeyboardLayout.keysAreaHeight)
+				+ (topToolRow ? topRowGap : 0)
 		if heightConstraint?.constant != height { heightConstraint?.constant = height }
 		sizingView.preferredHeight = height
 		// The host sizes the keyboard from this, not from our constraints, on current iOS.
@@ -622,8 +642,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		// The bar's touch area runs down to the key area; its capsules stay small,
 		// which keeps a visible gap above the top key row.
 		// The bar starts right of the tools button.
-		let barX = keys.filter { $0.frame.maxY <= keysTop }.map { viewRect($0.frame).maxX + 4 }.max() ?? 8
-		suggestionBar.frame = CGRect(x: barX, y: 0, width: view.bounds.width - 8 - barX,
+		let barX = keys.filter { $0.frame.midY >= barTop && $0.frame.midY <= barTop + keysTop }.map { viewRect($0.frame).maxX + 4 }.max() ?? 8
+		suggestionBar.frame = CGRect(x: barX, y: barTop * scale.y, width: view.bounds.width - 8 - barX,
 																 height: keysTop * scale.y)
 		// The surface also covers the bar: bar taps are handled here like key taps
 		// (see handleBarTouch), not by the buttons themselves.
@@ -794,13 +814,24 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 	}
 	
 	/// Top of the four main key rows: below the top tool row when it shows.
-	private var rowsTop: CGFloat { keysTop + (topToolRow ? KeyboardLayout.rowPitch : 0) }
-	
+	private var rowsTop: CGFloat { keysTop + (topToolRow ? KeyboardLayout.rowPitch : 0) + topRowGapDesign }
+
+	/// The top tool row's gap in design units. The portrait height grows by `topRowGap` points
+	/// on top of the rows, so the design scale stays what it was and the gap draws as that many points.
+	private var topRowGapDesign: CGFloat {
+		topToolRow ? topRowGap * (keysTop + KeyboardLayout.keysAreaHeight) / portraitHeight : 0
+	}
+
+	/// Top of the suggestion bar's band in design space: 0, or below the tool row when flipped.
+	private var barTop: CGFloat {
+		topToolRow && topRowFlipped ? KeyboardLayout.rowPitch + topRowGapDesign : 0
+	}
+
 	private func rebuildKeys() {
 		switchAimLayoutIfNeeded()
 		keys = KeyboardLayout.keys(for: layer, showsGlobe: showsGlobe, field: fieldKind,
 															 sidePanels: sidePanels, toolsKeySide: toolsKeySide, terminalMode: terminalMode,
-															 top: keysTop, topRow: topToolRow)
+															 top: keysTop, topRow: topToolRow, topRowFlipped: topRowFlipped, topRowGap: topRowGapDesign)
 		while keyViews.count < keys.count {
 			let keyView = KeyView()
 			glassContainer.contentView.insertSubview(keyView, belowSubview: touchSurface)
@@ -1105,7 +1136,8 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		if phase == .began {
 			let point = touch.location(in: view)
 			// Left of the bar is the tools button, a key.
-			guard point.y < suggestionBar.frame.maxY, point.x >= suggestionBar.frame.minX else { return false }
+			guard point.y >= suggestionBar.frame.minY, point.y < suggestionBar.frame.maxY,
+						point.x >= suggestionBar.frame.minX else { return false }
 			let button = barButton(at: point)
 			barTouches[id] = button
 			barTouchStarts[id] = touch.timestamp
@@ -1344,7 +1376,7 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		case .layerSlide(let previous):
 			// Developer mode: a swipe right along the bar from the tools button brings up the
 			// code keys in the bar instead of the tools page.
-			if devRow, layer == .tools, previous != .tools, point.y < keysTop, point.x - start.x > 80,
+			if devRow, layer == .tools, previous != .tools, point.y >= barTop, point.y < barTop + keysTop, point.x - start.x > 80,
 				 start.x < KeyboardLayout.toolsButtonFrame(top: keysTop, sidePanels: sidePanels).maxX {
 				if keyViews.indices.contains(active.key) { keyViews[active.key].isPressed = false }
 				updatePopup(for: nil)
@@ -3047,6 +3079,15 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		}
 		debugLog("color type \(text) field=\(field.prefix(12))")
 		history.begin(.other)
+		// A hex color ending at the caret (no selection) is replaced: "#" plus 3–8 hex digits, or
+		// the bare digits when the whole field is hex (Apple's picker field).
+		let before = textDocumentProxy.documentContextBeforeInput ?? ""
+		let selected = textDocumentProxy.selectedText ?? ""
+		let run = before.range(of: "#[0-9a-fA-F]{3,8}$", options: .regularExpression)
+			?? (field.allSatisfy(\.isHexDigit) ? before.range(of: "[0-9a-fA-F]+$", options: .regularExpression) : nil)
+		if selected.isEmpty, let run {
+			for _ in 0..<before[run].count { history.deleteBackward() }
+		}
 		history.insert(text)
 		history.endGroup()
 		// Copied too, with its "#", for a field that refuses typed text: its own Paste still works.
@@ -3295,10 +3336,11 @@ class KeyboardViewController: UIInputViewController, UIGestureRecognizerDelegate
 		view.bringSubviewToFront(noticeLabel)
 		noticeLabel.text = text
 		noticeLabel.textColor = barTextColor
-		noticeLabel.backgroundColor = UIColor.systemBackground.resolvedColor(with: appearanceTraits).withAlphaComponent(0.85)
+		noticeLabel.backgroundColor = theme.notice.map { UIColor(rgba: $0) }
+			?? UIColor.systemBackground.resolvedColor(with: appearanceTraits).withAlphaComponent(0.85)
 		let size = noticeLabel.sizeThatFits(CGSize(width: view.bounds.width - 16, height: 40))
 		let width = min(size.width, view.bounds.width - 16)
-		noticeLabel.frame = CGRect(x: (view.bounds.width - width) / 2, y: 0, width: width, height: size.height)
+		noticeLabel.frame = CGRect(x: (view.bounds.width - width) / 2, y: noticeTop, width: width, height: size.height)
 		noticeLabel.layer.cornerRadius = size.height / 2
 		noticeLabel.layer.removeAllAnimations()
 		noticeLabel.alpha = 1
